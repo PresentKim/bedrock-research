@@ -72,3 +72,12 @@ test('packs bp and rp under the add-on id with the version in the file name', ()
   const files = Object.keys(unzipSync(fs.readFileSync(path.join(root, 'out', '[bedrock-research]demo_v1.2.3.mcaddon')))).sort();
   assert.deepEqual(files, ['demo_bp/items/a.json', 'demo_bp/items/sub/b.json', 'demo_bp/manifest.json', 'demo_bp/scripts/main.js', 'demo_rp/manifest.json', 'demo_rp/texts/en_US.lang']);
 });
+
+test('skips folders without bp and rp packs', () => {
+  const root = tmp();
+  addon(path.join(root, 'addons'), 'demo');
+  fs.mkdirSync(path.join(root, 'addons', 'probes', 'bp-main'), { recursive: true });
+  fs.writeFileSync(path.join(root, 'addons', 'probes', 'bp-main', 'manifest.json'), '{}');
+  const data = build(path.join(root, 'addons'), path.join(root, 'out'), path.join(root, 'data.json'));
+  assert.deepEqual(Object.keys(data), ['demo']);
+});

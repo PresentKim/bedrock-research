@@ -1,4 +1,4 @@
-// Packs each addons/<id>/{bp,rp} into static/downloads/[bedrock-research]<id>_v<version>.mcaddon and lists them in src/data/addons.json.
+// Packs each addons/<id> that has both bp and rp folders into static/downloads/[bedrock-research]<id>_v<version>.mcaddon and lists them in src/data/addons.json.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -81,7 +81,7 @@ export function pack(addon) {
 export function build(addonsDir, outDir, dataFile) {
   const addons = fs
     .readdirSync(addonsDir, { withFileTypes: true })
-    .filter((d) => d.isDirectory())
+    .filter((d) => d.isDirectory() && PACKS.every((p) => fs.existsSync(path.join(addonsDir, d.name, p, 'manifest.json'))))
     .map((d) => readAddon(path.join(addonsDir, d.name)));
   const errors = validate(addons);
   if (errors.length) throw new Error(errors.join('\n'));
