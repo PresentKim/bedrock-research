@@ -88,9 +88,11 @@ In a local world, the in-game server sent these packets around one accepted drop
 | 0 ms | `ItemStackResponse` | success, slot 18 count 15, `CustomName` |
 | 54 ms | `AddItemActor`, `InventorySlot`, `SetActorData`, `MoveActorDelta` | the dropped item entity, and the same slot sent once more |
 
-There was no `InventoryContent` and no packet closing or opening the window. The local server sends the changed slot twice as an `InventorySlot` carrying the name. What a custom server sends at the same moment was not measured.
+There was no `InventoryContent` and no packet closing or opening the window. The local server sends the changed slot twice as an `InventorySlot` carrying the name. The item network ID (`StackNetworkID`) of both `InventorySlot` packets matched the request and the response.
 
-In a local world the client runs the game itself, so its drop path may differ from a remote server. The next step is to measure the same drops on BDS joined as a remote server and, if names stay there, compare the packets BDS and Dragonfly send around the drop.
+On BDS 1.26.65.1 joined as a remote server, pressing D1, D2, D3, D5 and D7 of the same add-on also kept every slot name. The packets BDS sent around D3 matched the table above in order and content. When opening the chest window, BDS sent `ContainerOpen` (a new window number, ContainerType 0, the entity's block position and entity ID), then an `InventoryContent` with names and item network IDs twice, about 44 ms apart.
+
+When Dragonfly (`SG`) rejected a drop, it sent only an `ItemStackResponse` (Status 1, no slot info), no inventory packet in the next 8 seconds, and the menu disappeared. Sending the whole window again before the response, or accepting the drop and sending an `InventorySlot` with the name before the response as the local world does, still emptied the names. So the names emptying comes from another difference in that server implementation, not from remote versus local or from the drop handling packets. Remaining candidates are the packets that open the window (window number, container type, item network IDs) and whether the slot is sent once more with the dropped item entity. The candidates are *inferred* and were not measured.
 
 ## 5. Example add-on
 
@@ -114,4 +116,4 @@ In a local world the client runs the game itself, so its drop path may differ fr
 - A full inventory was not measured on a phone.
 - Why the `button.slot_N` target is blocked on touch is unknown.
 - `mapping_type: global` was not measured on its own.
-- The same drops were not measured on BDS joined as a remote server. The BDS at hand does not match the client version (1.26.65.1).
+- Why slot names empty on the custom server is unknown (candidates in section 4).
