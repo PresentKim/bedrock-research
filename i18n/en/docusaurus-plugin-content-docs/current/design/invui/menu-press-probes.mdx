@@ -1,0 +1,89 @@
+---
+title: Comparing chest slot press methods
+description: A design that puts the ways an entity chest menu can receive slot presses (hotbar swap variants, quick move, cursor take, drop) in one screen and measures which setups send a request.
+sidebar_position: 5
+sources:
+  - repo-guide
+---
+
+[Chest slot buttons with the hotbar swap](./hotbar-swap-buttons.mdx) checked a single button setup. In a custom server menu (`SG`), hotbar swap presses went missing on touch, and slot names (`#hover_text`) emptied after a drop. This design puts 24 slots in one screen, each changing one thing in the button setup, and measures which setups send a request and whether slot names stay after a drop.
+
+## 1. Slot setups
+
+Each chest slot gets one setup. The base setup (A1) is the same as the [hotbar swap button](./hotbar-swap-buttons.mdx): a `collection_details` binding, a `pressed` mapping from `button.menu_select` to `button.slot_1` (`consume_event: false`), and a `button.container_slot_hovered` mapping without a source.
+
+| Code | Slot | Change from the base |
+| --- | --- | --- |
+| A1 | 0 | none |
+| A2 | 1 | `focus_enabled: true` |
+| A3 | 2 | the `container_slot_hovered` mapping placed before the hotbar mapping with `from_button_id: button.menu_select`, focus on |
+| A4 | 3 | no `container_slot_hovered` mapping |
+| A5 | 4 | source `button.menu_ok` |
+| A6 | 5 | `mapping_type: focused`, focus on |
+| A7 | 6 | `consume_event: true` |
+| A8 | 7 | source `button.menu_secondary_select` |
+| A9 | 8 | vanilla PC slot template (`common.container_item`, `container_slot_button_prototype`) with only the mappings changed |
+| A10 | 9 | vanilla pocket slot template (`pocket_ui_container_slot`) with only the mappings changed |
+| A11 | 10 | target `button.slot_2` |
+| A12 | 11 | target `button.slot_0` |
+| A13 | 12 | no `collection_details` binding |
+| Q1 | 13 | quick move `button.container_auto_place` |
+| Q2 | 14 | one-at-a-time quick move `button.container_auto_place_one` (16 items) |
+| C1 | 15 | plain vanilla slot (cursor take) |
+| D1 | 16 | `button.drop_one`, 1 item, reverted |
+| D2 | 17 | `button.drop_one`, 16 items, reverted |
+| D3 | 18 | `button.drop_one`, 16 items, accepted |
+| D4 | 19 | `button.drop_one`, 16 items without a name, accepted |
+| D5 | 20 | `button.drop_all`, 16 items, reverted |
+| D6 | 21 | `button.drop_one`, 16 items with lore, accepted |
+| D7 | 22 | `button.drop_one`, 1 item, accepted |
+| W | 23 | witness slot, not pressed |
+| L | 24 | last log line |
+
+The script (`@minecraft/server` 2.0.0) compares the chest slots every tick. When a slot changes, it finds where the item went (hotbar, inventory, cursor, dropped) and writes `<code> <where> <slot> left <remaining amount> #<count>` to chat and to the name of slot L. "Reverted" slots put the item back; "accepted" slots keep the change. Slot labels are drawn from `#hover_text`, so an emptied name makes the label disappear.
+
+## 2. PC results
+
+Windows 1.26.65.1 local world, each slot pressed once with bedrock MCP mouse input (press, 0.15 s, release, DBG-35). A5 is Enter over the slot, A8 is a right click.
+
+| Setup | Inventory 36 slots full | Inventory with 9 empty slots |
+| --- | --- | --- |
+| A1, A2, A5, A6, A7, A8, A9, A10 | went to hotbar 0 | same |
+| A11 | went to hotbar 1 | same |
+| A3, A4, A12, A13 | no request | no request |
+| Q1, Q2 | no request | went to inventory 9 |
+| C1 | went to the cursor | same |
+| D1 to D7 | dropped | same |
+
+After pressing all of D1 to D7, every slot label in the screen stayed. None of reverted or accepted, 1 or 16 items, with or without a name or lore, `drop_one` or `drop_all` emptied the slot names.
+
+The rules are INP-41, INP-44 and INP-45. A hotbar swap button needs the `collection_details` binding and a `container_slot_hovered` mapping without a source, and targets start at `slot_1`.
+
+## 3. When slot names empty
+
+The same drops kept names in a local world and emptied them on a custom server that cancels requests (`SG`). So emptied slot names seem tied to the response the server sends back, not to the client button setup. In a local world the item move response (ItemStackResponse) carries `CustomName` for every changed slot. The hypothesis that a server sending an empty name in this slot info makes the client empty the slot name is *inferred* and was not measured with packets.
+
+## 4. Example add-on
+
+<AddonDownload id="menu-press-probes" />
+
+1. Open the file to import it. In a new world, turn on the behavior pack whose name starts with `[bedrock-research]menu-press-probes-bp`. The resource pack turns on with it as a dependency.
+2. Take "Menu Press Probes" from the items category of the creative inventory.
+3. Use the item while sneaking to fill every empty slot so the inventory is full (`/scriptevent bwiki:menu_press_probes_fill` does the same).
+4. Use it normally to spawn an invisible chest entity in front of you (`/scriptevent bwiki:menu_press_probes`). Tap or right click that spot to open it.
+5. Press each slot with a code once. The result shows in chat and in the label of slot L. The number at the end of a slot label is how many presses that slot received.
+6. `/scriptevent bwiki:menu_press_probes_room` empties inventory slots 9 to 17. To measure with empty slots, run it and press again. `/scriptevent bwiki:menu_press_probes_reset` puts the chest slots back to the start.
+
+On a phone, compare with the PC results: note the codes whose label number did not go up, and whether labels disappeared after the drops.
+
+### Version history
+
+| Version | Change | Measured |
+| --- | --- | --- |
+| v1.0.0 | 23 slot setups, a witness slot and a log slot | Windows 1.26.65.1 local world, PC mouse: results in section 2 (2026-12-01) |
+
+## 5. Remaining work
+
+- Not measured with phone touch. This is where to tell whether the touch presses missing in `SG` come from the button setup.
+- `mapping_type: global` was not measured on its own.
+- The `CustomName` hypothesis in section 3 was not checked against server response packets.
