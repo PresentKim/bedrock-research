@@ -94,7 +94,22 @@ On BDS 1.26.65.1 joined as a remote server, pressing D1, D2, D3, D5 and D7 of th
 
 When Dragonfly (`SG`) rejected a drop, it sent only an `ItemStackResponse` (Status 1, no slot info), no inventory packet in the next 8 seconds, and the menu disappeared. Sending the whole window again before the response, or accepting the drop and sending an `InventorySlot` with the name before the response as the local world does, still emptied the names. Setting the container type (metadata 44) to 0, using a vanilla chest minecart entity, not riding the entity on the player, or sending that slot twice more after the reject still emptied the names (`SG`).
 
-Finally, that menu's four resource packs, its window title, 243 slots and 41 slot items were loaded onto BDS as they are. With the same packs turned on next to this probe window, names stayed after D3, but the screen opened with that menu's window title lost the whole menu within 2 seconds of dropping the Help slot. The server packets were the same as in the case where names stayed. So the names emptying is that menu's resource pack screen reacting to the drop, not the server. Which part of the pack is unknown. Twelve slot names longer than 220 characters hit the Script API name length limit and were cut to 120 characters.
+Finally, that menu's four resource packs, its window title, 243 slots and 41 slot items were loaded onto BDS as they are. With the same packs turned on next to this probe window, names stayed after D3, but the screen opened with that menu's window title lost the whole menu within 2 seconds of dropping the Help slot. The server packets were the same as in the case where names stayed. So the names emptying is that menu's resource pack screen reacting to the drop, not the server. Twelve slot names longer than 220 characters hit the Script API name length limit and were cut to 120 characters.
+
+The same setup reproduced in a local world, so the cause was narrowed down by editing the resource pack and reloading it.
+
+| Change | After the drop |
+| --- | --- |
+| Remove the hidden sync grid, show the vanilla chest slots, turn off `modal`, remove the click sound and `focus_magnet_enabled`, remove the size prefix from the window title | disappeared |
+| Rename or empty the Help slot by script (no press) | stayed |
+| Put this probe window's drop button into that screen and drop the Help slot (up to three nested collections) | stayed |
+| Put one of that menu's button templates outside its home page and drop | stayed |
+| Put this probe window's drop button under a panel that sets `#visible` from the `#hover_text` of slot 0, and drop | disappeared |
+| Send that panel's binding to a property other than `#visible` | stayed |
+| Change that panel's `binding_condition` to `once` | stayed |
+| Change that panel's `binding_condition` to `visible` | disappeared |
+
+That menu puts a screen key in the name of slot 0 and places the whole page under a gate panel that shows or hides it by that name. Pressing drop with a button under it turned `#hover_text` of every slot in the window into an empty value, so the gates and the slot name labels all went off. Item pictures that do not read slot names (`#item_id_aux`) stayed. The rule is INP-46.
 
 ## 5. Example add-on
 
@@ -118,4 +133,5 @@ Finally, that menu's four resource packs, its window title, 243 slots and 41 slo
 - A full inventory was not measured on a phone.
 - Why the `button.slot_N` target is blocked on touch is unknown.
 - `mapping_type: global` was not measured on its own.
-- Which part of the custom server menu's resource pack reacts to the drop and empties the names is unknown.
+- Whether presses other than drop (cursor take, quick move, hotbar swap) also empty the names under the same gate was not measured.
+- Why the engine behaves this way is unknown.
