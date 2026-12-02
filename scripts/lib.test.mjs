@@ -98,6 +98,13 @@ test('relative link to existing page ok, missing flagged', () => {
   assert.deepEqual(errs, ['broken link ./c.mdx']);
 });
 
+test('prefix-less relative links are resolved', () => {
+  const d = tmp();
+  wr(d, 'wiki/docs/sec/b.mdx', page());
+  const f = wr(d, 'wiki/docs/sec/a.mdx', page({}, '[b](b.mdx) [c](c.mdx) [m](mailto:x@y.z) [h](#x) [img](/img/x.png) [[실측]]([실측 기록](./b.mdx))\n'));
+  assert.deepEqual(checkPage(f, S), ['broken link c.mdx']);
+});
+
 test('links inside code are ignored', () => {
   const d = tmp();
   const f = wr(d, 'wiki/docs/sec/a.mdx', page({}, '`](../../x.md)`\n\n```\n[a](../../y.md)\n```\n'));

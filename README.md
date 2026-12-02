@@ -16,6 +16,21 @@ npm run check        # frontmatter, 출처 id, 링크, 라이선스, MDX 검사
 npm test             # 검사·생성 스크립트 단위 시험
 ```
 
+`npm run check`의 ERR은 실패, WARN은 출력만 한다. 새 검사의 수준은 `scripts/check.mjs` 맨 위 `SEVERITY`에서 검사 이름마다 `'warn'`이나 `'error'`로 정한다. 문서를 다 고친 검사는 `'error'`로 올린다.
+
+| 검사 이름 | 보는 것 |
+| --- | --- |
+| `marker-legend` | 한국어 `{…}` 표기의 각 항목이 `docs/index.mdx` "검증 수준 표기" 표에 있는지(`{코드, 추론}`처럼 묶은 것은 항목마다) |
+| `marker-bracket` | `[실측]`처럼 대괄호로 쓴 검증 수준 표기 |
+| `inline-source` | 본문 `(출처: id)`의 id(또는 출처 제목)가 `sources/*.json`과 그 페이지 frontmatter `sources`에 있는지 |
+| `sidebar-position` | 같은 폴더 안에서 겹치는 `sidebar_position`(하위 폴더의 `_category_.json` 위치 포함) |
+| `orphan-page` | 다른 페이지에서 들어오는 링크가 없는 페이지(시작 페이지와 출처 목록 제외) |
+| `count-claim` | `## 제목 (N개)` 아래 표·목록, "세 가지다." 바로 아래 목록의 개수 |
+| `community-date` | 시작 페이지 기준 표의 "커뮤니티 조사" 끝 날짜가 `community*` 페이지의 가장 늦은 날짜보다 이른지 |
+| `json-fence` | ` ```json `은 JSON이나 `{ }`로 감싸면 JSON이 되는 조각, ` ```jsonc `는 주석도 허용 |
+
+`./`나 `../` 없이 쓴 상대 링크(`](foo.mdx)`)도 다른 상대 링크처럼 대상과 앵커를 확인하고, 깨지면 ERR이다.
+
 출처 목록 페이지(`docs/reference/sources.mdx`)는 `sources/*.json`에서 빌드 전에 자동으로 다시 만들어진다. 출처를 추가하면 `sources/`의 JSON에 항목을 더하고 `npm run check`로 확인한다.
 
 GitHub Pages 배포(`.github/workflows/pages.yml`)는 저장소가 공개일 때만 실행된다. 비공개 상태에서는 빌드와 검사까지만 돈다.

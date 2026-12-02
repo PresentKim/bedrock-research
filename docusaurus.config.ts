@@ -27,7 +27,9 @@ const config: Config = {
   baseUrl: process.env.BASE_URL ?? '/',
   future: { v4: { removeLegacyPostBuildHeadAttribute: true }, faster: true },
   onBrokenLinks: 'throw',
-  onBrokenAnchors: 'warn',
+  // npm run check validates anchors of relative links (./, ../ and prefix-less) and same-page #links
+  // (scripts/page-checks.mjs anchorErrors); rule-ID anchors are collected by RuleAnchor. So a broken anchor fails here too.
+  onBrokenAnchors: 'throw',
   markdown: { hooks: { onBrokenMarkdownLinks: 'throw' } },
   i18n: {
     defaultLocale: 'ko',

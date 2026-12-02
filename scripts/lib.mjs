@@ -93,7 +93,8 @@ export function checkPage(file, sources) {
   const root = docsRoot(file);
   for (const m of text.matchAll(/\]\(\s*<?([^)\s>]+)/g)) {
     const target = m[1];
-    if (!/^\.\.?\//.test(target)) continue;
+    // Relative links, with or without ./ or ../ (`](foo.mdx)` resolves against the page's folder too).
+    if (/^(?:[a-z][a-z0-9+.-]*:|\/|#|\[)/i.test(target)) continue;
     const clean = target.split('#')[0].split('?')[0];
     const resolved = path.resolve(path.dirname(file), clean);
     if (root && resolved !== root && !resolved.startsWith(root + path.sep)) {
