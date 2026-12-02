@@ -10,21 +10,56 @@ sources:
 
 커뮤니티 조사(2025-10-22 ~ 2026-11-17)에서 본 페이지의 앞 문서가 요약하지 못한 개별 보고를 모았다. 각 항목 끝의 `[uNNN 날짜]`는 조사 노트 번호와 보고 날짜다. 검증 수준 표기는 [위키 첫 페이지의 범례](../index.mdx#검증-수준-표기)를 따른다.
 
-### 바이옴
+## 바이옴
+
+### 생성과 대체
 
 - **형식 버전**: 행동 바이옴 `1.21.110`, 클라이언트/리소스 바이옴 `1.21.120`(Mojang 최신 샘플 기준, 한 회원은 1.21.120만 동작했다고 함). 옛 1.13.0 클라이언트 바이옴은 "Cannot load client_biome with format_version 1.13.0"으로 실패하고, 1.20.70 등은 `[BiomeRegistry] unsupported version: no parser available`이 난다. 오류 "format_version must be 1.21.110 or higher". 클라이언트 바이옴은 네임스페이스 형식이어야 한다. 1.26.30 형식도 보였다. 옛 위키 바이옴 정보(1.16.210)는 낡았고 MS 문서가 최신이다. 위키의 "experimental" 표시도 낡았다.
-- **`minecraft:replace_biomes`**: 이것이 있어야 커스텀 바이옴이 생성된다. 커스텀 바이옴은 스스로 생성되지 못하고 대체로만 나온다(아무것도 대체하지 않는 바이옴은 불가, 바이옴 + 클라이언트 바이옴 파일 필요). `targets`는 `minecraft:` 접두사가 붙은 바닐라 바이옴 ID여야 한다(태그 불가). 이웃 바이옴 기준 필터(정글 옆 해변만 등)는 없다. 그래서 badlands 옆 강만 커스텀 badlands 강으로 바꿀 수는 없고, badlands와 맞닿은 강에 피처를 놓는 우회가 제안됐다. 대체는 바이옴/블록 종류만 바꾸고 지형 모양은 유지한다. 바이옴 크기도 애드온으로 바꿀 수 없어 Java의 큰 바이옴 같은 생성은 불가능하고, 다른 바이옴을 대체하는 것만 된다 `{단일 보고}` (2026-11-22). 바닐라 바이옴 배치를 같은 시드에서 섞거나, 대체 외의 방법으로 기본 바이옴을 막을 수 없다("바다만" 시도는 돌만 나옴).
+- **`minecraft:replace_biomes`**: 이것이 있어야 커스텀 바이옴이 생성된다.
+  - 커스텀 바이옴은 스스로 생성되지 못하고 대체로만 나온다(아무것도 대체하지 않는 바이옴은 불가, 바이옴 + 클라이언트 바이옴 파일 필요).
+  - `targets`는 `minecraft:` 접두사가 붙은 바닐라 바이옴 ID여야 한다(태그 불가).
+  - 이웃 바이옴 기준 필터(정글 옆 해변만 등)는 없다.
+  - 그래서 badlands 옆 강만 커스텀 badlands 강으로 바꿀 수는 없고, badlands와 맞닿은 강에 피처를 놓는 우회가 제안됐다.
+  - 대체는 바이옴/블록 종류만 바꾸고 지형 모양은 유지한다.
+  - 바이옴 크기도 애드온으로 바꿀 수 없어 Java의 큰 바이옴 같은 생성은 불가능하고, 다른 바이옴을 대체하는 것만 된다 `{단일 보고}` (2026-11-22).
+  - 바닐라 바이옴 배치를 같은 시드에서 섞거나, 대체 외의 방법으로 기본 바이옴을 막을 수 없다("바다만" 시도는 돌만 나옴).
   ```json
   "minecraft:replace_biomes": {"replacements":[{"dimension":"minecraft:overworld","targets":["minecraft:plains"],"amount":1,"noise_frequency_scale":25}]}
   ```
 - **패치 모양**: 정사각형이거나 듬성듬성한 대체는 `noise_frequency_scale`(MS 예 25)을 올리고 `amount`를 낮추고 대상을 늘려 해결한다. "청크 경계" 정사각형은 디스크에 저장된 오래된 청크 때문이니 월드를 다시 만든다. 많은 바닐라 바이옴을 대체하면 월드 로딩이 느려진다. `/locate biome`은 반경이 약 500블록으로 제한되니 테스트할 땐 `amount`를 올리거나 멀리 텔레포트하고, 콘텐츠 로그에서 실제 로드 실패를 확인한다. 완전히 대체된 바닐라 바이옴은 `/locate biome`이 실패하므로 커스텀 바이옴을 찾는다.
-- **대체 동작 세부**: 같은 바닐라 바이옴을 대체하는 바이옴이 여럿이면 각 확률을 제어할 수 없다(기본 ocean 확률이 남음). 바닐라 ID로 BP 바이옴을 정의하면 덮어쓰기가 되지만 서버 쪽에는 블록 재료만 적용된다. 세계 전체를 한 바이옴으로 하려면 월드 템플릿에서 한 바이옴만 쓴다. 대체 후 바닐라 나무가 나오는 원인은 `{충돌}`이다. 바이옴 파일 실수라는 답이 있지만, 1.26.60 바이옴이 `minecraft:replace_biomes`(`targets: ["minecraft:taiga"]`, `amount: 0.3`, `noise_frequency_scale: 25`)와 `minecraft:surface_builder` type `minecraft:overworld`로 taiga를 대체했는데도 taiga 나무가 계속 나온 보고가 있다. 제안된 해결은 바닐라 taiga 나무 피처 룰이나 scatter 피처를 덮어써 끄는 것(예: iterations 0)이고, 옛 버전에서만 확인됐다. 높은 곳에 나오는 바이옴은 높이 나오는 바닐라 바이옴을 대체해야 하며 눈은 바이옴이 결정한다.
+- **대체 동작 세부**: 같은 바닐라 바이옴을 대체하는 바이옴이 여럿이면 각 확률을 제어할 수 없다(기본 ocean 확률이 남음).
+  - 바닐라 ID로 BP 바이옴을 정의하면 덮어쓰기가 되지만 서버 쪽에는 블록 재료만 적용된다.
+  - 세계 전체를 한 바이옴으로 하려면 월드 템플릿에서 한 바이옴만 쓴다.
+  - 대체 후 바닐라 나무가 나오는 원인은 `{충돌}`이다.
+  - 바이옴 파일 실수라는 답이 있지만, 1.26.60 바이옴이 `minecraft:replace_biomes`(`targets: ["minecraft:taiga"]`, `amount: 0.3`, `noise_frequency_scale: 25`)와 `minecraft:surface_builder` type `minecraft:overworld`로 taiga를 대체했는데도 taiga 나무가 계속 나온 보고가 있다.
+  - 제안된 해결은 바닐라 taiga 나무 피처 룰이나 scatter 피처를 덮어써 끄는 것(예: iterations 0)이고, 옛 버전에서만 확인됐다.
+  - 높은 곳에 나오는 바이옴은 높이 나오는 바닐라 바이옴을 대체해야 하며 눈은 바이옴이 결정한다.
 - **차원(시기별)**: 2025-11에는 오버월드만 지원했다(네더/엔드 대체 없음). 2026-01에는 커스텀 네더 바이옴이 프리뷰에만 있었다. 문서상 네더 대체(`"dimension": "minecraft:nether"`, targets `soul_valley`, `basalt_deltas` 등)는 버그가 있다가 2026-05 프리뷰/핫픽스에서 수정됐다(MCPE-236399, 2026-05-21경). 커스텀 네더 바이옴에는 스크립트나 베타 모듈이 필요 없다. 엔드 커스텀 바이옴은 불가능하다. 비VV 조명에서 엔드 커스텀 바이옴은 오버월드 하늘을 보여준다(미해결).
-- **컴포넌트(1.21.110에서 동작 확인)**: `minecraft:climate`, `minecraft:overworld_height {noise_type}`, `minecraft:surface_builder {builder:{type:"minecraft:overworld", sea_floor_depth, sea_floor_material, foundation_material, mid_material, top_material, sea_material}}`(옛 `minecraft:surface_parameters` 대체). 네더는 `type: "minecraft:capped"`에 `floor_materials`, `ceiling_materials`, `beach_material`, `foundation_material`. `minecraft:surface_material_adjustments`는 피처가 아니라 바이옴 컴포넌트다(`minecraft:hell` 등 약 17개 바이옴이 피처 없이 표면 장식에 사용). 유효한 `noise_type` 프리셋(1.21.110 샘플): default, default_mutated, river, ocean, deep_ocean, lowlands, taiga, mountains, highlands, extreme, less_extreme, beach, stone_beach, mushroom, swamp(`forest`는 무효).
-- **지형 영향 없음**: `overworld_generation_rules`는 레거시/비동작이고, `minecraft:overworld_height`는 효과가 거의 없으며(카브 앤 클리프 이전 높이 파라미터는 사라짐), `sea_floor_depth`는 표면 층 두께만 바꾸거나 아무 효과도 없어 보인다(미해결). 바이옴 높이는 최대 약 128(noise 파라미터 정체)이다. foundation material은 심층암 층을 덮어쓰지 못하므로 "기반암까지" 블록은 실패한다(그 아래는 동굴 바이옴이 맡으며, 피처로 돌을 교체하는 것만 된다). `multinoise_generation_rules`는 바닐라 바이옴에 대해 덮어쓸 수 있지만 커스텀 바이옴 배치에는 못 쓴다. 바닐라 바이옴 분포/noisemap은 노출되지 않는다. 바다 커스텀 바이옴은 `multinoise_generation_rules`, `overworld_height` `noise_type: ocean`, `generate_for_climates` 등이 필요하다는 조언이 있었지만 /locate로 못 찾았다(미해결).
+
+### 컴포넌트와 지형
+
+- **컴포넌트(1.21.110에서 동작 확인)**: `minecraft:climate`, `minecraft:overworld_height {noise_type}`, `minecraft:surface_builder {builder:{type:"minecraft:overworld", sea_floor_depth, sea_floor_material, foundation_material, mid_material, top_material, sea_material}}`(옛 `minecraft:surface_parameters` 대체).
+  - 네더는 `type: "minecraft:capped"`에 `floor_materials`, `ceiling_materials`, `beach_material`, `foundation_material`.
+  - `minecraft:surface_material_adjustments`는 피처가 아니라 바이옴 컴포넌트다(`minecraft:hell` 등 약 17개 바이옴이 피처 없이 표면 장식에 사용).
+  - 유효한 `noise_type` 프리셋(1.21.110 샘플): default, default_mutated, river, ocean, deep_ocean, lowlands, taiga, mountains, highlands, extreme, less_extreme, beach, stone_beach, mushroom, swamp(`forest`는 무효).
+- **지형 영향 없음**: `overworld_generation_rules`는 레거시/비동작이고, `minecraft:overworld_height`는 효과가 거의 없으며(카브 앤 클리프 이전 높이 파라미터는 사라짐), `sea_floor_depth`는 표면 층 두께만 바꾸거나 아무 효과도 없어 보인다(미해결).
+  - 바이옴 높이는 최대 약 128(noise 파라미터 정체)이다.
+  - foundation material은 심층암 층을 덮어쓰지 못하므로 "기반암까지" 블록은 실패한다(그 아래는 동굴 바이옴이 맡으며, 피처로 돌을 교체하는 것만 된다).
+  - `multinoise_generation_rules`는 바닐라 바이옴에 대해 덮어쓸 수 있지만 커스텀 바이옴 배치에는 못 쓴다.
+  - 바닐라 바이옴 분포/noisemap은 노출되지 않는다.
+  - 바다 커스텀 바이옴은 `multinoise_generation_rules`, `overworld_height` `noise_type: ocean`, `generate_for_climates` 등이 필요하다는 조언이 있었지만 /locate로 못 찾았다(미해결).
 - **`minecraft:noise_gradient` 표면 빌더(1.26.30 신규)**: `noise_descriptor`(`name`, `first_octave`, `amplitudes`)와 `noise_block_specifiers`(`range` min/max)를 쓴다. 문서상 지형 아래 높이 범위용이다. 여러 블록 깊이의 층을 교체했고 diamond_block 범위 -1..-0.9는 나타나지 않았다. 옥타브와 범위의 의미는 미해결이다.
-- **태그와 바닐라 구조물**: 태그 자체는 아무 일도 하지 않고 스폰 규칙, 피처 룰, 지그소에 쓰인다. 바닐라 바이옴을 대체하면 마을, 신전, 난파선, 트라이얼 챔버를 잃는다(바닐라 ID/태그를 찾기 때문). 대체된 바이옴의 태그를 더하면 바닐라 구조물이 나온다(예 `plains` 태그는 평원 마을, 얼음 평원은 `ice_plains`와 `mutated` 둘 다). 바닐라 ID와 태그를 유지하면 구조물은 나오지만 커스텀 효과(비 등)를 잃는다. 대체 바이옴 태그를 자동 추가하는 Python 스크립트가 있다(마켓플레이스 비호환). 마을 생성은 바이옴 JSON으로 켜고 끌 수 있다(변형 선택 포함). 위키 태그 페이지는 의미 없이 나열만 하며, `tags.json` / `tags_per_biome.json`에서 생성되어 pale_garden이 재생성 전까지 빠져 있었다.
+- **태그와 바닐라 구조물**: 태그 자체는 아무 일도 하지 않고 스폰 규칙, 피처 룰, 지그소에 쓰인다.
+  - 바닐라 바이옴을 대체하면 마을, 신전, 난파선, 트라이얼 챔버를 잃는다(바닐라 ID/태그를 찾기 때문).
+  - 대체된 바이옴의 태그를 더하면 바닐라 구조물이 나온다(예 `plains` 태그는 평원 마을, 얼음 평원은 `ice_plains`와 `mutated` 둘 다).
+  - 바닐라 ID와 태그를 유지하면 구조물은 나오지만 커스텀 효과(비 등)를 잃는다.
+  - 대체 바이옴 태그를 자동 추가하는 Python 스크립트가 있다(마켓플레이스 비호환).
+  - 마을 생성은 바이옴 JSON으로 켜고 끌 수 있다(변형 선택 포함).
+  - 위키 태그 페이지는 의미 없이 나열만 하며, `tags.json` / `tags_per_biome.json`에서 생성되어 pale_garden이 재생성 전까지 빠져 있었다.
 - **동굴 바이옴**: 무성한 동굴/점적석/깊은 어둠을 대체하거나 표면에 맞춘 커스텀 "X-동굴" 바이옴을 만든다. 동굴 바이옴은 영역에 태그만 달므로 피처(cave_carver, snap_to_surface, ore, growing_plant, vegetation_patch)로 직접 꾸민다. 커스텀 피처로 동굴을 생성하는 것은 무겁다.
+
+### 색, 날씨, 자료
+
 - **풀 측면 색**: 커스텀 바이옴의 풀 윗면은 컬러맵을 쓰지만 측면은 terrain_textures에 고정돼 있어 색이 맞지 않는다(오래된 버그). `terrain_texture.json` `grass_side`에 `overlay_color`(`{"textures":[{"overlay_color":"#2eabf9","path":"textures/blocks/grass_side"}]}`)를 주는 우회법은 한 사람에겐 되고 다른 사람에겐 안 됐다. 커스텀 블록을 쓰는 우회도 있다. 원인은 바닐라 grass_side 틴트가 최신 측면 틴트(dappled forest)를 쓰기 때문이며, 자기 terrain_texture 항목이나 grass side overlay 수정으로 해결된다(새 색은 기존 색 옆에 더해진다).
 - **클라이언트 바이옴 색**: 풀/잎/물/안개 색은 RP `biomes/<name>.client_biome.json`(`grass_color` 등)에서 정한다. 틴트는 grass, default_foliage, dry_foliage, water에만 적용되고 자작/가문비 잎은 컬러맵을 쓴다. `minecraft:map_tints`는 지도용이다.
 - **강수, 눈, 안개**: `"minecraft:precipitation": {"white_ash": 2.0}`는 climate 밖에 두며 바이옴 format 1.21.110 이상이 필요하다. `snow_accumulation [0,0]`이 안 먹었다는 2025-12 보고와 26.50 예제의 사용이 있다. 물 안개와 VV 색 안개는 클라이언트 바이옴이 안개 파일을 참조해 정한다(VV 안개 색은 하늘 지평선 색).
@@ -32,22 +67,51 @@ sources:
 - **날씨와 대기**: 날씨는 전역이라 항상 비 오는 바이옴은 불가능하다(스크립트 검사나 충돌 파티클로 가짜 비). 음수 fog 값은 화면을 물들인다(바이옴 대기 트릭). 대체된 얼음 평원의 눈 레이어를 없애려면 temperature/downfall을 바꾼다. Realms에서는 수정한 늪 바이옴이 안 됐다(미해결).
 - **자료**: biomes 위키 개편 https://github.com/Supernova3695/nova_bedrock_wiki(patch-9), 바이옴 문서 https://bedrock.dev/docs/stable/Biomes. 옛 바이옴 템플릿 대신 현재 기술을 쓰고, 추가 바이옴은 파일을 모두 복제해 이름을 바꾼다. 슈퍼플랫 + 바이옴 스레드는 2026년에도 나무 문제를 빼면 동작한다.
 
-### 커스텀 차원
+## 커스텀 차원
 
 - **등록과 상태**: 스크립트 `system.beforeEvents.startup`에서 `event.dimensionRegistry.registerCustomDimension(id)`로 등록한다(startup 전용, `/reload`로 재실행 불가). 튜토리얼: https://learn.microsoft.com/en-us/minecraft/creator/documents/scripting/custom-dimension-api-tutorial?view=minecraft-bedrock-stable. 26.30에 실험에서 나왔고 2026-06-23에는 안정판/릴리스에 있었다(초기엔 불안정하고 렉).
-- **생성**: `void` 생성기("generator_type": "void")뿐이고 기본 바이옴은 `minecraft:ocean`이다(바다 몹이 스폰된다). 오버월드 지형/바이옴을 상속하지 않고, 오버월드 메커니즘을 가진 공허일 뿐이다. 구조물 세트와 피처 룰은 자연적으로 돌지 않는다. ocean 바이옴 태그 룰도 놓이지 않았다. 명령/스크립트로만 배치하며(지그소 + 스크립트 월드젠, 작은 추가물은 피처), 지형은 스크립트로 흉내 낸다. 이는 느리다: QuickJS noise와 큰 볼륨의 `Dimension.fillBlocks`가 병목이니 볼륨을 나누고 `system.runJob`으로 스케줄하며 네이티브 호출을 묶는다. 차원 바이옴은 런타임에 바꿀 수 없다(Editor 모드, 오프라인 Amulet API, Java에서 Bedrock으로 바꾸는 Chunker 사용). 커스텀 바이옴으로 바꾸려다 게임 오류가 났다.
-- **JSON 차원 정의(26.50+)**: 프리뷰 26.50.25에 `BP/dimensions/<name>.json`이 추가됐다. 스크립트와 JSON 등록이 모두 동작하며 JSON이 스크립트 등록을 덮는다. 높이 범위와 기본 바이옴을 정하려면 JSON이 낫다. 스크립트 등록은 "당분간" 유지된다. 차원 경계가 오버월드 -64..320으로 묶이던 버그(MCPE-241528)는 고쳐져 -512..512가 돌아왔다(2026-08-18 체인지로그). 컴포넌트는 min_y/max_y 대신 `minecraft:dimension_height {min_y, height_range}`(Java 대응, 커뮤니티는 min/max 선호)로 바뀌었다. `minecraft:default_biome {biome}`는 확장을 위한 객체다. 26.45에서는 높이 한도를 설정할 수 없었다. `minecraft:default_biome`은 26.50에 나왔고 JSON 차원 전용이며 커스텀 바이옴도 된다. 공허 차원에서도 바이옴이 안개/몹/색을 바꾸고 오버월드 낮밤과 동기화된다. format 1.26.50 예는 dimension_height -32/224, default_biome warm_ocean을 썼다. 1.26.60 동작 예(스키마에서 도출, 스키마 검증기가 format_version을 잘못 표시할 수 있음):
+- **생성**: `void` 생성기("generator_type": "void")뿐이고 기본 바이옴은 `minecraft:ocean`이다(바다 몹이 스폰된다).
+  - 오버월드 지형/바이옴을 상속하지 않고, 오버월드 메커니즘을 가진 공허일 뿐이다.
+  - 구조물 세트와 피처 룰은 자연적으로 돌지 않는다.
+  - ocean 바이옴 태그 룰도 놓이지 않았다.
+  - 명령/스크립트로만 배치하며(지그소 + 스크립트 월드젠, 작은 추가물은 피처), 지형은 스크립트로 흉내 낸다.
+  - 이는 느리다: QuickJS noise와 큰 볼륨의 `Dimension.fillBlocks`가 병목이니 볼륨을 나누고 `system.runJob`으로 스케줄하며 네이티브 호출을 묶는다.
+  - 차원 바이옴은 런타임에 바꿀 수 없다(Editor 모드, 오프라인 Amulet API, Java에서 Bedrock으로 바꾸는 Chunker 사용).
+  - 커스텀 바이옴으로 바꾸려다 게임 오류가 났다.
+- **JSON 차원 정의(26.50+)**: 프리뷰 26.50.25에 `BP/dimensions/<name>.json`이 추가됐다.
+  - 스크립트와 JSON 등록이 모두 동작하며 JSON이 스크립트 등록을 덮는다.
+  - 높이 범위와 기본 바이옴을 정하려면 JSON이 낫다.
+  - 스크립트 등록은 "당분간" 유지된다.
+  - 차원 경계가 오버월드 -64..320으로 묶이던 버그(MCPE-241528)는 고쳐져 -512..512가 돌아왔다(2026-08-18 체인지로그).
+  - 컴포넌트는 min_y/max_y 대신 `minecraft:dimension_height {min_y, height_range}`(Java 대응, 커뮤니티는 min/max 선호)로 바뀌었다.
+  - `minecraft:default_biome {biome}`는 확장을 위한 객체다.
+  - 26.45에서는 높이 한도를 설정할 수 없었다.
+  - `minecraft:default_biome`은 26.50에 나왔고 JSON 차원 전용이며 커스텀 바이옴도 된다.
+  - 공허 차원에서도 바이옴이 안개/몹/색을 바꾸고 오버월드 낮밤과 동기화된다.
+  - format 1.26.50 예는 dimension_height -32/224, default_biome warm_ocean을 썼다.
+  - 1.26.60 동작 예(스키마에서 도출, 스키마 검증기가 format_version을 잘못 표시할 수 있음):
   ```json
   {"format_version":"1.26.60","minecraft:dimension":{"description":{"identifier":"ns:dimension"},"components":{"minecraft:clouds":{"height":-64},"minecraft:dimension_height":{"min_y":-512,"height_range":1024},"minecraft:generation":{"generator_type":"void"},"minecraft:default_biome":{"biome":"minecraft:forest"}}}}
   ```
-- **이전의 데이터 드리븐 차원 파일**: `minecraft:dimension`에 `minecraft:dimension_bounds`(min/max)와 `minecraft:generation`(void)를 쓴 format 1.18.0 파일은 vanilla 차원의 void 생성 등에 쓰였다(https://learn.microsoft.com/en-us/minecraft/creator/documents/datadrivenoverworldheight?view=minecraft-bedrock-stable). 1.26.20에서 여러 개 있으면 팩 로드가 크래시했고(MCPE-238456, 1.26.13에선 동작, 2026-05-14경 수정) 바닐라 차원에 커스텀 경계를 주면 오류가 났다. 공허 생성과 커스텀 생성을 겹치는 것은 불가능하다. 데이터 드리븐 오버월드 높이는 최대 512블록이지만 void 생성기 월드에서만 되고, 오버월드 경계를 바꾸면 바닐라 생성이 꺼진다. 네더를 void로 해도 포털은 발판을 만든다.
+- **이전의 데이터 드리븐 차원 파일**: `minecraft:dimension`에 `minecraft:dimension_bounds`(min/max)와 `minecraft:generation`(void)를 쓴 format 1.18.0 파일은 vanilla 차원의 void 생성 등에 쓰였다(https://learn.microsoft.com/en-us/minecraft/creator/documents/datadrivenoverworldheight?view=minecraft-bedrock-stable).
+  - 1.26.20에서 여러 개 있으면 팩 로드가 크래시했고(MCPE-238456, 1.26.13에선 동작, 2026-05-14경 수정) 바닐라 차원에 커스텀 경계를 주면 오류가 났다.
+  - 공허 생성과 커스텀 생성을 겹치는 것은 불가능하다.
+  - 데이터 드리븐 오버월드 높이는 최대 512블록이지만 void 생성기 월드에서만 되고, 오버월드 경계를 바꾸면 바닐라 생성이 꺼진다.
+  - 네더를 void로 해도 포털은 발판을 만든다.
 - **하늘**: 커스텀 차원의 해/달 숨기기와 스카이박스 변경은 2026-11에도 지원 방법이 없다. 기본 바이옴의 클라이언트 속성은 안개만 적용됐다는 보고가 있다(다른 회원은 동작). 큰 클라이언트 엔티티로 가짜 하늘을 만든다.
 - **ID**: 26.10 월드 NBT에 차원 ID 맵이 있다. 커스텀 차원 숫자 ID는 1000부터 최대 57089(58079/65376을 봤다는 말도 있음)이고, 총 한도는 디스크에 저장된다. 차원 3은 미사용이다. 네임스페이스 ID에 유니코드를 대부분 쓸 수 있다.
-- **월드 편집과 이전**: Chunker(https://github.com/HiveGamesOSS/Chunker/releases/tag/1.17.0)로 leveldb에 청크를 넣어 커스텀 차원에 미리 지은 월드를 넣을 수 있다(Sky Dimensions by Starfish, 여러 차원 성공, Mojang이 1.18에 기여한 권장 방식이지만 문서 없음). Amulet은 커스텀 차원을 지원하지 않는다. Bedrock World Editor(https://github.com/8Crafter-Studios/Bedrock-World-Editor)는 지원한다(DimensionNameIdTable 지원 추가 중). 암호화된 마켓플레이스 월드는 편집할 수 없다. Chunker는 Java 커스텀 차원 변환도 지원한다(설치형). 그 밖의 변환 도구는 je2be, WorldPainter(Java 전용)이고, AmuletMC가 유료화된 뒤 무료 대안으로 WorldEdit, Amulet-Core, Amulet-Map-Editor 0.10 소스, unmined.net이 언급됐다.
+- **월드 편집과 이전**: Chunker(https://github.com/HiveGamesOSS/Chunker/releases/tag/1.17.0)로 leveldb에 청크를 넣어 커스텀 차원에 미리 지은 월드를 넣을 수 있다(Sky Dimensions by Starfish, 여러 차원 성공, Mojang이 1.18에 기여한 권장 방식이지만 문서 없음).
+  - Amulet은 커스텀 차원을 지원하지 않는다.
+  - Bedrock World Editor(https://github.com/8Crafter-Studios/Bedrock-World-Editor)는 지원한다(DimensionNameIdTable 지원 추가 중).
+  - 암호화된 마켓플레이스 월드는 편집할 수 없다.
+  - Chunker는 Java 커스텀 차원 변환도 지원한다(설치형).
+  - 그 밖의 변환 도구는 je2be, WorldPainter(Java 전용)이고, AmuletMC가 유료화된 뒤 무료 대안으로 WorldEdit, Amulet-Core, Amulet-Map-Editor 0.10 소스, unmined.net이 언급됐다.
 - **요청(미출시)**: 차원별 시간/월드 시계(월드 데이터에 WorldClocks 있음), 중력, 게임룰, 날씨, 하늘, 포털 API(우회: 히트박스 없는 커스텀 블록 + step/inside 감지, player.json `inside_block_notifier`, `onInside`/선택 박스 교차 커스텀 컴포넌트 요청), 차원 초기화/임시 차원, dimension_types 템플릿, Java 같은 월드젠 JSON(noise settings, 바이옴 분포), RP의 클라이언트 측 차원 정의. 구조물 세트 파라미터는 바이옴 JSON으로 마을을 켜고 끌 수 있어 불필요하다는 의견이 있다.
 - **기타 참고**: Hytale worldgen v2와 큐빅 청크가 모델로 언급됐다. Bedrock은 서브청크를 아래부터 저장하다 공기만 남으면 멈춘다. 피처 패턴 추상화, 공간 인식 피처, noise 옵션 확대가 요청됐다. 스크립트로 바이옴/구조물 알고리즘을 재구현해 locate 기능을 만든 사례가 있다.
 
-### 알려진 제한과 우회법
+## 알려진 제한과 우회법
+
+### 블록
 
 - **onPlayerInteract가 설치를 막음**: `world.beforeEvents.playerInteractWithBlock` + `system.run`.
 - **월드젠으로 놓인 블록이 틱하지 않음**: x/z를 0..15(음수 extent 없이)로, `final_pass`, search + feature, 또는 플레이어 근처를 스크립트로 검사.
@@ -62,6 +126,9 @@ sources:
 - **AO로 어둡게 보임**: `ambient_occlusion` 0, `face_dimming` false, 면을 0.1 앞으로.
 - **큰 아틀라스 텍스처의 거대한 균열/파티클**: 면별 16x16 텍스처.
 - **커스텀 잔디에 식물 안 남**: 바닐라 배치 피처의 블록 목록을 복사해 추가.
+
+### 월드젠, 구조물, 기타
+
 - **피처 3x3 청크 잘림**: 구조물을 청크 중앙에, 16x16 이하, 음수 extent, `rotate_around_center` + 8,8 오프셋, 아니면 지그소.
 - **피처 구조물의 엔티티 미생성**: 지그소 사용, 또는 틱하는 소환 블록.
 - **지그소 개수/방향 강제 불가**: 필수 방을 시작 조각으로 만든다.
@@ -78,7 +145,9 @@ sources:
 - **바닐라 마을/구조물 빈도**: structure set을 덮어 spacing/separation을 바꾸거나 마을을 교체한다.
 - **커스텀 블록 위 눈 레이어**: 고체 블록 아래에 두거나 추운 바이옴을 피한다(final_pass 무효).
 
-### 버전별 변화
+## 버전별 변화
+
+### 1.21.x까지
 
 - **1.19.10 ~ 1.21.120**: 블록 format_version별 기능 개방(위 "format_version" 절 목록 참고: 1.19.40 geometry/material_instances, 1.19.80 transformation, 1.20.10 Molang bone visibility, 1.21.30 hardness override, 1.21.70 isotropic, 1.21.90 UV lock, 1.21.110 atlas tile 변형, 1.21.120 alpha tint).
 - **1.20.30**: 블록 "properties"가 "states"로 이름이 바뀜. digger `use_efficiency` 동작 시작.
@@ -96,6 +165,9 @@ sources:
 - **2025-11 말 핫픽스**: 랜덤 틱 블록이 틱하지 않는다는 보고 `{단일 보고}`.
 - **1.21.130 (2025-11/12)**: 다중 충돌 박스, `onBreak`, `connection_rule`이 실험으로 등장. 충돌 높이 확장. 지그소 worldgen 폴더가 있는 애드온으로 Editor 도구가 사라짐. connection 트레이트 팩의 접속 차단(오류 코드 Boat).
 - **1.21.131 / 1.21.132**: 높은 scatter와 지그소 근처 크래시, Android 구조물 내보내기 실패(1.21.132부터).
+
+### 26.0 이후
+
 - **26.0 (2026-02)**: `connection_rule`, 다중 충돌, 계단 트레이트, 레드스톤 커스텀 컴포넌트 이벤트가 안정. 새 트레이트에는 format 1.26.0+ 필요. `use_liquid_clipping` 등장(미동작). 트레이트로 인한 멀티플레이 문제 수정. 일부 블록이 검게 나오다 핫픽스. 프리뷰 26.0.27의 퍼뮤테이션 검증(geometry + material_instances 짝)은 되돌렸다가 1.26.20에 재등장(MCPE-238086, 2026-05-01 수정).
 - **2026-02-11 프리뷰**: 선형 건축 모드 수정. **2026-02-17**: voxel shape 경계 검사 수정.
 - **2026-03-10/11 프리뷰**: 블록 버그 다수 수정(234635, 236314, 235787, 234585, 236308, 234647, 234708, 236362, 235802), 멀티블록 비기본 부품 setblock 실패 수정. `minecraft:feature_pool_element` 추가(2026-03-11 무렵). 2026-03 블록 스키마 변경으로 "Cannot downgrade from modern slice" 오류(MCPE-237057).
@@ -112,7 +184,9 @@ sources:
 - **26.60**: `minecraft:clouds` 컴포넌트. n_way_visual_rotation 호스트에서 클라이언트로 동기화(26.60.28/29, Realms 문제 보고는 계속). 블록 컨테이너는 안정판과 프리뷰 모두 여전히 실험.
 - **26.70 프리뷰 / 2026-10**: Preview에서 내보낸 .mcstructure v2(새 압축, 안정판에서 로드 안 됨). 26.70에서는 멀티블록 비루트 컨테이너 파손이 없음.
 
-#### 문서
+## 도구와 자료
+
+### 문서
 
 - https://wiki.bedrock.dev/blocks/block-components : 블록 컴포넌트 전반(#crafting-table, #liquid-detection, #item-visual).
 - https://wiki.bedrock.dev/blocks/block-format-history : 블록 format_version별 허용 기능.
@@ -127,10 +201,11 @@ sources:
 - wiki.bedrock.dev/world-generation/jigsaw-structures(#processors, #protected-blocks-processor), MS jigsaw 예제 https://learn.microsoft.com/ja-jp/minecraft/creator/reference/content/worldgenreference/examples/jigsawjigsawstructures?view=minecraft-bedrock-stable , wiki.bedrock.dev/loot/randomized-structure-loot(#jigsaw-processors, #example) , wiki.bedrock.dev/meta/world-gen-qna(Mojang과의 월드젠 Q&A).
 - https://learn.microsoft.com/en-us/minecraft/creator/documents/scripting/custom-dimension-api-tutorial?view=minecraft-bedrock-stable , https://learn.microsoft.com/en-us/minecraft/creator/documents/datadrivenoverworldheight?view=minecraft-bedrock-stable : 차원.
 - https://stirante.com/script/server/2.10.0/classes/LootItemCondition.html : 스크립트 루트 API 문서.
-- 추가 블록 문서: https://wiki.bedrock.dev/blocks/troubleshooting-blocks , https://wiki.bedrock.dev/blocks/block-visuals-intro#distance-based-render-methods , https://wiki.bedrock.dev/blocks/block-events#redstone-update , https://learn.microsoft.com/en-us/minecraft/creator/documents/voxelshapes?view=minecraft-bedrock-stable . 그 밖에 참고된 페이지 이름: blocks-intro(#per-face-textures), intercardinal-orientation, block-tags, custom-trapdoors, meta/blocks-items-qna#block-polymesh-model-support, nbt/mcstructure, MS intrinsicblockstateslist, MS vanillalistingsreference/blocks.
+- 추가 블록 문서: https://wiki.bedrock.dev/blocks/troubleshooting-blocks , https://wiki.bedrock.dev/blocks/block-visuals-intro#distance-based-render-methods , https://wiki.bedrock.dev/blocks/block-events#redstone-update , https://learn.microsoft.com/en-us/minecraft/creator/documents/voxelshapes?view=minecraft-bedrock-stable .
+  - 그 밖에 참고된 페이지 이름: blocks-intro(#per-face-textures), intercardinal-orientation, block-tags, custom-trapdoors, meta/blocks-items-qna#block-polymesh-model-support, nbt/mcstructure, MS intrinsicblockstateslist, MS vanillalistingsreference/blocks.
 - 추가 월드젠 문서: https://wiki.bedrock.dev/world-generation/feature-types#tree-features . 그 밖에 참고된 페이지 이름: MS featuresintroduction, wiki biome-tags, wiki heightmap-noise, wiki structure-features, MS custompartialbiomereplacement, MS introductiontojigsawstructures, MS datadrivenoverworldheight.
 
-#### 바닐라 데이터와 샘플
+### 바닐라 데이터와 샘플
 
 - https://github.com/Mojang/bedrock-samples : 바닐라 샘플(일부 블록 JSON, `metadata/command_modules/mojang-commands.json`, `mojang-blocks.json`). 바닐라 블록 JSON 샘플은 `internal_vanilla_data`(예 `block_archetype`)로 막혀 있다(Mojang 2026-06-23, 편집 가능한 "vanilla version" 생성 도구를 계획 중).
 - https://github.com/microsoft/minecraft-samples/tree/main/custom_features/example_feature_set/behavior_packs/example_feature_set/features : MS 피처 예제.
@@ -138,7 +213,7 @@ sources:
 - https://mcasset.cloud : 에셋 자료.
 - https://github.com/Mojang/bedrock-samples/tree/main/behavior_pack/biomes : 바닐라 바이옴(맞는 버전 태그에서 가져온다). https://github.com/microsoft/minecraft-samples/tree/main/chill_oasis_blocks_and_features : 커스텀 바이옴 예제.
 
-#### 템플릿
+### 템플릿
 
 - https://github.com/Kaioga5/Kaioga-s-Block-Templates : 바닐라 블록 템플릿 71-80개(울타리 1.20.80, 통나무 `templates/1.20.80/logs`, 사다리 `templates/1.26.50/ladder` 포함).
 - https://www.curseforge.com/minecraft-bedrock/addons/blocks-with-traits-stairs-slabs-fences-and-more : 트레이트만 쓴 계단/반블록/세로 반블록/기둥/유약 테라코타/울타리 팩.
@@ -149,7 +224,7 @@ sources:
 - 지그소: Jigsaw_dev_resource.mcaddon(1.21.120 전초기지/지하, 1.21.132 던전/전초기지/마을/요새, supernova3695yt; 요새 엔드 포털은 1/3만 생성, 길 겹침), 바닐라 평원 마을 템플릿(1.21.100), Example Jigsaw Dungeon, 고대 도시 지그소 예제.
 - 월드젠 예제 팩: Deeper_Ocean_BP.zip, End_Void_BP.zip, End_Void_v2_BP.zip, New_Project.mcaddon(protected_blocks), Fast Biome Generation Template(1.20.30), 바닐라 오버월드 광석 피처/룰 zip, 1.21.131 바닐라 구조물 822개.
 
-#### 도구
+### 도구
 
 - Kaioga Collision Box Editor https://kaioga5.github.io/block-collision-viewer/ (소스 https://github.com/kaioga5/block-collision-viewer/), Blockbench 플러그인 https://www.blockbench.net/plugins/block_multi_collisions : 다중 충돌 박스.
 - Blockbench "MC Block Wizard" 플러그인: mcaddon 내보내기(여러 블록을 기존 .mcaddon에 합치는 방법은 미해결).
@@ -164,7 +239,7 @@ sources:
 - Chunker https://github.com/HiveGamesOSS/Chunker/releases/tag/1.17.0 , Bedrock World Editor https://github.com/8Crafter-Studios/Bedrock-World-Editor , Amulet API(오프라인), Editor 모드, LeviLamina(C++ 모드 로더, 높이 한도 변경).
 - 상태 수집 스크립트 `everyperm.js`(script-api 채널), Code Neon 유튜브 지그소 튜토리얼, 지그소 문서 개편 PR(supernova3695yt).
 
-### 미해결 질문
+## 미해결 질문
 
 - 커스텀 블록에서 레드스톤 토치를 옆에 놓으면 consumer가 켜지는 문제의 해결책.
 - 블록 엔티티 컨테이너에 커스텀 UI를 연결하는 공식 방법.
