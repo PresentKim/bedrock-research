@@ -1,0 +1,269 @@
+---
+title: "블록: 정의와 커스텀 컴포넌트"
+description: 커스텀 블록의 최소 예제, format_version과 파일·이름 규칙, 스크립트 커스텀 컴포넌트 v2의 등록 방법과 훅별 동작.
+sidebar_position: 1
+sources:
+  - private-research
+  - bedrock-wiki
+  - ms-learn
+  - bedrock-samples
+  - repo-guide
+---
+
+# 블록: 정의와 커스텀 컴포넌트
+
+[블록](./index.mdx)의 1~3절이다. 핵심 요약과 다른 절은 그 페이지의 지도에서 찾는다.
+
+## 1. 개념과 최소 예제
+
+블록 파일은 `BP/blocks/*.json`에 있고 `description`, `components`, 선택적 `permutations`, `traits`를 가진다. 텍스처는 `RP/textures/terrain_texture.json`에 정의하고 `minecraft:material_instances`로 참조한다. 이름은 lang 키 `tile.<ns>:<id>.name`이다. 다음이 1.26.30에서 유효한 발광 블록의 최소 예제다.
+
+```json
+{
+  "format_version": "1.26.30",
+  "minecraft:block": {
+    "description": {
+      "identifier": "wiki:glow_block",
+      "menu_category": { "category": "construction" }
+    },
+    "components": {
+      "minecraft:geometry": { "identifier": "minecraft:geometry.full_block" },
+      "minecraft:material_instances": {
+        "*": { "texture": "glow_block", "render_method": "opaque" }
+      },
+      "minecraft:light_emission": 15
+    }
+  }
+}
+```
+
+```json
+{
+  "resource_pack_name": "wiki",
+  "texture_name": "atlas.terrain",
+  "texture_data": { "glow_block": { "textures": "textures/blocks/glow_block" } }
+}
+```
+
+```lang
+tile.wiki:glow_block.name=Glow Block
+```
+
+철자는 `light_dampening`이다(damping 아님). 지오메트리를 쓰는 블록은 `blocks.json`에 `textures`를 두면 안 되며 `sound`만 유효하다.
+
+## 2. format_version과 파일 규칙
+
+### format_version
+
+- 블록 파일의 format_version만 중요하다. 1.21.90 블록은 숫자만 1.26.0으로 올려도 새 트레이트가 동작했다(1.21.90~26.0 사이에 형식이 바뀐 컴포넌트는 없다). Realm이 아직 그 버전이 아니면 무시되거나 실패한다.
+- format_version별 효과(ciosciaa 정리, 공식 체인지로그는 자주 틀린다): 1.19.10 map color/flammability, 1.19.20 friction, 1.19.40 geometry + material_instances, 1.19.50 collision + crafting table, 1.19.60 display name/selection/adjacency filter, 1.19.80 transformation, 1.20.10 geometry의 Molang bone visibility, 1.21.30 mining destructibility hardness override, 1.21.70 intrinsic particles + `isotropic`, 1.21.90 UV lock + destruction particle count, 1.21.110 texture variations의 atlas tile, 1.21.120 alpha 기반 tint masking, 1.26 하드코딩 full-block 아랫면 회전 수정, 1.26.20 trailing comma/tags 컴포넌트/block entity 컴포넌트/geometry의 visual rotation 상태 바인딩/lava flammability/퍼뮤테이션 조건의 versioned Molang/식별자·상태 이름 검증 완화/placement_direction·geometry 검증 강화/퍼뮤테이션 내 flower_pottable 금지, 1.26.30 instrument sound 컴포넌트. 다중 충돌 박스는 1.20.80에서도 동작했다(버그 수정은 1.26.30).
+- 1.26.20 새 파서: `ambient_occlusion` boolean이 제거되고 0-10 숫자를 받는다(boolean을 쓰면 엉뚱한 `invalid string` 오류). 오류 메시지에 위치 정보가 없다. 1.26.20에는 아이템 오버라이드가 있는 블록에 `menu_category`가 잘못 필수였다(`"menu_category": {"category": "none"}`으로 우회, 2026-03-31까지 수정). 예전 버전으로 내리면 로드는 되지만 새 컴포넌트를 잃는다.
+- 1.26.60 형식의 클라이언트 블록 컴포넌트 이름 목록을 공식 샘플(1.26.20)과 대조하면 새 이름은 `minecraft:enchantment_power_transmitter`, `minecraft:neighbor_change`, `minecraft:vibration_properties` 셋이다. 세 개 모두 Upcoming Creator Features 게이트가 걸린 쪽으로 보인다. `neighbor_change`의 멤버는 `neighbor_directions`(방향 배열, 값 `all`, `up`, `down`, `north`, `south`, `west`, `east`)이고 어떤 이웃이 바뀌면 무엇이 일어나는지는 읽지 못했다. `enchantment_power_transmitter`는 멤버 이름이 없어 빈 객체로 쓰는 것으로 보인다 `{추론}`. `vibration_properties`는 멤버 이름을 못 찾았다. 샘플에 있는 `loot`, `sound`, `tags`, `tick`은 이름이 짧아 문자열 검색에 안 잡혔을 뿐 클라이언트에 없다는 뜻이 아니다 `{코드}`.
+- `components` 밖의 컴포넌트는 조용히 무시된다. 예를 들어 `"minecraft:collision_box": false`를 밖에 두면 오류 없이 단위 큐브 충돌이 된다.
+- 1.16.100식 문법은 폐기됐다. 1.16 시절 블록은 마이그레이션 전까지 "?" / "update block"으로 보인다.
+
+### 레거시 이름 변경
+
+`minecraft:entity_collision`은 `minecraft:collision_box`로, `minecraft:block_light_dampening`은 `minecraft:light_dampening`으로, `minecraft:pick_collision`은 `minecraft:selection_box`로, `minecraft:block_light_emission`은 `minecraft:light_emission`으로, `minecraft:destroy_time`은 `minecraft:destructible_by_mining.seconds_to_destroy`로, `minecraft:rotation`은 `minecraft:transformation`으로, `minecraft:block_property` 쿼리는 `q.block_state`로, `properties`는 `states`로 바뀌었다(1.20.30). `minecraft:ticking`은 없고 `minecraft:tick`이다. 블록 이벤트(`events`, `minecraft:on_placed`, `set_block_state`)는 2024년경 제거됐으니 스크립트를 쓴다.
+
+### 파일 위치와 이름
+
+- `terrain_texture.json`(단수)과 `item_texture.json`은 `RP/textures/`에 둔다. 경로에 `.png` 확장자를 넣으면 PBR 텍스처 세트가 깨진다. 잘못된 JSON이나 UTF-8-SIG(BOM) 파일은 `failed to parse`가 된다.
+- lang 키는 `tile.<ns>:<id>.name`이다. 식별자에 대문자를 쓰지 않는다.
+- `menu_category`는 `description` 바로 안에 둔다(`traits` 안이 아님). 값은 소문자다(`"Construction"`이나 `menu_catagory` 오타는 조용히 크리에이티브에서 숨긴다). 숨기려면 `"none"`을 쓰거나 생략한다(생략은 프리뷰 26.20.23부터 다시 허용). `replace_block_item`을 쓰면 아이템의 menu_category가 우선한다. `register_to_creative_menu`는 1.26.20에서 동작을 멈췄다. `traits`도 `description` 안에 둔다.
+
+### 콘텐츠 로그 읽기
+
+- 블록 오류의 순서: 첫 줄은 블록이 무효라는 것, 둘째는 어느 컴포넌트, 셋째는 이유(진짜 원인), 넷째는 format_version에 맞지 않는 데이터다. `Unexpected version for the loaded data`는 보통 앞선 진짜 오류에 딸려 나오므로 로그를 위로 올려 본다.
+- 누락 레지스트리 경고는 팩이 켜지지 않았거나 완전히 리로드되지 않은 경우다. 지오메트리/텍스처를 바꾼 뒤에는 development 팩에 두고 `/reload all`을 쓴다.
+- 편집기 오탐: Blockception VS Code 확장은 `minecraft:geometry.full_block`과 `wool`/`carpet` 블록 필터를 잘못 표시한다. bridge. 스키마는 `block_face`, 정수 `count`, 숫자 `ambient_occlusion`을 잘못 거부한다.
+
+## 3. 커스텀 컴포넌트(스크립트)
+
+함께 보기: 핸들러 목록, 등록 방식, 매개변수는 [엔티티, 아이템, 커스텀 컴포넌트](../../scripting/entities-and-components.mdx#커스텀-컴포넌트)의 커스텀 컴포넌트 절에 있다.
+
+### 등록
+
+블록 JSON에는 `"ns:id": {}`를 `components`에 직접 쓰고, 스크립트가 등록한다. 필요 조건은 블록 format 1.21.90 이상, BP manifest의 `@minecraft/server` 2.0.0 이상, `modules`의 script 항목, 그리고 엔트리 파일에서 컴포넌트 파일을 import하는 것이다.
+
+```javascript
+import { system } from "@minecraft/server";
+
+system.beforeEvents.startup.subscribe(({ blockComponentRegistry }) => {
+  blockComponentRegistry.registerCustomComponent("ns:id", {
+    onPlace(e) {},
+    onTick(e) {},
+  });
+});
+```
+
+```json
+{ "type": "script", "language": "javascript", "entry": "scripts/main.js", "uuid": "...", "version": [1, 0, 0] }
+```
+
+- 한 노트는 `minecraft:custom_components` 배열이 필요하다고 적었지만 1.21.90 이후 무효인 옛 형식이다.
+- gametest 의존성 버전이 충돌하면 스크립트 로딩이 깨진다. 당시 안정판 기준 `@minecraft/server` 2.7.0, server-ui 2.0.0을 쓰고 쓰지 않는 `@minecraft/server-gametest`는 뺀다. `{단일 보고}`
+- `child 'x:y' not valid here` / `component found in input but not present in Schema`의 원인: 컴포넌트가 API로 등록되지 않음, 잘못된 레지스트리(itemComponentRegistry)에 등록, 옛 format_version(예 1.20.80), manifest에 script 모듈 없음, 스크립트 오류나 잘못된 import, 한 폴더의 여러 manifest 중 하나. `minecraft:geometry` 밖에 둔 `bone_visibility`도 같은 오류를 낸다. 가짜 `minecraft:components` 객체로 감싸는 것은 해결책이 아니다. 이 오류는 스크립트가 로드되어 정상 동작해야 사라진다. 블록 하나만 무작위로 등록에 실패하다 똑같이 다시 써서 고쳐졌다는 보고도 있다. `{단일 보고}`
+- 등록 타이밍: `system.run(() => import("./main"))`처럼 main을 한 틱 늦게 import하면 startup 등록이 깨진다. 스크립트 오류가 하나라도 있으면 블록/아이템 컴포넌트가 붙지 않을 수 있다. `/reload`로는 startup이 다시 실행되지 않는다.
+- `Block custom component 'x' is not being used by a block`은 format_version이나 위치가 잘못됐다는 뜻이다. `component used on block but not registered in script`는 미등록이거나 `@minecraft/server` 메타데이터 버전이 잘못된 경우다. 2026-03 블록 스키마 변경 직후 모든 커스텀 컴포넌트에 `No transformer found for component ... Cannot downgrade from modern slice to legacy component`가 났다(MCPE-237057).
+- 커스텀 컴포넌트 파라미터의 중첩 깊이는 최대 2다. `tag`도 유효한 커스텀 컴포넌트 네임스페이스다.
+
+### 훅
+
+- 사용 가능한 훅: `onPlace`, `onTick`, `onRandomTick`, `onPlayerInteract`, `beforeOnPlayerInteract`, `onPlayerBreak`(이전 `onPlayerDestroy`), `onBreak`, `onStepOn`, `onStepOff`, `onEntityFallOn`, `beforeOnPlayerPlace`, `onRedstoneUpdate`. `beforeEvents.blockTick`, `permutation.getMaterial()`, `onEntityStepOn`, `onEntityInside`는 존재하지 않는다.
+- `onBreak`는 1.21.130에서 실험으로 나왔다. `brokenBlockPermutation`과 `entitySource`를 주며 피스톤, 폭발, 지지 상실로 깨질 때도 발생한다. 생존성(survivability) 실패로 부서질 때는 발생하지 않는다(MCPE-240755).
+- `onPlayerInteract`는 그 블록에 대고 하는 일반 사용과 설치를 막는다(웅크려야 설치 가능). 한 퍼뮤테이션에만 있어도 모든 퍼뮤테이션이 상호작용 가능해진다(MCPE-225746). 활성 커스텀 컴포넌트가 하나라도 있으면 블록이 interactable이 된다. 막지 않으려면 `world.beforeEvents.playerInteractWithBlock`을 쓰고 `system.run` 안에서 처리한다.
+- `beforeOnPlayerPlace`는 `e.permutationToPlace`를 바꾸거나 `e.cancel = true`로 막는다. 이 훅을 쓰면 클라이언트 예측이 꺼져 빠른 브리징이 어려워진다. `replace_block_item` 블록에서는 블록이 놓인 뒤에 실행된다.
+- `onPlace`는 모든 설치에서 발생한다. 같은 틱에 부서지면 `e.block`이 `minecraft:air`일 수 있다. 이웃이 자리 잡기 전에 실행될 수 있으니 `system.run`으로 늦춘다.
+- 틱 타이머: `minecraft:tick`은 개수 제한이 없고 지연이 있는 queued tick을 지원하지만 한 블록이 틱 타이머를 둘 가질 수는 없다. 성능을 위해 `onRandomTick`을 선호한다. 틱을 끄려면 상태 하나와 퍼뮤테이션 둘(하나만 `minecraft:tick` 포함)을 쓴다.
+- 바닐라 블록의 주변 효과(파티클 등)는 random tick이 아니라 클라이언트 쪽 animate tick으로 돈다. 한 번에 16블록 안에서 667곳, 32블록 안에서 667곳(합계 1,334곳)을 골라 블록 클래스의 `animateTick()`을 부른다는 설명이 있다 `{단일 보고}`. 나뭇잎, 모래, 테라코타, 덤불 등의 블록 환경음은 애드온에 노출되지 않으므로 random tick 커스텀 컴포넌트에서 `dimension.playSound`를 부르는 방식이 권해졌다.
+- 스케줄 틱 처리량: 청크-차원 쌍마다 틱당 100개 블록만 scheduled-tick 동작을 실행하고 나머지는 순환한다. 압력판 30여 개가 블록 `onTick`을 쓰자 10-15ms 스파이크가 났다. 플레이어 쪽 틱이나 projectile hit 이벤트를 권장한다.
+- 놓인 블록의 퍼뮤테이션을 `onTick`/레드스톤 클럭으로 바꾸면 그 틱 동안 플레이어가 그 블록에 대고 설치할 수 없다. 블록 컴포넌트 이벤트 절반은 손 흔들기 애니메이션을 강제한다.
+
+### 퍼뮤테이션과 커스텀 컴포넌트 버그(MCPE-234714)
+
+매칭되는 퍼뮤테이션 중 마지막(가장 아래) 퍼뮤테이션의 커스텀 컴포넌트만 적용되고 다른 곳에 정의한 것은 무시된다. 루트와 기본 퍼뮤테이션 양쪽에 있으면 퍼뮤테이션 쪽만 읽힌다. 우회법은 모든 퍼뮤테이션에 모든 커스텀 컴포넌트를 정의하는 것이다. 2026-10 기준 미해결이다.
+
+### 예제: 불리언 상태로 텍스처를 바꾸는 블록
+
+플레이어가 블록을 쓸 때마다 상태 `wiki:on`을 뒤집고, 그 상태에 묶인 퍼뮤테이션이 텍스처를 바꾼다. 행동 팩, 리소스 팩, 스크립트 하나로 끝난다. 아래 코드로 블록을 쓸 때마다 상태가 `false`, `true`, `false`로 바뀌고 텍스처가 따라 바뀌었다 `{실측}`([예제 실측 기록](../../design/content-rendering-claims.mdx#11-위키-예제-실측), 2026-11-27 Windows 1.26.65).
+
+이 페이지의 다음 사실에 기대었다.
+
+- 블록 `format_version` 1.26.30 형식, `minecraft:geometry`와 `minecraft:material_instances`를 함께 쓰는 것, 텍스처 이름은 `terrain_texture.json`의 키라는 것(1절, 8절).
+- 상태는 `description.states`에 네임스페이스를 붙여 정의하고 `q.block_state`로 읽는다는 것, 퍼뮤테이션 컴포넌트가 base와 겹쳐도 된다는 것, 스크립트로 모양을 바꿀 때는 퍼뮤테이션을 상태에 묶고 `block.setPermutation`을 쓴다는 것(4절).
+- 등록 조건(블록 format 1.21.90 이상, `@minecraft/server` 2.0.0 이상, `modules`의 script 항목)과 `onPlayerInteract`가 일반 사용과 설치를 막는다는 것(3절).
+- `onPlayerInteract({block, dimension})`에서 `block.permutation.withState`로 불리언 상태를 뒤집는 문 패턴(15절).
+- manifest의 `data`와 `script` 모듈, RP 자동 추가를 위한 uuid 의존성, lang 위치([manifest](../../basics/manifest.mdx), [파일 형식](../../basics/file-formats.mdx), [overview-and-modules](../../scripting/overview-and-modules.mdx)).
+
+`@minecraft/server` 버전은 2.7.0으로 정한다. 이 페이지의 등록 절은 커스텀 컴포넌트 로딩 문제를 다루며 2.7.0을 쓰라고 하고 `{단일 보고}`, [manifest](../../basics/manifest.mdx)의 예도 2.7.0이다. [overview-and-modules](../../scripting/overview-and-modules.mdx)의 최소 예제는 2.4.0이다. 등록 필요 조건은 2.0.0 이상이라 두 값 모두 조건을 채우지만, 2.4.0과 2.7.0의 동작 차이는 이 위키에 없다.
+
+```text
+BP/manifest.json
+BP/blocks/toggle_block.json
+BP/scripts/main.js
+RP/manifest.json
+RP/textures/terrain_texture.json
+RP/textures/blocks/toggle_off.png
+RP/textures/blocks/toggle_on.png
+RP/texts/en_US.lang
+```
+
+UUID는 예시 자리표시자이니 새로 만들어 넣는다. 두 PNG는 16x16으로 직접 만든다.
+
+```json
+{
+  "format_version": 2,
+  "header": {
+    "name": "Toggle Block BP",
+    "description": "Toggle block behavior pack",
+    "uuid": "00000000-0000-4000-8000-0000000000a1",
+    "version": [1, 0, 0],
+    "min_engine_version": [1, 26, 30]
+  },
+  "modules": [
+    { "type": "data", "uuid": "00000000-0000-4000-8000-0000000000a2", "version": [1, 0, 0] },
+    {
+      "type": "script",
+      "language": "javascript",
+      "uuid": "00000000-0000-4000-8000-0000000000a3",
+      "version": [1, 0, 0],
+      "entry": "scripts/main.js"
+    }
+  ],
+  "dependencies": [
+    { "uuid": "00000000-0000-4000-8000-0000000000b1", "version": [1, 0, 0] },
+    { "module_name": "@minecraft/server", "version": "2.7.0" }
+  ]
+}
+```
+
+```json
+{
+  "format_version": 2,
+  "header": {
+    "name": "Toggle Block RP",
+    "description": "Toggle block resource pack",
+    "uuid": "00000000-0000-4000-8000-0000000000b1",
+    "version": [1, 0, 0],
+    "min_engine_version": [1, 26, 30]
+  },
+  "modules": [
+    { "type": "resources", "uuid": "00000000-0000-4000-8000-0000000000b2", "version": [1, 0, 0] }
+  ]
+}
+```
+
+```json
+{
+  "format_version": "1.26.30",
+  "minecraft:block": {
+    "description": {
+      "identifier": "wiki:toggle_block",
+      "menu_category": { "category": "construction" },
+      "states": { "wiki:on": [false, true] }
+    },
+    "components": {
+      "minecraft:geometry": { "identifier": "minecraft:geometry.full_block" },
+      "minecraft:material_instances": {
+        "*": { "texture": "toggle_off", "render_method": "opaque" }
+      },
+      "wiki:toggle": {}
+    },
+    "permutations": [
+      {
+        "condition": "q.block_state('wiki:on')",
+        "components": {
+          "minecraft:material_instances": {
+            "*": { "texture": "toggle_on", "render_method": "opaque" }
+          }
+        }
+      }
+    ]
+  }
+}
+```
+
+```json
+{
+  "resource_pack_name": "wiki",
+  "texture_name": "atlas.terrain",
+  "texture_data": {
+    "toggle_off": { "textures": "textures/blocks/toggle_off" },
+    "toggle_on": { "textures": "textures/blocks/toggle_on" }
+  }
+}
+```
+
+```lang
+tile.wiki:toggle_block.name=Toggle Block
+```
+
+```javascript
+import { system } from "@minecraft/server";
+
+system.beforeEvents.startup.subscribe(({ blockComponentRegistry }) => {
+  blockComponentRegistry.registerCustomComponent("wiki:toggle", {
+    onPlayerInteract({ block }) {
+      const isOn = block.permutation.getState("wiki:on");
+      block.setPermutation(block.permutation.withState("wiki:on", !isOn));
+    },
+  });
+});
+```
+
+`blocks.json`은 쓰지 않는다. 지오메트리를 쓰는 블록은 `blocks.json`에 `textures`를 두면 안 되고 텍스처는 `material_instances`가 `terrain_texture.json`의 키로 고른다(1절, 8절).
+
+주의할 점은 다음과 같다.
+
+- MCPE-234714(미해결)가 걸려 있다. 이 예제는 커스텀 컴포넌트 `wiki:toggle`을 base `components`에만 두고 퍼뮤테이션에는 `material_instances`만 둔다. 퍼뮤테이션에 커스텀 컴포넌트를 하나라도 더하면 base의 커스텀 컴포넌트가 사라지므로, 그때는 모든 퍼뮤테이션에 `wiki:toggle`을 다시 정의한다.
+- `onPlayerInteract`가 있으면 그 블록에 대고 하는 일반 사용과 설치가 막힌다. 블록 곁에 다른 블록을 놓으려면 웅크려야 한다.
+- 컴포넌트 등록은 startup에서만 일어나므로 스크립트나 블록 JSON을 고친 뒤에는 월드를 나갔다 다시 들어간다. `/reload`로는 startup이 다시 실행되지 않는다.
+
+이 위키에 예가 없어 위 사실에서 옮겨 쓴 부분은 다음과 같고, 모두 이 예제로 게임에서 동작했다 `{실측}`.
+
+- 불리언 상태를 `[false, true]` 배열로 정의하는 형식. 이 페이지의 다른 예는 문자열 배열(`["a", "b"]`)과 정수 범위만 보여 준다.
+- 퍼뮤테이션 `condition`을 `q.block_state('wiki:on')` 하나로 쓰는 것.
+- 현재 값을 `block.permutation.getState("wiki:on")`으로 읽는 것. `Block`에는 `getState`가 없어 `block.getState("wiki:on")`은 `TypeError: not a function`을 냈다.
+- `data` 모듈을 `modules`에 함께 두는 구성. [overview-and-modules](../../scripting/overview-and-modules.mdx)의 최소 예제에는 `script` 모듈만 있다.
+- `min_engine_version`을 `[1, 26, 30]`으로 맞춘 것. 이 페이지는 블록 기능을 `format_version`이 정한다고 하고, manifest 값은 BP의 Molang과 명령에만 영향이 있다고 적는다.

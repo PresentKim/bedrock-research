@@ -1,0 +1,165 @@
+---
+title: "Items: definition, icons, custom components"
+description: Minimal custom item example, format_version, identifiers and names, minecraft:icon and item_texture.json, the creative menu, and registering script custom components.
+sidebar_position: 1
+sources:
+  - private-research
+  - bedrock-wiki
+  - ms-learn
+  - bedrock-samples
+  - repo-guide
+---
+
+# Items: definition, icons, custom components
+
+Sections 1–5 of [Items](./index.mdx). The key summary and the other sections are listed in that page's map.
+
+## 1. Concept and minimal example
+
+An item definition consists of `description` and a `components` list, similar to an entity. The following is the minimal item that appears in the creative menu. `components` must exist even if empty. (Source: bedrock-wiki, items-intro)
+
+```json
+{
+  "format_version": "1.26.60",
+  "minecraft:item": {
+    "description": {
+      "identifier": "wiki:custom_item",
+      "menu_category": { "category": "items" }
+    },
+    "components": {}
+  }
+}
+```
+
+`identifier` has the form `namespace:identifier`, and `menu_category` has the optional entries `group` and `is_hidden_in_commands`. Features are given by components.
+
+```json
+"components": {
+  "minecraft:damage": 10,
+  "minecraft:durability": { "max_durability": 36 },
+  "minecraft:hand_equipped": true,
+  "minecraft:icon": "wiki:custom_item"
+}
+```
+
+For the texture, connect a short name to an image in `RP/textures/item_texture.json`. Write the name in `RP/texts/en_US.lang`.
+
+```json
+{ "texture_data": { "wiki:custom_item": { "textures": "textures/items/custom_item" } } }
+```
+
+```lang
+item.wiki:custom_item=Custom Item
+```
+
+A block_placer item shows the 3D icon of the block if `minecraft:icon` is omitted. The vanilla spear definition (`iron_spear.json` in bedrock-samples, format 1.21.100) shows a real component setup (Source: bedrock-samples).
+
+```json
+"minecraft:tags": { "tags": [ "minecraft:iron_tier", "minecraft:is_spear" ] },
+"minecraft:max_stack_size": 1,
+"minecraft:durability": { "max_durability": 250, "damage_chance": { "min": 0, "max": 100 } },
+"minecraft:repairable": { "repair_items": [
+  { "items": [ "minecraft:iron_spear" ], "repair_amount": "context.other->query.remaining_durability" },
+  { "items": [ "minecraft:iron_ingot" ], "repair_amount": "query.max_durability * 0.25" } ] },
+"minecraft:enchantable": { "slot": "melee_spear", "value": 14 },
+"minecraft:use_modifiers": { "use_duration": 72000, "emit_vibrations": false, "movement_modifier": 1.0 },
+"minecraft:cooldown": { "category": "spear", "duration": 0.95, "type": "attack" },
+"minecraft:swing_duration": { "value": 0.95 },
+"minecraft:piercing_weapon": { }
+```
+
+A comment notes that `cooldown.duration` and `swing_duration.value` should be set to the same value.
+
+## 2. format_version, identifiers, names
+
+### format_version
+
+- The recommended format is 1.21.90 or higher (the latest value such as 1.21.130). Below this, item missing, component not used and recipe not working mostly occur. `1.20.5` is not valid and `1.20.50` is right. The oldest format seen is 1.10. Raising the format can change component locations and cause `not parse`, so check the content log.
+- `Item is an invalid json object` is caused by an old format or a wrong file. There is a case fixed by remaking it in the latest format. If `'minecraft:item' should be a json object`, regenerate `contents.json`. Junk files made by macOS compression such as `._portal.json`, `.DS_Store` and `__MACOSX` also give this error, so remove them from every folder.
+- `description.category` is gone in 1.21.90 and above. Use `"menu_category": {"category": "nature", "group": "..."}`. An invalid category (for example "equipments", "commands") or a wrong format makes an item with no icon and stack size 64.
+- When using scripts, the manifest must have both `data` and `script` modules in `modules` (changing data to script makes items and textures all disappear). If the header uuid of the BP and RP manifests is the same, the BP does not load. A typo in a folder name (`recepies`) makes recipes silently ignored. Wrong script dependencies caused a problem of entity_placer items being consumed.
+- In an open world, custom items of development packs may not register even after reloading. Fully restart the game.
+- Item JSON goes in BP `items/`, and subfolders under it also work (the same for `recipes/`). A "minecraft:weapon ... 1.21.60" error can come from a different item file, not the one you are fixing now. If "elements not in the schema" appears on the stable release, suspect that you used a Preview-only key. Files made by MCTools may produce outdated keys.
+- Do not use the reserved `minecraft:` namespace in identifiers. Giving the same identifier to an entity, attachable and item causes a clash. `worldedit:brush` seemed to clash with the vanilla brush, and renaming it to `brush2` worked normally.
+
+### Names and lore
+
+- `minecraft:display_name` is an object `{"value": "..."}`, and the value can be a translation key. It supports `§` codes and `\n`. In lang it is `item.<ns:id>.name=...`. Imitating line-break lore is written like `item.zxx:light_soul_ring.name=§cLight Soul Ring§r\nHold on screen to activate§r`, and name concatenation is `"%item.bucketCustomFish.name%entity.blaze.name"`. Trailing spaces in a lang value are trimmed, so attach `§r`. `pack.name`/`pack.description` are also translated in the BP and RP lang.
+- Lore: there is no `minecraft:lore` component in item JSON. Use the script `ItemStack.setLore` automatically in `playerInventoryItemChange` or use the loot `set_lore`. The limit is about 100 lines x about 1000 characters. The vanilla tooltip order cannot be reproduced exactly. The name tooltip can be shrunk with an empty name or `§§`, but the background cannot be removed. Enchantment text in tooltips is removed only with JSON UI.
+- Recipe result name: `set_name` does not work in recipes and there is no crafting result script event.
+- Name lang key format `{conflict}`: there is a report that in the new format `item.<ns>:<id>=Name` without `.name` is enough. There is also a report that from 26.50 the lang key of custom item tooltips uses the `tile.` prefix instead of `item.`. The tooltip key is `tile.<id>.tooltip` for items too, and line breaks give several lines. Vanilla keys such as `tile.redstone.tag.source=Redstone power source` are not tied to block tags, so to show the same tooltip on several items, write a key for each item. If the case of the lang file name (`en_US.lang`) is wrong it fails silently. Italics are removed by putting a format reset code before the name. A name over the length limit cannot be changed in an anvil, and vanilla item names cannot be changed. Candidate lang keys for the attack damage line are `attribute.name.minecraft:attack_damage` and `attribute.name.generic.attackDamage` (which one is unclear), and the "+N" wording is hardcoded.
+- Lore details: lore added with `setLore` is not visible in the creative inventory. One mention put the lore limit at 128. Loot `set_lore` can use rawtext translation but `set_name` does not translate. As of 2026-10 there is still no lore component in item JSON.
+
+## 3. Icons and item_texture.json
+
+- `minecraft:icon` is a string inside `components`, not `description` (`"minecraft:icon": "electrite_spear"`). Do not use the `textures.default` object form. The value is a key of `textures/item_texture.json` and uses lowercase only (uppercase gives `Missing referenced asset`). Usually no namespace is put in the key. If you did use a namespace, opinions split between matching it in icon the same way, that it becomes `:`, and that you should use `.`. Format 1.10 has no BP icon and defines it in the RP item file (vanilla `appleEnchanted`). `requires either an icon atlas or icon texture` means there is no icon.
+- item_texture.json form:
+
+```json
+{
+  "resource_pack_name": "x",
+  "texture_name": "atlas.items",
+  "texture_data": { "key": { "textures": "textures/items/x" } }
+}
+```
+
+  There are examples that include `padding: 8` and `num_mip_levels: 4`. Causes in some cases were putting in `"resource_pack_name": "vanilla"` and breaking it, a missing comma, and a wrong atlas file location (all icons disappeared). An atlas object or the `texture` form gives a schema warning.
+- When an icon is not visible, check that the RP is applied to the world. Someone fixed it by putting an RP dependency in the BP manifest, but there is also a remark that packs need not depend on each other. `[item][error]-Missing icon for data-driven item` means the mapping is wrong.
+- Vanilla textures can use vanilla keys without an RP, as in `"minecraft:icon": "diamond"`. However, a texture array (pickaxes and so on) defaults to the first one and the index cannot be specified, so add an entry to your own RP item_texture.json. Find vanilla texture names in the bedrock-samples resource_pack (for example heart of the sea `textures/items/heartofthesea_closed`). Data-driven bundles have separate texture keys (`bundle_white`). The name tag texture is `textures/items/name_tag.png`.
+- A 16x32 spawn egg texture shows only half (the atlas uses the width as the frame height). An icon is not required for creative menu registration.
+- There is a report that the icon object form accepts only vanilla keys. Vanilla texture name examples: dye `dye_powder_*`, sugar cane `reeds`, wood `wood_*`. A planks icon is written like `minecraft:planks`. Array textures are still fixed to the first one in 2026-11, and `texture_index` can be used only for spawn eggs.
+- Draw a sprite that looks cropped so that it uses the whole 16x16 canvas. 24x24 textures can also be used.
+
+## 4. Creative menu and item catalog
+
+- Custom groups are made in `item_catalog/crafting_item_catalog.json`. The structure is `minecraft:crafting_items_catalog` containing `categories[].category_name` (construction/equipment/items/nature), which contain `groups[].group_identifier {name, icon}`, which contain `items[]`. `icon` must be an item identifier and is not mixed with `menu_category`. Only one catalog file is allowed. The expandable group explanation is in the wiki item-catalog doc and `craftingitemcatalogdocumentation` on MS Learn.
+- `menu_category.group` needs a namespace. Vanilla is `minecraft:itemGroup.name.sword` and `minecraft:itemGroup.name.slab`. Without it, `string must be prefixed with a namespace` appears. The `minecraft:` group form is from 1.21.60. Using `menu_category` and `item_catalog` together gives a conflict warning. A vanilla item can be used as a catalog group icon.
+- Limits: there are no new tabs or custom categories. Vanilla items cannot be put in a custom group. There is a report that custom items are sorted after vanilla and the order follows the file name. A spawn egg cannot leave the spawn egg group, so use a custom `minecraft:entity_placer` item. If the log `created with category 'none', now set to items` appears, set category to items. Using an item from a subpack as a catalog group icon breaks the whole catalog (MCPE-235816), and a group name of 298 characters or more crashes the game (MCPE-240721). The vanilla item group docs lack most items added after 1.13.
+- Hiding in creative `{conflict}`: there is a report that `menu_category` category `none` worked in 1.26.0 (an entity-only equipment item), but in 2026-05~06 and on 2026-07-17 the answer was that there is no working method.
+
+## 5. Custom components and item scripts
+
+See also: the handler list, registration and parameters are in the custom components section of [Entities, items, custom components](../../scripting/entities-and-components.mdx#custom-components).
+
+### Concept
+
+The old item events (JSON `events`, `minecraft:on_use`, `on_hit` of `minecraft:weapon`, `on_consume` + `event` of food) became invalid (`invalid component`) with the removal of Holiday Creator Features. What replaces them is custom components registered by scripts. Custom Components V2 needs item/block format 1.21.90 or higher and `@minecraft/server` 2.0.0 or higher in the manifest (1.21.120 recommended), and since it is an official API it can also be used in Marketplace add-ons. A feature that gives a buff when hitting with an axe also needs scripts (the entity hit event). `{community confirmed}`
+
+Besides `minecraft:icon`, the Windows 1.26.65.1 client makes components from 44 names in an item definition the server sent, and they are identical to the 44 of the official samples (`Item Components` of 1.26.30 and beta). A name that is not in this list (`armor`, `weapon`, `chargeable`, `on_use`, `on_use_on` and others) is not read by the client and gives no warning, so it is silently ignored `{code}`. Those names are in the schema used for server validation.
+
+On the item side, put `"ns:name": {}` (any JSON value that is not null, parameters possible) directly in `components`. The old `"minecraft:custom_components": ["ns:name"]` is dropped.
+
+```json
+"components": { "ns:heal_on_use": { "amount": 4 } }
+```
+
+Register it in a script. The old `world.beforeEvents.worldInitialize` pattern is outdated.
+
+```javascript
+import { system } from "@minecraft/server";
+
+system.beforeEvents.startup.subscribe(({ itemComponentRegistry }) => {
+  itemComponentRegistry.registerCustomComponent("ns:heal_on_use", {
+    onUse(event, { params }) {
+      event.source.addEffect("regeneration", 100, { amplifier: params.amount });
+    },
+  });
+});
+```
+
+The hooks that can be registered are `onUse`, `onUseOn`, `onHitEntity`, `onMineBlock`, `onConsume`, `onCompleteUse` and `onBeforeDurabilityDamage`. Both the method shorthand (`onUse(event){}`) and arrow functions are valid. One note wrote the durability hook name as `beforeOnDurabilityDamage`, but the registration list has `onBeforeDurabilityDamage`.
+
+### Rules
+
+- Reading warnings: `Item custom component 'x' is not being used by an item` means it is registered in the script but is on no item (you edited the wrong file or the format is below 1.21.90). `was not registered in script but used on an item` is the opposite. In some cases both were caused by a namespace typo (`ctf:` vs `cft:`).
+- Parameters: item tags can only be booleans (`ItemStack.hasTag`). Pass numeric values as custom component parameters (`customComponentParameters.params.value`). `hasTag` treats a missing namespace as `minecraft:`, so add a namespace to custom tags.
+- The `onHitEntity` event gives attackingEntity, hadEffect, hitEntity and itemStack. To detect a hit with a specific item, use the script `entityHitEntity` followed by `triggerEvent`, or use an entity `damage_sensor` + `has_equipment` filter.
+- Right click without a component is `world.afterEvents.itemUse`. To cancel vanilla behavior (for example an ActionForm instead of the vanilla book UI), cancel `world.beforeEvents.itemUse`. An item with `minecraft:interact_button` does not fire `onUse` when used on an entity (also in 26.30). Using a bucket on a custom block does not fire `onPlayerInteract`.
+- Script pitfalls: `source.dimension.runCommand('spreadplayers ~ ~ 10 50 @s')` fails because `@s` becomes the dimension, so use `source.runCommand` or wrap it in `system.run(...)`. Writing `runcommand` in lowercase is a `Not a function` TypeError. Raycasting is `player.getBlockFromViewDirection()`, and `getHeadLocation()`/`getViewDirection()`. On Realms, use `runCommand` instead of the removed `runCommandAsync`.
+- The swing animation cannot be triggered by scripts. Give the item `minecraft:throwable` (`do_swing_animation: true`) + `minecraft:projectile` and cancel the use in a script (a throwing sound may play). The first-person eating/using animation is hardcoded.
+- Things only possible with scripts: durability loss on right click, ongoing armor effects, custom compasses, Silk Touch style items, items that change when thrown, gliding gear, Elytra replacements, enchantment level limits/repair adjustments. An armor effect example is `player.getComponent("equippable").getEquipment("Chest")` followed by `addEffect('speed', ticks, {amplifier, showParticles:false})`. Commands/functions using `hasitem={item=...,location=slot.armor.head}` also work, but running them from scripts gives bad performance.
+- Item NBT is not exposed to scripts (shulker box contents, ominous bottle effect level, goat horn sound). For a shulker, place it as a block and read `minecraft:inventory`, or burn the item entity to drop its contents. Part of it can be checked with `data` of the `hasitem` selector.
+- Store per-item data such as magazines in item dynamic properties. There is a bug report that the dynamic properties of a crossbow ItemStack disappear.
+- There is a report that the "book" item component opens an editable book. `{single report}`
+- Item locking gives the `item_lock` mode `lock_in_slot` (or `lock_in_inventory`) with commands or scripts. Turn off lock text spam with `gamerule showtags false`. For an adventure mode pickaxe, give an ItemStack that has the Can Destroy property.
+- Tool mining speed cannot be changed dynamically with scripts, and there is no jump height component either. Aim assist JSON categories go in `BP/aim_assist/categories/*.json` together with camera presets, and scripts decide when to turn it on.

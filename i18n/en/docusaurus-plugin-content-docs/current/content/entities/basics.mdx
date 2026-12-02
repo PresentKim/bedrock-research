@@ -1,0 +1,140 @@
+---
+title: "Entities: files, events, properties"
+description: BP entity format_version and common load errors, runtime_identifier, the entity version upgrade system, component groups, events, timers and sensors, client_sync properties and variants.
+sidebar_position: 1
+sources:
+  - private-research
+  - bedrock-wiki
+  - ms-learn
+  - bedrock-samples
+  - repo-guide
+---
+
+# Entities: files, events, properties
+
+Sections 1–3 of [Entities (behavior side)](./index.mdx). The key summary and the other sections are listed in that page's map.
+
+## 1. File basics, format_version, error resolution
+
+### format_version and schema errors
+
+- `found in the input, but is not present in the Schema` mostly means the entity `format_version` is low compared to the component. It was reported for `minecraft:is_sheared`, `rotation_locked_to_vehicle`, `remove_in_peaceful`, `swing` in interact and `deals_damage` of `damage_sensor`. Raise to 1.21.100 or higher. `remove_in_peaceful` is the exception: raising the format does not fix it (below). Putting an event or a listener such as `minecraft:on_death` in the wrong place gives the same warning. Events must be inside `"events"`.
+- The latest format is roughly the same as the latest game version (entity 1.26.40, game 26.44 as of 2026-08-20). bridge. does not support format 1.26.20 or higher, so VS Code is recommended.
+- If an entity disappears after raising the format, the cause is an old form such as `"minecraft:fire_immune": true` (content log: `expected an object`). The Blockception VSCode plugin flags old components.
+- As a counter case, there is a report that a mob that did not chase was fixed by adding the `attack` component and changing the format from 1.26 to 1.16. `{single report}`
+- Change `run_command` to `queue_command`. If a component exists only in format 1.16.0, replace it with the Script API.
+- `minecraft:remove_in_peaceful` was added in 1.21.90.20 and dropped from the example in 1.21.90.25 with no changelog entry and gives a schema error. On Windows 1.26.65.1 it was rejected in a format 1.21.90 entity with `this component was found in the input, but is not present in the Schema`, and the name is not in the client code either `{measured, code}`. Whether `is_sheared` really exists is uncertain. `{unverified}`
+- Molang cannot be used in most component values. They accept only constants, strings are parsed as 0.0, and putting `query.scoreboard` in `minecraft:health.max` kills the entity. To change values, use component groups. Molang expressions cannot be used in filter `value` either.
+- `minecraft:scale` is an object: `{ "value": 0.5 }`.
+- Wrongly writing a component that should be an object, such as `"minecraft:burns_in_daylight": true`, can make the entity disappear with no content log error (no spawn egg and cannot be summoned). It was fixed by changing to `{}`. `{single report}`
+- In format 1.26.50, `interactions` of `minecraft:interact` must be an array (several interaction triggers can be placed). This came to light while raising the format to use `leap_at_target`.
+
+### Common load errors
+
+- JSON parse errors give a line number in the content log. `Missing ',' or '}'` literally means a missing comma or a leftover bracket. Check with an IDE, bridge. or jsonlint.
+- `[Actor][error]-error parsing entity/x.json:` with no details is resolved, if the JSON is fine, by restarting the game or reimporting the pack (clearing the cache).
+- Typo errors: `child 'intitial_state' not valid here`, `overlay_colour` (the correct name is `overlay_color`).
+- Namespaces cannot be used in geometry identifiers (`geometry.bm65:name` is an error). Use a namespace only in the entity `identifier`. Adding a namespace to animation/material names inside a client entity makes even projectiles invisible. A colon cannot be used in animation names.
+- Folder names: the RP entity folder is `entity` (not `entities`), geometry is `models/entity/`, and the geometry ID must match the client entity.
+- A `.mcaddon` must have the BP and RP folders at the top level and must not be nested inside `behavior_packs`/`resource_packs`.
+- If spawn eggs disappear or baby horses/rabbits reset in an old pack, raise the manifest `min_engine_version` to the current value (for example `[1,21,130]`).
+- To diagnose an invisible mob, turn on Content Log GUI/File and test the render controller with `controller.render.default`. An `animation_controllers` key directly under `description` is not valid in 1.10.0 and above. An old format (1.8.0 style) render controller gives `Error parsing render Controllers`.
+- The vanilla behavior files in `behavior_pack/entities` of bedrock-samples are always the latest (zombie about 600 lines, wolf about 1200 lines). However, the sample client entities lack some things (controller and spear variable errors in zombie.entity.json, the missing `controller.render.iron_golem` in the iron golem RP). The boat entity can only change its texture (boat bones and animations are hardcoded). Of the samples' `minecart.json` and `minecart_v1.0.json`, v1.0 is only an old version. The event list in the entity docs lacks many vanilla events, and the `damage_sensor` doc has no data types or version info. (Source: bedrock-samples)
+- `minecraft:lightning_bolt` has only type_family in the resource template and no geometry or animation. Lightning with no fire or damage is made with a dummy entity that has its own model.
+- Third-party add-on maker apps (MAM) are not recommended. Use Blockbench and hand-written JSON.
+- Structure errors: a component placed directly under `component_groups` without a group name blocks entity loading, and `events` nested inside `component_groups` made a vindicator clone float up and freeze. Avoid JSON that writes the same key twice (`minecraft:physics` twice).
+- Do not use uppercase in entity identifiers. Of two behavior files with the same file name one did not apply, and a custom entity that reused a vanilla render controller ID (`controller.render.npc`) broke. `{single report}`
+- A new animation controller or entity file is recognized only after fully reopening the game, not with `/reload all`. "controller not recognized" may be an add-on load failure. Pack changes are downloaded again only when the manifest version changes.
+- Other causes of invisible mobs: slightly transparent texture pixels, a large pivot offset (it seems to appear at the map center), a location other than `models/entity/<name>.geo.json`, and an unconverted old-format geometry.
+
+### runtime_identifier in general
+
+- There is one `runtime_identifier` per entity, and the hardcoded behaviors tied to it (panda eating, parrot dismounting a shoulder, zombie/skeleton undead handling, phantom ignoring spawn rules) cannot be mixed. `minecraft:copper_golem` was suggested as a candidate with little hardcoded behavior. `{unverified}`
+- Even if you add `runtime_identifier`, mobs already spawned keep old data, so kill them and spawn again. Experienced members recommend not using it if possible.
+- For immunity to slowing blocks such as cobwebs, one answer says the entity component `minecraft:block_movement_slowdown_immunity` (26.50 schema, used by spider.json in bedrock-samples) replaces `runtime_identifier`; another says it does not work yet (MCPE-244598). `{conflict}`
+- A goat runtime ID clone did not spawn on snowy peaks, and removing the runtime ID loses ramming and horn drops. There is a report that the guardian's attack, eye animation and spawning are also hardcoded.
+- Using the `armor_stand` runtime ID on a decorative entity removes the hit sound and the red hit effect.
+
+### Entity version upgrade system
+
+- In format 1.26.20 and `use_beta_features: true`, use `description.entity_version.upgrades: [{"upgrade_to": 1, "name": "x"}]` and the top-level `"upgrades": {"x": {"add": {"component_groups": ["ww"]}}}`. It applies automatically and is better than the old way. As of 2026-04 no vanilla mob uses it. `{single report}`
+- The rules for the `upgrades` array reject the entity when broken: `upgrade_to` 0 is reserved, `name` must not be empty, the same version number cannot be used twice, and versions must start at 1 with no gap `{code, measured}` ([section 17](./scripts-and-validation.mdx#property-and-description-validation)). The top-level `upgrades` exists from v1_26_30 in the code's document struct `{code}`.
+- The old way was, like the vanilla wolf, to put a bool property `minecraft:was_upgraded_to_1_21_100` (`client_sync` false), fire an event that adds a group with a `bool_property != true` filter, and then do `set_property` true.
+- Atomic client entities appeared in Preview 1.26.70.21. Animations must be duplicated per piece and are not shared. `{unverified}`
+
+## 2. Component groups, events, timers, sensors
+
+### Meaning of component groups
+
+- Adding overrides and removing removes completely. If you remove a group that has `behavior.random_stroll`, that component disappears entirely and does not return to the base `components` value. In some cases a value such as the speed set in the group remains, so add the group that has the original value again and then remove it.
+- Put behaviors to turn on and off in groups, not in `components`. Normal `components` cannot be removed. Conversely, if you put a component that is always needed (physics that gives gravity and so on) in a group like `awake`, it disappears together when that group is removed, so put it in `components`.
+- There is no `has_component_group` filter. When adding a group, also set a bool property and filter with `bool_property`.
+- If an attack component exists but it does not attack, check whether a sensor event is repeatedly removing/adding the attack component.
+- If the same component is in several groups they conflict and only one works. Like the moobloom with 9 variants, put one interact and filter by variant. Two components of the same kind in one group (two navigations, `movement.basic` + `movement.fly`) are also not allowed. Putting `nearest_attackable_target` in both `components` and a group conflicts.
+- Component groups are for behavior only. Geometry and textures are picked by render controllers with properties, variant, `mark_variant` and `skin_id`. You cannot specify a render controller with `/event`.
+- Values such as collision size and gravity can be changed during play only with groups + events. There is no script API and NoAI cannot be set by scripts either.
+- In a mob using `behavior.owner_hurt_by_target`, a case where putting a behavior in a dynamic group broke deaggro was fixed by moving `player_ride_tamed`, `ranged_attack` and `random_stroll` out of the group.
+- Even if you delete a component from a vanilla entity, hardcoded behavior remains (the wither keeps attacking). It is possible to reuse the vanilla identifier (`minecraft:zombie`) in a BP, add groups and events, and fire them with `/event entity @s name`.
+
+### Events
+
+- An event reference must be an object `{"event": "name"}`. Pick at random with `randomize` (`weight`) and branch with `sequence` + `filters` (`has_property`/`enum_property`). (Source: bedrock-wiki, entities/entity-events)
+- Filters in the same `sequence` right after `set_property` do not see the new value. Split into separate events.
+- To do several things in `minecraft:entity_spawned`, wrap them in a `sequence` array. You can give `weight` to `randomize` items and nest a `sequence` inside. Bool property filter example: `{"test":"bool_property","domain":"ns:prop","operator":"==","value":true}`.
+- Do not put `/` on `queue_command` in an event, but commands in animation controller `on_entry`/`on_exit` need `/`. Commands in entity events already run at the entity position, so use `execute as @e[...] at @s` only in command blocks or functions. Distance range selectors such as `@e[r=12,rm=4]` are valid.
+- A custom event fires at spawn with `minecraft:entity_spawned`, so set the default groups there.
+- Debugging: put `say` in an event with `queue_command` to see whether it fires. Hit in survival mode to check `hurt_by_target`. The Content Log history is Settings > Creator > Content Log History.
+- The target `other` of `queue_command` did not work in an entity_sensor event. `{single report}`
+- Calling scripts from events: `queue_command` runs `scriptevent ns:id` or `function name`, and the script receives it with `system.afterEvents.scriptEventReceive` (`sourceEntity`, `id`). Entities cannot run `/place` and op-only commands, so work around it by having the script that receives `/scriptevent` call `placeFeature`.
+- Several `/event entity` command blocks each fire their event. There is a report that the `on_kill` entity event is broken. `{single report}`
+- `minecraft:entity_placer` spawns a variant by firing an event with `"entity": "your:mob<event_name>"`. The spawn event needs a namespace.
+
+### Timers
+
+- `minecraft:timer` is valid only once per entity. Even in another group, the later one overrides the earlier. Workarounds are to use `minecraft:ageable` (`is_baby`) as a second timer or to rebuild it with timeline commands of a BP animation/controller.
+- Repeating effect: the `time_down_event` of a repeating `minecraft:timer` (time 0.2) runs a `queue_command` that applies an effect to a radius. An idle such as random blinking is made with a repeating timer with a random time range. (Source: bedrock-wiki, entities/timers)
+- For per-entity proximity handling, do not loop over all entities in scripts. Have the timer in the entity JSON fire an event and check with `dimension.getPlayers({location, maxDistance})`.
+- Despawning after N seconds is done with a timer and an `instant_despawn` group.
+- Other timer candidates: `minecraft:attack_cooldown` (also used to reset the breeding cooldown), `minecraft:ageable` (acts as a baby), and a drying timer that resets in water. There are reports that a timer inside a group did not fire and that a timer does not run while dying. `{single report}`
+- `minecraft:scheduler` (`min_delay_secs`, `max_delay_secs`, `scheduled_events`) is a periodic check lighter than environment_sensor. Block the same event from firing continuously with a bool property.
+
+### Sensors
+
+- `minecraft:entity_sensor` detects nearby entities. There is no filter that checks scoreboard values, so use tags or properties. Using `has_component` on `behavior.look_at_player` did not work as expected. "No player nearby" is made with the `distance_to_player` filter.
+- `minecraft:environment_sensor` fires an event with time-of-day or light filters. Repeated firing breaks things like `minecraft:breathable` (bubble flicker), so add a filter so that it fires only once.
+- "Is holding something" is checked with the `any_slot_empty` filter. The state of being hit only by rain is `in_water_or_rain` AND NOT `in_water` (wrong if you stand in 1-block water on a rainy day).
+- The `entity_sensor` of the current format needs a `subsensors` array (`event`, `event_filters`, `range`). A cooldown of 1 second is actually about 1.05 seconds. Giving `minimum_count: 0` and `maximum_count: 0` together makes a "none nearby" condition.
+- Only one sensor is active per component, so two environment_sensors cannot be placed at the same time. Active sensors are evaluated every tick.
+- Filter notes: weather is `weather`/`weather_at_position` (`is_weather` is deprecated), altitude is `is_altitude`, effects are `has_mob_effect`, the held item is `has_equipment`, and the health threshold is `actor_health`. Empty-hand interaction cannot be detected. `minecraft:is_block` works only in components that give a block subject, and there is a report that `rider_count` did not work.
+- `minecraft:block_sensor` reacts only to block breaking. The `on_exit` of `minecraft:inside_block_notifier` does not fire while any part of the hitbox is inside the block, so for plant-type entities `in_block` of environment_sensor is recommended.
+
+## 3. Properties and variants
+
+- Definition and use: define in BP `description.properties` as follows.
+
+```json
+{ "ns:x": { "type": "int", "range": [0, 2], "default": 0, "client_sync": true } }
+```
+
+  Set it with the event `set_property` or `entity.setProperty` and read it in the RP with `q.property('ns:x')` (render controller `Array.x[query.property('ns:x')]`, geometry arrays also work). Without `client_sync: true` the client cannot see it. If an enum property has no `default` and `client_sync`, every RP query fails. This was also the cause of a `player.json` property failing. `{community confirmed}` (Source: bedrock-wiki entities/entity-properties)
+- The limit is 32 per entity (`player.json` is also 32). Use only a few enum/int with many values, and for booleans use bit packing, put several values in the decimal places of one number, or split them across several entities. There is also a case that used a float range [0,200] as a 200-way variant switch. For bulk data such as pixel-level particle skins, Molang variables are faster than properties.
+- The limit was conflicting `{conflict}`, but measured on Windows 1.26.65.1 a 33rd property is rejected with `Too many properties on the definition (Limit is 32)` and 32 pass `{measured}`. There is a report that put the entity property limit at 30, and a case where a large pack hit the player property limit. There is also a case that packed 20-bit flags into one int property (max 1,048,575). With a `play`/`stop` controller per bit, each checking its own bit as in `math.mod(math.floor(q.property('ns:bits') / 8192), 2) != 0`, bit 0 and bit 13 of a 0 to 16383 property turned on and off independently (values 1, 2, 8192, 8193, [measurement record](../../design/content-rendering-claims.mdx#2-entities-properties-and-animations), 2026-11-19 Windows 1.26.65.1).
+- An enum value must start with a letter. Write Molang booleans as `q.property(...)`/`!q.property(...)`, and wrap an expression such as `!query.variant == 8` in parentheses like `!(query.variant == 8)`.
+- Random variants: giving `math.random_integer(0, 100)` to the int property `default` lets you pick geometry/textures at random without a spawn script. If you need weights, use `randomize` in the spawn event. A random variant made with only an RP disappears on unload and looks different per player. Packing baby/adult/variant into one `randomize` creates "dead" mobs with no group at all, so use a property set at spawn for texture variants.
+- Breeding inheritance `{conflict}`: there is a report that client_sync enum properties are inherited while `skin_id`/`variant`/`mark_variant` are not passed on in custom breeding, and a 2026-11 report that variant/mark_variant is used for mixing breeding variants.
+- `minecraft:mark_variant` is a read-only component of the form `{ "value": 0 }` in scripts. Using a dummy component that does nothing as a state flag is a technique from before properties.
+- There is no way to change properties directly with commands. Use the script `setProperty` or put an event per value and fire it with `/event`.
+- Inside a particle the entity emits, you can read the emitting entity's property with `q.property`. Putting an int property in a float field gives an "allowed type: float_range" error.
+- Float range error: `"range":[0.0,0.5]` can give `'range' array should contain only 'float' type elements`. This is because JSON editors save `0.0` as `0` (bridge. v2 does too). Use a value that does not look like an integer, such as 0.01.
+- The bool default is JSON `true` (not the string `"true"`).
+- A bool toggle is `"set_property": {"ns:p": "!q.property('ns:p')"}` and cycling is `"math.mod(query.property('x') + 1, 14)"` (Molang has no `%`). In an animation controller compare with `query.property('ns:p') == value`.
+- In pre_animation read it with `v.x = query.property('ns:prop')`. Use `:` in the ID, not `.`. If an error occurs on an entity without the property, wrap it in `q.has_property`.
+- Tags cannot be read on the client (`has_tag` and `query.any_tag` are not client entity queries). The flow is BP (environment_sensor detects the tag), then set a property with an event, then use it in the RP. Dynamic properties are script-only and cannot affect appearance.
+- `minecraft:variant` is synced automatically from server to client and read with `q.variant` (wolf pattern). There is no "set_variant" in events, so set a property or add a group that has `minecraft:variant`.
+- Climate variant vanilla mobs (pig, chicken, cow; format 1.21.90) use the `minecraft:climate_variant` property (enum temperate/warm/cold, client_sync) instead of the old `minecraft:variant` and change it with a `set_property` event. `minecraft:loot` cannot go inside `set_property` ("unknown token"), so put a group with loot per variant.
+- For per-growth-stage models and textures, put a group with `minecraft:mark_variant` + `minecraft:skin_id` per stage, switch groups with custom age events, and reference both in the RP render controller.
+- Eye color example: in RP `scripts.pre_animation` turn `query.property('ns:eye_colour')` into an index with `math.clamp(v.eye_index,0,9)`, and in the render controller `"textures": ["Array.eyes[v.eye_index]"]`. The cause of the bug was forgetting to put that render controller in the entity's `render_controllers`.
+- For per-player appearance/display, read the script `setPropertyOverrideForEntity` + a bool property in the render controller or `part_visibility`.
+- Properties update at most 20 times per second, so they are not smooth and have about 1 tick of delay.
+- Properties used by scripts must also be defined in the BP (`type`, `default`, `client_sync`). `getProperty`/`setProperty` work, and there is a case that adjusted scale with a float property. Vanilla boat variants cannot be read.
+- A full example of a BP entity, client entity and render controller that pick a texture with a property is in [Render controllers](../../rendering/render-controllers.mdx#example-choosing-a-texture-with-an-int-property).

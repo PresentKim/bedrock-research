@@ -1,0 +1,165 @@
+---
+title: "아이템: 정의, 아이콘, 커스텀 컴포넌트"
+description: 커스텀 아이템의 최소 예제, format_version·식별자·이름, minecraft:icon과 item_texture.json, 크리에이티브 메뉴, 스크립트 커스텀 컴포넌트 등록 규칙.
+sidebar_position: 1
+sources:
+  - private-research
+  - bedrock-wiki
+  - ms-learn
+  - bedrock-samples
+  - repo-guide
+---
+
+# 아이템: 정의, 아이콘, 커스텀 컴포넌트
+
+[아이템](./index.mdx)의 1~5절이다. 핵심 요약과 다른 절은 그 페이지의 지도에서 찾는다.
+
+## 1. 개념과 최소 예제
+
+아이템 정의는 엔티티와 비슷하게 `description`과 `components` 목록으로 이뤄진다. 다음이 크리에이티브 메뉴에 나오는 최소 아이템이다. `components`는 비어 있어도 반드시 있어야 한다. (출처: bedrock-wiki, items-intro)
+
+```json
+{
+  "format_version": "1.26.60",
+  "minecraft:item": {
+    "description": {
+      "identifier": "wiki:custom_item",
+      "menu_category": { "category": "items" }
+    },
+    "components": {}
+  }
+}
+```
+
+`identifier`는 `namespace:identifier` 형식이고 `menu_category`에는 선택 항목 `group`과 `is_hidden_in_commands`가 있다. 기능은 컴포넌트로 준다.
+
+```json
+"components": {
+  "minecraft:damage": 10,
+  "minecraft:durability": { "max_durability": 36 },
+  "minecraft:hand_equipped": true,
+  "minecraft:icon": "wiki:custom_item"
+}
+```
+
+텍스처는 짧은 이름을 `RP/textures/item_texture.json`에서 이미지에 연결한다. 이름은 `RP/texts/en_US.lang`에 적는다.
+
+```json
+{ "texture_data": { "wiki:custom_item": { "textures": "textures/items/custom_item" } } }
+```
+
+```lang
+item.wiki:custom_item=Custom Item
+```
+
+block_placer 아이템은 `minecraft:icon`을 생략하면 블록의 3D 아이콘으로 표시된다. 바닐라 창 정의(bedrock-samples의 `iron_spear.json`, format 1.21.100)는 실제 컴포넌트 구성을 보여 준다(출처: bedrock-samples).
+
+```json
+"minecraft:tags": { "tags": [ "minecraft:iron_tier", "minecraft:is_spear" ] },
+"minecraft:max_stack_size": 1,
+"minecraft:durability": { "max_durability": 250, "damage_chance": { "min": 0, "max": 100 } },
+"minecraft:repairable": { "repair_items": [
+  { "items": [ "minecraft:iron_spear" ], "repair_amount": "context.other->query.remaining_durability" },
+  { "items": [ "minecraft:iron_ingot" ], "repair_amount": "query.max_durability * 0.25" } ] },
+"minecraft:enchantable": { "slot": "melee_spear", "value": 14 },
+"minecraft:use_modifiers": { "use_duration": 72000, "emit_vibrations": false, "movement_modifier": 1.0 },
+"minecraft:cooldown": { "category": "spear", "duration": 0.95, "type": "attack" },
+"minecraft:swing_duration": { "value": 0.95 },
+"minecraft:piercing_weapon": { }
+```
+
+`cooldown.duration`과 `swing_duration.value`는 같은 값으로 맞추라는 주석이 달려 있다.
+
+## 2. format_version, 식별자, 이름
+
+### format_version
+
+- 권장 format은 1.21.90 이상(1.21.130 같은 최신값)이다. 이보다 낮으면 item missing, component not used, recipe not working이 대부분 생긴다. `1.20.5`는 유효하지 않고 `1.20.50`이 맞다. 본 것 중 가장 오래된 format은 1.10이다. format을 올리면 컴포넌트 위치가 바뀌어 `not parse`가 날 수 있으니 content log를 본다.
+- `Item is an invalid json object`는 오래된 format이나 잘못된 파일이 원인이다. 최신 format으로 다시 만들어 고친 사례가 있다. `'minecraft:item' should be a json object`면 `contents.json`을 다시 생성한다. macOS 압축이 만드는 `._portal.json`, `.DS_Store`, `__MACOSX` 쓰레기 파일도 이 오류를 내니 모든 폴더에서 지운다.
+- 1.21.90 이상에서 `description.category`가 없어졌다. `"menu_category": {"category": "nature", "group": "..."}`를 쓴다. 유효하지 않은 카테고리(예: "equipments", "commands")나 잘못된 format은 아이콘 없고 스택 64인 아이템을 만든다.
+- manifest는 스크립트를 쓸 때 `modules`에 `data`와 `script` 모듈이 둘 다 있어야 한다(data를 script로 바꾸면 아이템과 텍스처가 모두 사라진다). BP와 RP manifest의 헤더 uuid가 같으면 BP가 로드되지 않는다. 폴더 이름 오타(`recepies`)는 레시피를 조용히 무시한다. 스크립트 의존성이 틀리면 entity_placer 아이템이 소모되는 문제가 생겼다.
+- 열린 월드에서는 개발 팩의 커스텀 아이템이 다시 불러와도 등록되지 않을 수 있다. 게임을 완전히 재시작한다.
+- 아이템 JSON은 BP `items/`에 두며 그 아래 하위 폴더도 된다(`recipes/`도 같음). "minecraft:weapon ... 1.21.60" 오류는 지금 고치는 아이템이 아니라 다른 아이템 파일에서 올 수 있다. 정식판에서 "elements not in the schema"가 나면 프리뷰 전용 키를 썼는지 의심한다. MCTools가 만든 파일은 낡은 키를 낼 수 있다.
+- 식별자에는 예약된 `minecraft:` 네임스페이스를 쓰지 않는다. 엔티티, 어태처블, 아이템에 같은 식별자를 주면 충돌한다. `worldedit:brush`는 바닐라 brush와 충돌한 것으로 보이며 `brush2`로 바꾸니 정상이었다.
+
+### 이름과 로어
+
+- `minecraft:display_name`은 객체 `{"value": "..."}`이며 값은 번역 키일 수 있다. `§` 코드와 `\n`을 지원한다. lang에서는 `item.<ns:id>.name=...`이다. 줄바꿈 로어 흉내는 `item.zxx:light_soul_ring.name=§cLight Soul Ring§r\nHold on screen to activate§r`처럼 쓰고, 이름 결합은 `"%item.bucketCustomFish.name%entity.blaze.name"`이다. lang 값 끝의 공백은 잘리니 `§r`을 붙인다. `pack.name`/`pack.description`도 BP와 RP lang에서 번역된다.
+- 로어: 아이템 JSON에 `minecraft:lore` 컴포넌트는 없다. 스크립트 `ItemStack.setLore`를 `playerInventoryItemChange`에서 자동으로 쓰거나 전리품 `set_lore`를 쓴다. 제한은 약 100줄 x 약 1000자다. 바닐라 툴팁 순서는 정확히 재현할 수 없다. 이름 툴팁은 빈 이름이나 `§§`로 줄일 수 있지만 배경은 지울 수 없다. 툴팁의 인챈트 텍스트는 JSON UI로만 지운다.
+- 레시피 결과 이름: 레시피에서 `set_name`은 동작하지 않고 제작 결과 스크립트 이벤트도 없다.
+- 이름 lang 키 형식 `{충돌}`: 새 format에서는 `.name` 없이 `item.<ns>:<id>=Name`이면 된다는 보고가 있다. 26.50부터 커스텀 아이템 툴팁의 lang 키가 `item.` 대신 `tile.` 접두사를 쓴다는 보고도 있다. 툴팁 키는 아이템에도 `tile.<id>.tooltip`이고 줄바꿈으로 여러 줄을 쓴다. `tile.redstone.tag.source=Redstone power source` 같은 바닐라 키는 블록 태그와 묶여 있지 않으므로, 같은 툴팁을 여러 아이템에 보이려면 아이템마다 키를 적는다. lang 파일 이름의 대소문자(`en_US.lang`)가 틀리면 조용히 실패한다. 기울임꼴은 이름 앞에 서식 초기화 코드를 붙여 없앤다. 길이 제한을 넘은 이름은 모루에서 바꿀 수 없고 바닐라 아이템 이름은 바꿀 수 없다. 공격 피해 줄의 lang 키 후보는 `attribute.name.minecraft:attack_damage`와 `attribute.name.generic.attackDamage`(어느 쪽인지 불명)이고 "+N" 문구는 하드코딩이다.
+- 로어 세부: `setLore`로 단 로어는 크리에이티브 인벤토리에서 보이지 않는다. 로어 한도를 128이라고 한 언급도 있다. 전리품 `set_lore`는 rawtext 번역을 쓸 수 있지만 `set_name`은 번역하지 않는다. 2026-10에도 아이템 JSON 로어 컴포넌트는 없다.
+
+## 3. 아이콘과 item_texture.json
+
+- `minecraft:icon`은 `description`이 아니라 `components` 안의 문자열이다(`"minecraft:icon": "electrite_spear"`). `textures.default` 객체 형태는 쓰지 않는다. 값은 `textures/item_texture.json`의 키이고 소문자만 쓴다(대문자는 `Missing referenced asset`). 키에 네임스페이스를 넣지 않는 것이 보통이다. 네임스페이스를 썼다면 icon도 똑같이 맞춘다는 의견, `:`가 된다는 의견, `.`를 쓰라는 의견이 엇갈린다. format 1.10에는 BP 아이콘이 없고 RP 아이템 파일에서 정의한다(바닐라 `appleEnchanted`). `requires either an icon atlas or icon texture`는 아이콘이 없다는 뜻이다.
+- item_texture.json 형태:
+
+```json
+{
+  "resource_pack_name": "x",
+  "texture_name": "atlas.items",
+  "texture_data": { "key": { "textures": "textures/items/x" } }
+}
+```
+
+  `padding: 8`, `num_mip_levels: 4`를 포함하는 예도 있다. `"resource_pack_name": "vanilla"`로 넣어 깨진 사례, 쉼표 누락, 아틀라스 파일 위치 오류(모든 아이콘 사라짐)가 원인이었던 경우가 있다. 아틀라스 객체나 `texture` 형태는 스키마 경고를 낸다.
+- 아이콘이 보이지 않을 때는 RP가 월드에 적용됐는지 확인한다. BP manifest에 RP 의존성을 넣어 고친 사람이 있지만 팩끼리 서로 의존할 필요는 없다는 지적도 있다. `[item][error]-Missing icon for data-driven item`은 매핑이 잘못된 것이다.
+- 바닐라 텍스처는 RP 없이 `"minecraft:icon": "diamond"`처럼 바닐라 키를 쓸 수 있다. 다만 텍스처 배열(곡괭이 등)은 첫 번째로 기본 설정되고 인덱스를 지정할 수 없으니 자기 RP item_texture.json에 항목을 추가한다. 바닐라 텍스처 이름은 bedrock-samples resource_pack에서 찾는다(예: 바다의 심장 `textures/items/heartofthesea_closed`). 데이터 기반 번들은 텍스처 키가 따로 있다(`bundle_white`). 이름표 텍스처는 `textures/items/name_tag.png`다.
+- 16x32 스폰 알 텍스처는 반만 보인다(아틀라스가 폭을 프레임 높이로 쓴다). 크리에이티브 메뉴 등록에 아이콘이 필수는 아니다.
+- 아이콘 객체 형태는 바닐라 키만 받는다는 보고가 있다. 바닐라 텍스처 이름 예: 염료 `dye_powder_*`, 사탕수수 `reeds`, 나무 `wood_*`. 판자 아이콘은 `minecraft:planks`처럼 쓴다. 배열 텍스처는 2026-11에도 첫 번째로 고정되고 `texture_index`는 스폰 알에만 쓸 수 있다.
+- 잘린 것처럼 보이는 스프라이트는 16x16 캔버스 전체를 쓰도록 그린다. 24x24 텍스처도 쓸 수 있다.
+
+## 4. 크리에이티브 메뉴와 아이템 카탈로그
+
+- 커스텀 그룹은 `item_catalog/crafting_item_catalog.json`에 만든다. 구조는 `minecraft:crafting_items_catalog` 안에 `categories[].category_name`(construction/equipment/items/nature), 그 안에 `groups[].group_identifier {name, icon}`, 그 안에 `items[]`가 있는 형태다. `icon`은 아이템 식별자여야 하고 `menu_category`와 섞지 않는다. 카탈로그 파일은 하나만 허용된다. 확장형 그룹 설명은 위키 item-catalog 문서와 MS Learn의 `craftingitemcatalogdocumentation`에 있다.
+- `menu_category.group`에는 네임스페이스가 필요하다. 바닐라는 `minecraft:itemGroup.name.sword`, `minecraft:itemGroup.name.slab`이다. 없으면 `string must be prefixed with a namespace`가 난다. `minecraft:` 그룹 형식은 1.21.60부터다. `menu_category`와 `item_catalog`를 함께 쓰면 충돌 경고가 난다. 바닐라 아이템을 카탈로그 그룹 아이콘으로 쓸 수는 있다.
+- 제한: 새 탭이나 커스텀 카테고리는 없다. 바닐라 아이템을 커스텀 그룹에 넣을 수 없다. 커스텀 아이템은 바닐라 뒤에 정렬되고 순서는 파일 이름을 따른다는 보고가 있다. 스폰 알은 스폰 알 그룹을 벗어날 수 없으니 커스텀 `minecraft:entity_placer` 아이템을 쓴다. `created with category 'none', now set to items` 로그가 나면 category를 items로 한다. 하위 팩의 아이템을 카탈로그 그룹 아이콘으로 쓰면 카탈로그 전체가 깨지고(MCPE-235816), 298자 이상의 그룹 이름은 게임을 크래시시킨다(MCPE-240721). 바닐라 아이템 그룹 문서에는 1.13 이후 추가된 아이템이 대부분 빠져 있다.
+- 크리에이티브에서 숨기기 `{충돌}`: `menu_category` category `none`이 1.26.0에서 동작했다는 보고(엔티티 전용 장비 아이템)가 있지만, 2026-05~06과 2026-07-17에는 동작하는 방법이 없다는 답이 나왔다.
+
+## 5. 커스텀 컴포넌트와 아이템 스크립트
+
+함께 보기: 핸들러 목록, 등록 방식, 매개변수는 [엔티티, 아이템, 커스텀 컴포넌트](../../scripting/entities-and-components.mdx#커스텀-컴포넌트)의 커스텀 컴포넌트 절에 있다.
+
+### 개념
+
+옛 아이템 이벤트(JSON `events`, `minecraft:on_use`, `minecraft:weapon`의 `on_hit`, 음식의 `on_consume` + `event`)는 Holiday Creator Features 제거와 함께 무효(`invalid component`)다. 이를 대체하는 것이 스크립트가 등록하는 커스텀 컴포넌트다. Custom Components V2는 아이템/블록 format 1.21.90 이상과 manifest의 `@minecraft/server` 2.0.0 이상이 필요하고(1.21.120 권장) 정식 API라 마켓 애드온에서도 쓸 수 있다. 도끼로 때릴 때 버프를 주는 기능도 스크립트(엔티티 타격 이벤트)가 필요하다. `{커뮤니티 확인}`
+
+Windows 1.26.65.1 클라이언트가 서버가 보낸 아이템 정의에서 컴포넌트를 만드는 이름은 `minecraft:icon` 외에 44개이고, 공식 샘플(1.26.30과 beta의 `Item Components`)의 44개와 한 글자도 다르지 않다. 이 목록에 없는 이름(`armor`, `weapon`, `chargeable`, `on_use`, `on_use_on` 등)은 클라이언트가 읽지 않고 경고도 내지 않아 조용히 무시된다 `{코드}`. 이 이름들은 서버 검증용 스키마에는 있다.
+
+아이템 쪽은 `components`에 `"ns:name": {}`(null이 아닌 아무 JSON 값, 매개변수 가능)을 바로 넣는다. 예전 `"minecraft:custom_components": ["ns:name"]`는 폐기됐다.
+
+```json
+"components": { "ns:heal_on_use": { "amount": 4 } }
+```
+
+스크립트에서 등록한다. 예전 `world.beforeEvents.worldInitialize` 패턴은 낡았다.
+
+```javascript
+import { system } from "@minecraft/server";
+
+system.beforeEvents.startup.subscribe(({ itemComponentRegistry }) => {
+  itemComponentRegistry.registerCustomComponent("ns:heal_on_use", {
+    onUse(event, { params }) {
+      event.source.addEffect("regeneration", 100, { amplifier: params.amount });
+    },
+  });
+});
+```
+
+등록 가능한 훅은 `onUse`, `onUseOn`, `onHitEntity`, `onMineBlock`, `onConsume`, `onCompleteUse`, `onBeforeDurabilityDamage`다. 메서드 축약(`onUse(event){}`)과 화살표 함수가 모두 유효하다. 내구도 훅 이름을 한 노트는 `beforeOnDurabilityDamage`로 적었으나 등록 목록에는 `onBeforeDurabilityDamage`로 있다.
+
+### 규칙
+
+- 경고 해석: `Item custom component 'x' is not being used by an item`은 스크립트에는 등록했지만 어떤 아이템에도 없다는 뜻이다(엉뚱한 파일을 수정했거나 format이 1.21.90 미만). `was not registered in script but used on an item`은 그 반대다. 둘 다 네임스페이스 오타(`ctf:` vs `cft:`)가 원인이었던 경우가 있다.
+- 매개변수: 아이템 태그는 불리언만 된다(`ItemStack.hasTag`). 숫자 값은 커스텀 컴포넌트 매개변수(`customComponentParameters.params.value`)로 넘긴다. `hasTag`에 네임스페이스가 없으면 `minecraft:`로 간주하니 커스텀 태그에는 네임스페이스를 붙인다.
+- `onHitEntity` 이벤트는 attackingEntity, hadEffect, hitEntity, itemStack을 준다. 특정 아이템으로 때림을 감지하려면 스크립트 `entityHitEntity` 후 `triggerEvent`를 쓰거나 엔티티 `damage_sensor` + `has_equipment` 필터를 쓴다.
+- 컴포넌트 없는 우클릭은 `world.afterEvents.itemUse`다. 바닐라 동작을 취소하려면(예: 바닐라 책 UI 대신 ActionForm) `world.beforeEvents.itemUse`를 취소한다. `minecraft:interact_button` 아이템은 엔티티에 쓸 때 `onUse`를 발동하지 않는다(26.30에서도). 커스텀 블록에 양동이를 쓰면 `onPlayerInteract`가 발동하지 않는다.
+- 스크립트 함정: `source.dimension.runCommand('spreadplayers ~ ~ 10 50 @s')`는 `@s`가 차원이 되어 실패하니 `source.runCommand`나 `system.run(...)`으로 감싼다. `runcommand`처럼 소문자로 쓰면 `Not a function` TypeError다. 레이캐스트는 `player.getBlockFromViewDirection()`, `getHeadLocation()`/`getViewDirection()`이다. Realms에서는 제거된 `runCommandAsync` 대신 `runCommand`를 쓴다.
+- 휘두르기 애니메이션은 스크립트로 트리거할 수 없다. 아이템에 `minecraft:throwable`(`do_swing_animation: true`) + `minecraft:projectile`을 주고 스크립트에서 사용을 취소한다(던지는 소리가 날 수 있음). 1인칭 먹기/사용 애니메이션은 하드코딩이다.
+- 스크립트로만 되는 것: 우클릭 내구도 감소, 방어구 지속 효과, 커스텀 나침반, 실크 터치식 아이템, 던지면 변하는 아이템, 활공 장비, 엘리트라 대체, 인챈트 레벨 제한/수선 조정. 방어구 효과 예는 `player.getComponent("equippable").getEquipment("Chest")` 후 `addEffect('speed', ticks, {amplifier, showParticles:false})`다. `hasitem={item=...,location=slot.armor.head}`를 쓰는 명령/함수도 되지만 스크립트에서 돌리면 성능이 나쁘다.
+- 아이템 NBT는 스크립트에 노출되지 않는다(셜커 상자 내용, 불길한 병 효과 레벨, 염소 뿔 소리). 셜커는 블록으로 설치해 `minecraft:inventory`를 읽거나 아이템 엔티티를 태워 내용물을 떨군다. `hasitem` 선택자의 `data`로 일부를 검사할 수 있다.
+- 아이템 다이나믹 프로퍼티로 탄창 같은 아이템별 데이터를 저장한다. 쇠뇌 ItemStack의 다이나믹 프로퍼티가 사라지는 버그 보고가 있다.
+- "book" 아이템 컴포넌트로 편집 가능한 책을 연다는 보고가 있다. `{단일 보고}`
+- 아이템 잠금은 `item_lock` 모드 `lock_in_slot`(또는 `lock_in_inventory`)을 명령이나 스크립트로 준다. 잠금 텍스트 도배는 `gamerule showtags false`로 끈다. 모험 모드 곡괭이는 Can Destroy 속성을 가진 ItemStack을 준다.
+- 스크립트로 도구 채굴 속도를 동적으로 바꿀 수 없고 점프 높이 컴포넌트도 없다. 에임 어시스트 JSON 카테고리는 `BP/aim_assist/categories/*.json`에 카메라 프리셋과 함께 두고 켜는 시점은 스크립트가 정한다.

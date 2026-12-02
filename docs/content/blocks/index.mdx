@@ -1,0 +1,43 @@
+---
+title: 블록
+description: 커스텀 블록 JSON의 format_version, 스크립트 커스텀 컴포넌트, 상태·트레이트·퍼뮤테이션, 멀티블록, 블록 엔티티, 지오메트리와 충돌 박스, 텍스처, 채굴, 배치, 레드스톤 규칙집.
+sidebar_position: 0
+sources:
+  - private-research
+  - bedrock-wiki
+  - ms-learn
+  - bedrock-samples
+  - repo-guide
+---
+
+# 블록
+
+커스텀 블록을 만드는 방법과 알려진 제한을 정리한다. 근거는 커뮤니티 조사(2025-10~2026-11)와 Bedrock Wiki(0930b39)의 blocks 문서, bedrock-samples(15701fa9)의 바닐라 블록 JSON이다(출처: 비공개 조사). 검증 수준 표기는 [위키 첫 페이지의 범례](../../index.mdx#검증-수준-표기)를 따른다.
+
+:::tip[관련 페이지]
+렌더링 동작(material_instances, 발광, 조명·AO 버그, 투명도)은 [블록 렌더링](../../rendering/block-rendering.mdx)에 더 자세하다. 커뮤니티 보고는 [블록 보고: 렌더링](../blocks-reports-rendering.mdx)과 [블록 보고: 정의](../blocks-reports-definition.mdx)에 있다.
+:::
+
+MS Learn 블록 컴포넌트 전체 목록은 [블록 컴포넌트 색인](../reference/block-components-index.mdx)에서 이름으로 찾는다.
+
+## 핵심 요약
+
+1. 블록 기능은 블록 파일의 `format_version`이 결정한다(manifest `min_engine_version`은 BP의 Molang/명령에만 영향). 커스텀 컴포넌트 v2는 1.21.90 이상, `connection_rule`과 새 트레이트는 1.26.0 이상, `minecraft:tags` 배열은 1.26.20 이상이 필요하다.
+2. 커스텀 컴포넌트는 `system.beforeEvents.startup`의 `blockComponentRegistry.registerCustomComponent("ns:id", {...})`로 등록하고 블록 `components`에 `"ns:id": {}`로 직접 쓴다. `minecraft:custom_components` 배열과 `world.beforeEvents.worldInitialize`는 폐기됐다.
+3. 퍼뮤테이션에 커스텀 컴포넌트를 두면 base `components`의 커스텀 컴포넌트가 사라진다(MCPE-234714, 미해결). 모든 퍼뮤테이션에 다시 정의한다.
+4. 블록 모델은 축마다 약 30px(블록 밖으로 최대 14px), 큐브만 허용된다. 너무 크거나 잘못된 지오메트리는 그 서브청크의 모든 커스텀 블록을 보이지 않게 만든다.
+5. `minecraft:collision_box`는 여러 박스 배열을 받는다(1.21.130에서 실험, 26.0에서 안정). 선택 박스는 하나뿐이다.
+6. 바닐라 블록의 JSON, 루트 테이블, 동작은 애드온으로 수정할 수 없다. 실크터치와 포춘은 하드코딩이라 스크립트로 처리한다.
+7. 월드젠으로 놓인 커스텀 블록은 `onTick`/`onPlace`가 실행되지 않는 경우가 많다.
+
+## 페이지 지도
+
+본문은 주제별로 다음 하위 페이지에 나뉘어 있다. 절 번호는 원래 한 페이지였을 때의 번호를 그대로 쓴다.
+
+| 페이지 | 절 | 내용 |
+|---|---|---|
+| [블록: 정의와 커스텀 컴포넌트](./basics.mdx) | 1~3 | 최소 예제, format_version과 파일 규칙, 커스텀 컴포넌트(스크립트) |
+| [블록: 상태, 멀티블록, 블록 엔티티](./states-and-entities.mdx) | 4~6 | 상태·트레이트·퍼뮤테이션, 멀티블록, 블록 엔티티·컨테이너·동적 속성 |
+| [블록: 지오메트리, 텍스처, 컬링, 사운드](./geometry-and-rendering.mdx) | 7~10 | 지오메트리·크기·충돌/선택 박스, 텍스처·material_instances·렌더링, 컬링 규칙, 사운드 |
+| [블록: 채굴, 배치, 레드스톤, 기타 컴포넌트](./mining-placement-redstone.mdx) | 11~14 | 채굴·도구·루트 테이블, 배치·지지·액체, 레드스톤, 기타 컴포넌트 |
+| [블록: 패턴, 한계, 사례](./patterns.mdx) | 15~17 | 블록으로 만드는 패턴, 불가능한 것과 엔티티 대안, 활성 시에만 움직이는 텍스처 사례 |

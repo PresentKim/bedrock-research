@@ -1,0 +1,98 @@
+---
+title: 엔티티 (동작 쪽)
+description: BP 엔티티의 format_version, 컴포넌트 그룹과 이벤트, 속성, 피해, AI, 이동, 탑승, 투사체, 번식, 스폰, 인벤토리, 클라이언트 애니메이션, player.json까지 정리한 실전 규칙집.
+sidebar_position: 0
+sources:
+  - private-research
+  - bedrock-wiki
+  - ms-learn
+  - bedrock-samples
+  - repo-guide
+---
+
+# 엔티티 (동작 쪽)
+
+커스텀·바닐라 엔티티의 동작을 다루는 페이지다. 렌더링 쪽(머티리얼, 파티클, 원거리 렌더링 기법)은 렌더링 섹션이 다루고, 여기에는 BP 엔티티, 클라이언트 엔티티의 동작 연결, `player.json`과 `player.entity.json`만 담는다. 근거는 2025-10-22부터 2026-11-13까지의 커뮤니티 조사 노트 130개다(출처: 비공개 조사). 문장 끝의 검증 수준 표기는 조사 당시의 것이고 [위키 첫 페이지의 범례](../../index.mdx#검증-수준-표기)를 따른다.
+
+엔티티는 "컴포넌트 그룹 + 이벤트 + `client_sync` 속성"으로 상태를 바꾸고, 복잡한 로직은 Script API로 넘긴다.
+
+## 개념: 컴포넌트, 컴포넌트 그룹, 이벤트
+
+BP 엔티티 파일(`BP/entities/*.json`)은 `minecraft:entity` 아래에 `description`, `components`, `component_groups`, `events` 네 덩어리를 둔다. 혼동이 가장 흔한 오류 원인이라 구분을 분명히 한다. (출처: bedrock-wiki, entity-intro-bp)
+
+- **컴포넌트**는 Mojang이 만든 기능 단위다. 직접 만들 수 없고 목록은 전부 하드코딩이다. 형식은 `"minecraft:<이름>": { 설정 }`이며 `components`에 두면 항상 켜져 있다.
+- **컴포넌트 그룹**은 컴포넌트를 담는 "폴더"다. 이름은 마음대로 짓는다(바닐라는 `minecraft:cat_persian`처럼 접미를 붙이지만 컴포넌트가 아니다). 그룹 안의 컴포넌트는 그룹이 추가되기 전에는 아무 일도 하지 않는다. 다른 엔티티의 그룹을 가져다 쓸 수 없다.
+- **이벤트**는 그룹을 추가/제거하는 문법이다. 이벤트도 엔티티마다 직접 정의해야 한다(`minecraft:ageable_grow_up`을 자기 엔티티에서 쓰려면 그룹과 이벤트를 직접 만들어야 한다). 이벤트로 추가/제거할 수 있는 것은 컴포넌트 그룹뿐이고 컴포넌트를 직접 넣고 뺄 수는 없다. 같은 컴포넌트가 이미 켜진 그룹에 있으면 나중에 추가한 그룹이 덮어쓴다.
+
+플레이어가 상호작용하면 크기가 2배가 되는 최소 예제다.
+
+```json
+{
+  "format_version": "1.26.40",
+  "minecraft:entity": {
+    "description": { "identifier": "wiki:example", "is_spawnable": true, "is_summonable": true },
+    "components": {
+      "minecraft:type_family": { "family": [ "wiki_mob" ] },
+      "minecraft:collision_box": { "width": 0.6, "height": 1.8 },
+      "minecraft:health": { "value": 20, "max": 20 },
+      "minecraft:interact": {
+        "interactions": [
+          { "on_interact": { "filters": { "test": "is_family", "subject": "other", "value": "player" },
+                             "target": "self", "event": "wiki:on_interact" } }
+        ]
+      }
+    },
+    "component_groups": {
+      "wiki:interacted": { "minecraft:scale": { "value": 2 } }
+    },
+    "events": {
+      "wiki:on_interact": { "add": { "component_groups": [ "wiki:interacted" ] } }
+    }
+  }
+}
+```
+
+이벤트가 할 수 있는 응답은 다음과 같다(출처: bedrock-wiki, entity-events).
+
+```json
+"wiki:ranged_attacker": {
+  "add": { "component_groups": [ "attacker", "ranged" ] },
+  "remove": { "component_groups": [ "standby", "melee" ] }
+},
+"wiki:execute_event": {
+  "queue_command": { "target": "self", "command": [ "summon pig", "say 돼지 등장" ] }
+},
+"minecraft:entity_spawned": {
+  "randomize": [
+    { "weight": 95, "add": { "component_groups": [ "minecraft:cow_adult" ] } },
+    { "weight": 5,  "add": { "component_groups": [ "minecraft:cow_baby" ] } }
+  ]
+}
+```
+
+`randomize`는 가중치로 항목 하나만 고른다. `queue_command`는 틱 끝에 실행된다. `sequence`는 필터를 걸어 조건부로 그룹을 바꾼다. 바닐라는 이 도구로 좀비가 물속에서 drowned로 변하는 것, 여우의 색 변형(`minecraft:fox_red`), 엔더맨의 분노 같은 동작을 만든다. 바닐라 chicken은 `minecraft:chicken_baby`/`minecraft:chicken_adult` 그룹으로 `ageable`, `breedable`, `loot`, `experience_reward`를 나누고 `climate_variant` enum 속성(`client_sync: true`)을 쓴다(출처: bedrock-samples, behavior_pack/entities/chicken.json, format 1.26.50).
+
+## 핵심 요약
+
+1. `not present in the Schema` 경고는 대부분 `format_version`이 낮아서 생긴다. 최신 값(2026-08 기준 엔티티 `1.26.40`)으로 올리고 Content Log를 켠다. 올린 뒤에는 `"minecraft:fire_immune": true` 같은 옛 형식을 `{}`로 고친다.
+2. 이벤트의 `run_command`는 `queue_command`로 바뀌었다. 이벤트로 할 수 있는 일은 명령 대기열 등록, 컴포넌트 그룹 추가/제거, 속성 설정뿐이다. 무거운 로직은 `/scriptevent`로 스크립트에 넘긴다.
+3. 컴포넌트 그룹은 덮어쓰기다. 그룹을 제거해도 기본 `components` 값으로 돌아가지 않는다. 같은 컴포넌트를 여러 그룹에 두면 하나만 동작하고, `minecraft:timer`는 엔티티당 하나만 유효하다.
+4. 리소스 팩은 태그를 읽을 수 없다. BP 속성에 `client_sync: true`를 주고 RP에서 `q.property('ns:x')`로 읽는다. 속성은 엔티티당 최대 32개다.
+5. `damage_sensor`의 `deals_damage` 값 형식은 버전마다 달라 보고가 엇갈린다. `/kill`을 막을 수 있는지도 엇갈린다(`minecraft:health`의 `min`, damage_sensor `cause: all` 보고가 있고 막을 수 없다는 답도 있다).
+6. 공격하는 몹에는 내비게이션, 이동, `follow_range`, 타기팅 goal, 공격 behavior, `minecraft:attack`이 모두 있어야 한다. 모든 `behavior.*`에는 `priority`가 필요하다(낮을수록 우선).
+7. 턱 오르기는 `minecraft:variable_max_auto_step`으로 한다. `can_climb`은 벽을 오르게 하지 않는다.
+8. 커스텀 엔티티는 약 64~70블록 밖에서 렌더링되지 않는다.
+9. 투사체는 `runtime_identifier`에 크게 의존한다. 스크립트로 쏠 때는 `projectile.owner = player` 후 `shoot()`을 쓴다. 2026-08 정식판부터 투사체 피해가 속도에 비례한다.
+10. `player.entity.json`을 덮어쓰려면 반드시 설치된 게임의 최신 바닐라 파일에서 시작한다. 여러 팩의 `player.json`은 합쳐지지 않고 하나만 적용된다.
+
+## 페이지 지도
+
+본문은 주제별로 다음 하위 페이지에 나뉘어 있다. 절 번호는 원래 한 페이지였을 때의 번호를 그대로 쓴다.
+
+| 페이지 | 절 | 내용 |
+|---|---|---|
+| [엔티티: 파일, 이벤트, 속성](./basics.mdx) | 1~3 | 파일 기초와 오류 해결, 컴포넌트 그룹·이벤트·타이머·센서, 속성과 변형 |
+| [엔티티: 피해, AI, 이동, 탑승, 투사체](./combat-and-movement.mdx) | 4~8 | 체력·피해·무적, AI·타기팅·전투, 이동·길찾기·물리, 탑승과 좌석, 투사체 |
+| [엔티티: 번식, 스폰, 인벤토리](./lifecycle-and-inventory.mdx) | 9~11 | 번식·테이밍·나이, 스폰 규칙·디스폰·지속성, 인벤토리·장비·이름·보스바·전리품 |
+| [엔티티: 클라이언트 애니메이션, 렌더 거리, 플레이어](./client-and-player.mdx) | 12~14 | 클라이언트 애니메이션과 컨트롤러 연결, 렌더 거리·디더링·그림자·히트박스, 플레이어 엔티티 |
+| [엔티티: 스크립트 연동, 보조 엔티티, 컴포넌트 검증](./scripts-and-validation.mdx) | 15~17 | 스크립트 연동, 블록 보조·더미 엔티티·홀로그램, 컴포넌트 멤버와 검증 규칙(1.26.65.1 코드와 실측) |

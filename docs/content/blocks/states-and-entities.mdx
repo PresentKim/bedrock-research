@@ -1,0 +1,135 @@
+---
+title: "블록: 상태, 멀티블록, 블록 엔티티"
+description: 블록 상태·트레이트·퍼뮤테이션 규칙, 여러 칸을 차지하는 멀티블록, 블록 엔티티·컨테이너·동적 속성으로 데이터를 저장하는 법.
+sidebar_position: 2
+sources:
+  - private-research
+  - bedrock-wiki
+  - ms-learn
+  - bedrock-samples
+  - repo-guide
+---
+
+# 블록: 상태, 멀티블록, 블록 엔티티
+
+[블록](./index.mdx)의 4~6절이다. 핵심 요약과 다른 절은 그 페이지의 지도에서 찾는다.
+
+## 4. 상태, 트레이트, 퍼뮤테이션
+
+### 상태
+
+상태는 `description.states`에 정의하고 `q.block_state('ns:name')`으로 읽는다.
+
+```json
+"description": {
+  "identifier": "wiki:crop",
+  "states": {
+    "wiki:growth": { "values": { "min": 0, "max": 7 } },
+    "wiki:kind": [ "a", "b" ]
+  }
+},
+"permutations": [
+  { "condition": "q.block_state('wiki:growth') < 7",
+    "components": { "minecraft:tick": { "interval_range": [ 20, 40 ] } } }
+]
+```
+
+- 상태 이름에는 네임스페이스가 필요하다(`gen:type`). 없으면 `Identifier must have a namespace / Failed to create Block State Description`가 난다. 상태당 값은 최대 16개이고 더 필요하면 상태를 둘 쓴다.
+- 비트마스크: 이끼/스컬크 덩굴처럼 6면을 붙이려면 면을 1,2,4,8,16,32로 두고 합 1-63을 쓴다.
+- 블록은 상태의 모든 퍼뮤테이션을 항상 만든다. 값이 더 적은 바닐라 상태를 재사용할 수 없다. 기존 월드에서 바뀐 상태는 틱이 돌 때만 갱신된다.
+- 블록 컴포넌트는 저장되지 않는다. 컴포넌트는 퍼뮤테이션(식별자 + 상태값)에서 파생되며 저장되는 것은 `minecraft:tick`의 queued tick뿐이다. `block.setTexture`는 없다. 스크립트로 지오메트리를 바꾸려면 상태에 퍼뮤테이션을 묶고 `block.setPermutation`을 쓴다.
+- 스크립트 API: 많은 상태 값은 문자열이다(`turtle_egg_count: "one_egg"`). `BlockStates.get(name).validValues`는 평탄화된 레거시 타입(`stone_type`, `sand_type` 등)에서 `[]`를 준다. `BlockPermutation.getAllStates()`는 현재 값만 준다. 폐기 상태(`color`, `old_log_type`)도 호환용으로 노출된다.
+- 상태는 블록 타입별로 지역적이다. 모든 조합을 만들면 존재하지 않는 퍼뮤테이션이 생기니 `BlockPermutation#withState`를 시도해 실패를 건너뛴다. 메타데이터에 없지만 팔레트에 있는 내부 블록: chalkboard, client_request_placeholder_block, deprecated_anvil, deprecated_purpur_block_1/2, end_gateway, glowingobsidian, info_update, info_update2, invisible_bedrock, moving_block, netherreactor, reserved6, stonecutter.
+- 아이템 데이터 값은 `testfor`/`give`에서 동작하지만 블록 데이터 값은 동작하지 않는다. 블록 aux ID는 고정이고 아이템 숫자 ID는 런타임에 배정된다. 명령 자동완성은 숫자 상태 값을 0부터 다시 매긴다(MCPE-236301).
+
+### 퍼뮤테이션 규칙과 한도
+
+- 컴포넌트는 퍼뮤테이션끼리나 base와 겹쳐도 되지만 같은 조건을 반복하지 않는다. 퍼뮤테이션은 기능별로 따로 둬도 되며(회전 4 + 텍스처 2) 데카르트 곱일 필요가 없다. 조건에는 `&&`, `||`, 괄호를 쓸 수 있고 자기 상태만 볼 수 있다(이웃은 못 본다).
+- 한도: 블록 타입당 최대 65,536 퍼뮤테이션(별도의 두 번째 한도도 있고 바닐라는 약 16,000). 한 애드온은 바닐라를 포함해 블록 32,767개까지 등록할 수 있다. 월드 전체 퍼뮤테이션 경고도 있다(한 애드온 40k, 약 93,220). 연결 텍스처 블록은 한도를 넘으니 숫자 상태 하나를 X,Y 그리드로 매핑하거나 엔티티를 쓴다.
+- 상태 대 별도 블록: 성능 차이는 없다는 의견과 레드스톤·조명에는 별도 블록이 낫다는 의견이 있다. 변형마다 자체 아이템이 필요한지로 정한다. 트레이트도 상태처럼 퍼뮤테이션 수에 계산될 가능성이 크다.
+
+### 방향 트레이트
+
+```json
+"traits": {
+  "minecraft:placement_direction": { "enabled_states": [ "minecraft:cardinal_direction" ], "y_rotation_offset": 180 },
+  "minecraft:placement_position": { "enabled_states": [ "minecraft:block_face" ] }
+}
+```
+
+트레이트 없이 `q.block_state('minecraft:block_face')`를 쓰면 `making use of non-registered block state`가 난다.
+
+- `placement_direction`(`minecraft:cardinal_direction` N/E/S/W 또는 `minecraft:facing_direction`)은 플레이어가 보는 방향에 따르며 화로식이다. `placement_position`(`minecraft:block_face`, `minecraft:vertical_half`)은 클릭한 면에 따르며 통나무/기둥식이다. 모델 앞면은 north를 향하게 만들고 `y_rotation_offset: 180`을 준다. `y_rotation_offset`은 하드코딩된 `enabled_states` 일부에서만 지원된다. corner+cardinal에서는 cardinal을 포함하지 않으면 실패한다(MCPE-240709).
+- 기둥 회전 퍼뮤테이션은 `q.block_state('minecraft:block_face')`에 따라 `minecraft:transformation` rotation을 west/east `[0,0,90]`, north/south `[90,0,0]`, up/down `[0,0,0]`으로 준다.
+- `/setblock`으로 `block_face` 트레이트 블록을 놓으면 기본 `down`이 된다(바닐라 item frame도 같음). cardinal 블록도 손으로 놓을 때와 다르게 향하니 상태를 명시한다. `cardinal_direction` 순서(NWSE)가 예상과 달라 west는 -90/270이 아니다.
+- 16방향 회전 `minecraft:sixteen_way_rotation` / `n_way_visual_rotation`은 2026-08-04 안정판으로 확인됐다. 퍼뮤테이션 안에서는 쓸 수 없고 지오메트리를 덮는 퍼뮤테이션은 이를 지운다. 하드코딩 full-block 모델에서는 동작하지 않는다. 원격 플레이어/BDS/Realms에서 회전이 보이지 않던 버그(MCPE-241952)는 26.60.28/29에 수정됐다고 하지만 Realms에서 안 된다는 보고가 남아 있다. 구조물 회전을 따르지 않는다(MCPE-243539).
+- 랜덤 회전: 수련잎식 텍스처는 material instance `"isotropic": true`로 위치 기반 무작위 회전을 준다. 설치마다 무작위로 하려면 `beforeOnPlayerPlace`에서 `e.permutationToPlace = e.permutationToPlace.withState("minecraft:cardinal_direction", directions[Math.floor(Math.random()*4)])`를 쓴다.
+- 상태 기반 회전 커스텀 방향 블록은 구조물로 저장해 회전하면 잘못 돈다. 스크립트로 놓은 파이프/연결 블록은 구조물 로드 후 연결 상태를 다시 계산해야 한다(미해결).
+
+### 연결과 계단 트레이트
+
+- `minecraft:connection` 트레이트: `enabled_states: ["minecraft:cardinal_connections"]`가 자동 관리되는 `minecraft:connection_north/south/east/west` 상태를 더한다. `bone_visibility`나 퍼뮤테이션에서 스크립트 없이 쓸 수 있고 스크립트 방식보다 빠르게 반영된다. 상하 연결은 없고 비슷한 블록이나 태그로 제한할 수 없다. 바닐라 풀블록, `connection_rule` 없는 커스텀 블록, "none"이 아닌 규칙에 `minecraft:has_fence_connections` 태그가 있는 블록에 연결된다. `y_rotation_offset`을 쓰면 오프셋 없는 블록과 연결이 깨진다. 퍼뮤테이션에 connection 트레이트나 `has_fence_connections` 태그를 두면 게임이 크래시한다(MCPE-236302).
+
+```json
+"minecraft:geometry": {
+  "identifier": "geometry.fence",
+  "bone_visibility": { "north": "q.block_state('minecraft:connection_north')", "centre": "true" }
+}
+```
+
+- `minecraft:corner_and_cardinal_direction`은 `placement_direction`의 enabled state로 쓰며 4방향 x 5코너(none, inner_left, outer_left, inner_right, outer_right) = 20 퍼뮤테이션이고 `minecraft:corner` 상태를 더한다. `blocks_to_corner_with`에는 블록 ID 목록이나 `{"tags":"q.any_tag('mytag')"}`를 준다. `minecraft:cornerable_block` 태그는 없으니 커스텀 태그나 자기 ID를 쓴다. 바닐라 계단과의 연결은 26.0에서 Beta APIs 실험이 필요했고 2026-04에도 미연결 버그가 남아 있었다. inner 조각 옆에서 corner가 none이 되던 버그(MCPE-232019)는 26.10에 수정됐다.
+- `minecraft:vertical_half`는 `placement_position` enabled state로 반블록 위/아래를 정한다.
+
+## 5. 멀티블록
+
+```json
+"traits": { "minecraft:multi_block": { "enabled_states": [ "minecraft:multi_block_part" ], "parts": 2, "direction": "up" } }
+```
+
+(출처: ms-learn multi-blocks, bedrock-wiki multi-blocks)
+
+- 안정화 경과(일부 `{충돌}`): 수직 멀티블록은 1.26.40 안정 예정이었지만 빠졌고 Mojang은 1.26.50 릴리스에서 안정이라고 했다. 수평 멀티블록(침대)은 1.26.40 프리뷰 실험을 거쳐 26.50에 안정됐다. 최종 안정은 26.50으로 본다.
+- 필수와 제한: `minecraft:movable`을 반드시 정의해야 한다(immovable 또는 popped, 피스톤 이동 미지원). `placement_filter`, `replaceable`, `random_offset`, `movable`, `precipitation_interactions`, `minecraft:block_entity`는 root 전용이다(퍼뮤테이션에 두면 `Component ... is not valid in multi block permutations`). block_entity는 약 1.26.50에 다시 유효해졌고 부품당 하나씩 붙는다. `precipitation_interactions`를 퍼뮤테이션에 두면 26.30.25부터 블록 전체가 로드되지 않는다. 방향 트레이트는 `cardinal_direction`만 동작한다(connection, placement_position, n-way 미지원).
+- 방향: `placement_direction`이 `cardinal_direction`을 켜면 트레이트의 `direction`은 무시되고 배치 방향(`y_rotation_offset` 포함)을 따른다. 한 축만 지원하므로 3D/다축은 스크립트로 만든다.
+- 동작: 기본 부품을 놓으면 나머지가 놓인다. 기본이 아닌 부품을 `setblock`/`fill`로 놓으면 실패한다(2026-03-11 수정). 어느 부품을 부수든 전부 부서지고 먼저 부서진 부품의 루트만 떨어진다. 부품마다 루트를 다르게 하려면 `q.block_state('minecraft:multi_block_part')` 조건 퍼뮤테이션에 루트를 둔다. `onBreak`는 한 번 발생하고 `onPlayerBreak`는 발생하지 않는다. 비기본 부품은 설치 시 엔티티 충돌 검사를 건너뛴다. 각 부품은 pending tick 하나로 계산된다.
+- 상태 변경: 2026-05(1.26.20 무렵)부터는 같은 틱에 모든 부품의 상태를 바꿔야 하며 part 0만 바꾸면 블록이 깨진다. Mojang은 스크립트/명령으로 부품 하나씩 설정하는 것을 의도적으로 막았다고 했다. `beforeOnPlayerPlace`의 `permutationToPlace`는 모든 부품을 갱신한다.
+- 스크립트: `block.setType(typeId)`는 기본 퍼뮤테이션(첫 부품)을 놓아 전체를 만든다. `setPermutation()`은 한 부품만 놓고 part 0에 쓰면 클라이언트에 유령 부품만 생긴다. 상태를 바꾸려면 `block.getParts()`(순서 보장)로 각 부품에 설정한다.
+
+```javascript
+part.setPermutation(BlockPermutation.resolve(part.typeId, {
+  ...states,
+  "minecraft:multi_block_part": part.permutation.getState("minecraft:multi_block_part"),
+}));
+```
+
+  `getParts()`는 part 0, part 1 순서로 돌려줬고, 이 코드로 두 부품의 상태가 함께 바뀌었다. `part.getState(...)`로 쓰면 `Block`에 `getState`가 없어 `TypeError: not a function`이 난다 `{실측}`([기록](../../design/content-rendering-claims.mdx#11-위키-예제-실측)).
+
+  랜덤 틱에서는 `minecraft:multi_block_part`를 읽어 0이 아니면 건너뛴다. 바닐라 문은 위쪽 상태만 바꾸는 레거시 방식이다.
+- 블록 엔티티와 인벤토리: 부품마다 별도 블록 엔티티가 붙고 동기화되지 않는다(바닐라 겹상자도 연결된 엔티티 2개). 인벤토리 변경을 감지할 방법이 없어 두 플레이어가 다른 부품을 쓰면 복제 위험이 있다.
+- 기타 버그: 선택 박스를 끈 부품은 외곽선 계산에서 16x16x16으로 취급된다. 커스텀 멀티블록으로 `fill ... replace bed[...]`를 채팅에서 실행하면 크래시할 수 있다. 지오메트리/머티리얼을 퍼뮤테이션에만 정의한 멀티블록은 root에 `minecraft:flower_pottable`이 있으면 오류가 난다(MCPE-237910). 블록 경계 밖 외곽선에는 멀티블록 + voxel shape를 쓰는 것을 Mojang이 의도한다고 했다.
+
+## 6. 블록 엔티티, 컨테이너, 동적 속성
+
+- `minecraft:block_entity`는 프리뷰 26.30.28에 들어왔다. 26.40에서 실험, 26.50에서 블록 엔티티 자체(동적 속성 저장)는 실험이 아니게 됐고 `container {slot_count}`는 2026-11에도 실험이다(Upcoming Creator Features와 format 1.26.20 이상 필요, 토글 없이 만든 월드에서는 크리에이티브에서 사라짐). UI는 통(barrel)식뿐이며(JSON UI로 수정 가능) 상자 렌더링과 호퍼 흡입은 없다. 컨테이너 제목은 container 안의 `title`(로컬라이즈 키 또는 테스트용 문자열)이다.
+- 할 수 없는 것: 낙하 블록(하드코딩된 `minecraft:falling_block` 엔티티)과 애니메이션. 상자 열림 애니메이션은 상태와 퍼뮤테이션으로 지오메트리를 단계별로 바꿔 흉내 낸다. 멀티블록이 블록 엔티티 하나를 공유하는 것도 아직 안 된다.
+- 버그: 레드스톤 업데이트 뒤 스크립트로 컨테이너 아이템을 바꾸면 열린 UI가 닫힌다(26.50). 눈에 묻힌 컨테이너 블록 엔티티는 아이템을 떨어뜨린다.
+- 루트 함수 `carry_over_block_entity_data`에 `dynamic_properties:true`를 주면 블록 동적 속성이 아이템으로 넘어간다(26.40).
+- 블록 엔티티 이전의 저장 방법: 블록별 데이터는 월드나 엔티티 동적 속성에 둔다. 엔티티 기반 저장은 블록이 많으면 렉이 생기고 `/kill @e`로 사라진다.
+
+### container 실측 (Windows 1.26.65)
+
+형식 1.26.20 블록에 `minecraft:geometry.full_block`, `minecraft:block_entity` `{ "dynamic_properties": true, "container": { "slot_count": 3 } }`, 커스텀 컴포넌트 하나를 주고 Upcoming Creator Features를 켠 월드에서 시험했다. `{실측}`(출처: repo-guide)
+
+| 볼 것 | 결과 |
+| --- | --- |
+| 블록을 쓰면 | 컨테이너 UI가 열린다. 칸 3개, 제목 없음(`title`을 주지 않았다) |
+| 같은 사용에서 커스텀 컴포넌트 `onPlayerInteract` | 발동하지 않았다(1회 시험) |
+| `/replaceitem block <위치> slot.container <칸> <아이템>` | 동작한다 |
+| 스크립트 `minecraft:inventory` 컴포넌트 | 칸이 보인다(`size 3`, 넣은 아이템과 개수) |
+| 넣은 아이템이 블록 위에 그려지는가 | 그려지지 않는다. 블록 모양은 그대로다 |
+| 블록을 부수면(`/setblock ... air destroy`) | 내용물과 블록 아이템이 떨어진다 |
+
+### 커스텀 블록을 액자, 선반처럼
+
+- 액자와 선반은 각자의 블록 엔티티가 아이템을 들고, 그 블록 엔티티 종류에 엔진 코드로 묶인 전용 렌더러가 그린다. `minecraft:block_entity`의 필드는 `dynamic_properties`와 `container`(`slot_count`)뿐이고 블록 엔티티 종류나 렌더러를 고르는 필드는 없다. `container`는 실험 기능 검사가 있고 `minecraft:crafting_table`과 함께 쓸 수 없다. `{코드}`(Android 1.26.52.3 바이너리)
+- 그래서 1.26.6x까지 JSON만으로 커스텀 블록이 안의 아이템을 액자나 선반처럼 그리게 할 수 없다. `container`는 아이템을 저장하고 UI를 열 뿐이다(위 실측과 같다). 남는 길은 바닐라 액자(`minecraft:frame`, `glow_frame`)와 선반을 그대로 쓰는 것(틀 모양은 바꿀 수 없다)과, 블록 안의 보이지 않는 엔티티가 아이템을 드는 것이다([어태처블과 아이템 렌더링](../../rendering/attachables-and-items.mdx)의 표시용 엔티티).

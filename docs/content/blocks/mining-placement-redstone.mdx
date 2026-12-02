@@ -1,0 +1,89 @@
+---
+title: "블록: 채굴, 배치, 레드스톤, 기타 컴포넌트"
+description: 블록 채굴 도구와 루트 테이블, 배치·지지·액체 처리, 레드스톤 신호, 그 밖의 블록 컴포넌트 규칙.
+sidebar_position: 4
+sources:
+  - private-research
+  - bedrock-wiki
+  - ms-learn
+  - bedrock-samples
+  - repo-guide
+---
+
+# 블록: 채굴, 배치, 레드스톤, 기타 컴포넌트
+
+[블록](./index.mdx)의 11~14절이다. 핵심 요약과 다른 절은 그 페이지의 지도에서 찾는다.
+
+## 11. 채굴, 도구, 루트 테이블
+
+### 채굴 속도
+
+- `destructible_by_mining` 밖에 `"tag:minecraft:is_pickaxe_item_destructible": {}`(또는 axe/shovel/hoe)를 컴포넌트로 두면 바닐라 도구가 빠르게 캐고 효율 인챈트도 자동 적용된다. 태그는 경도에 비례해 조정되므로 도끼는 `item_specific_speeds`보다 `tag:minecraft:is_axe_item_destructible`이 낫고 `<material>_tier` 태그는 등급을 잠글 때만 쓴다. 커스텀 곡괭이는 digger 컴포넌트에서 이 태그를 확인해야 한다.
+- `item_specific_speeds`는 `minecraft:destructible_by_mining`의 `{item, destroy_speed}` 배열이며 item은 `{"tags": "q.all_tags('minecraft:is_pickaxe','minecraft:stone_tier')"}`처럼 쓴다. 등급 태그 `minecraft:wooden_tier` 등은 있지만 `minecraft:is_wooden_pickaxe`는 없다. 바닐라 곡괭이 태그는 `minecraft:digger`, `is_pickaxe`, `is_tool`, `<tier>_tier`다. format 1.21.30 미만에서는 경고 없이 실패한다.
+- 바닐라 속도 맞추기: `seconds_to_destroy`는 실제 초가 아니며 기본적으로 실제 시간은 값의 1.5배다. 바닐라는 틀린 도구로 캘 때 3.33배 느리지만 커스텀 블록은 그렇지 않으니 직접 곱한다. 방법은 `seconds_to_destroy` = 바닐라 경도 x 3.33(맨손), `item_specific_speeds[].destroy_speed` = 경도 + 곡괭이 태그다. 위키 페널티 공식은 맞는 도구 경도 x 1.5, 틀린 도구 x 5인데 Bedrock은 1.5를 항상 적용하므로 틀린 도구 = H x 5/1.5, 맞는 도구 = H다.
+- 동작하지 않는 태그: 등급 파괴 태그(`minecraft:iron_tier_destructible`), 검/철퇴 태그(`is_sword_item_destructible`)는 커스텀 블록의 드롭과 페널티에 영향이 없다(MCPE-189586). `minecraft:is_shears_item_destructible`은 2026-08쯤 수정됐다. "맞는 도구일 때만 드롭" 옵션은 없다. 블록 태그는 채굴 속도용, 아이템 태그는 루트 조건/레시피용이며 드롭 여부는 루트 테이블만 결정한다.
+- `minecraft:digger` 한계(2026-02 기준): digger가 있는 커스텀 아이템은 바닐라 블록에 대해 항상 맞는 도구로 취급되어 등급과 무관하게 드롭한다. 내구도를 깎지 않고 정수 속도만 지원하며 `sword_efficient` 블록 태그나 커스텀 등급은 없다. 1인칭 도구 애니메이션도 깨져 있다.
+- 부술 수 있는지 판정하는 API가 없으니 목록을 직접 관리한다. 바닐라 파괴 불가 블록: command_block, chain_command_block, repeating_command_block, end_portal_frame, bedrock, structure_block, barrier, allow/deny.
+
+### 폭발
+
+`minecraft:destructible_by_explosion`의 `explosion_resistance`에는 minecraft.wiki의 blast resistance를 쓴다. 음수는 받지 않는다. 폭발 파괴 저항은 바닐라 값보다 약 5배 약하므로 기대값 x5를 주석과 함께 쓰라는 조언이 있다. `false`여도 위더는 블록을 부순다. 저항을 매우 높이거나 커스텀 컴포넌트로 파괴를 취소한다.
+
+### 루트 테이블
+
+- `"minecraft:loot": "loot_tables/..."`로 지정한다. 커스텀 테이블을 쓰면 직접 나열하지 않는 한 블록 자신이 떨어지지 않으며 아이템과 블록을 둘 다 떨구려면 풀을 두 개 쓴다. 퍼뮤테이션 안의 루트 테이블도 동작한다. `set_data` 함수와 `count {min,max}`로 데이터 값 드롭을 만든다.
+- `match_tool`은 `minecraft:match_tool_filter_all/any/none`에 아이템 태그(예 `["minecraft:is_shears"]`)를 준다. `"count": 1`이 없으면 빈손도 매칭된다. 등급 전용 드롭은 허용 곡괭이를 `items` 목록에 나열한다. 26.30부터(사용자 보고) `match_tool_filter_none`으로 "빈손" 조건을 더는 표현할 수 없으니 스크립트를 쓴다. Count 1 드롭은 폭발을 무시하며 피스톤이나 지지 상실은 두 풀을 모두 떨굴 수 있으니 정확히 제어하려면 `onBreak`를 쓴다.
+- 실크터치는 하드코딩되어 루트 테이블을 무시하고 빈 루트 테이블로도 막을 수 없다. 우회법은 `world.beforeEvents.playerBreakBlock`을 취소하고 `system.run`에서 `block.setType("minecraft:air")`와 소리 재생, 기본 드롭 제거, 실크터치 확인 후 아이템 생성, 또는 `onBreak`에서 공기로 교체다. 포춘은 루트 테이블로 바닐라 공식을 재현할 수 없으니 스크립트를 쓴다.
+- 루트 함수 `explosion_decay`는 폭발로 부서질 때 스택 전체를 떨굴지를 정하는 오래된 함수다(콘크리트, 양털 계단과 반 블록에서 처음 쓰였다). 맞지 않는 도구로 캐면 아무것도 떨어지지 않는 동작은 `internal_vanilla_data`에서 `requires_correct_tool_for_drops`가 빠진 뒤에도 하드코딩으로 남아 있고 커스텀 블록은 쓸 수 없다. `{단일 보고}`
+- 광석 XP는 루트로 줄 수 없으니 `onPlayerBreak`에서 실크터치가 아니면 `minecraft:xp_orb`를 생성한다. 합의안은 아이템은 루트 테이블, XP만 스크립트다. 스크립트에서는 `getLootTableManager()`로 블록 + 도구 루트를 읽을 수 있다.
+- 바닐라 블록 드롭은 26.50의 새 "데이터 드리븐" 바닐라 블록 외에는 바꿀 수 없다. 데이터 드리븐 블록도 행동 팩에서 `minecraft:` 식별자로 다시 정의하면 `string has invalid namespace (minecraft)`로 거부됐다 `{실측}`([기록](../../design/content-rendering-claims.mdx#13-하드코딩이라-애드온으로는-불가능-주장)). 드롭을 지우고 스크립트로 생성하는 방식만 있다. 떨어진 아이템 텍스처는 상태별로 바뀌지 않으니 별도 아이템이 필요하고, 낙엽 더미식 블록은 상태마다 루트 테이블을 두는 것이 쉽다.
+- 행동 팩이 있어도 업적을 유지하려면 manifest에 `"metadata": {"product_type": "addon"}`를 둔다.
+
+## 12. 배치, 지지, 액체
+
+- `placement_filter` 형식: `{"conditions":[{"allowed_faces":["up"],"block_filter":["minecraft:glass",{"tags":"q.any_tag('dirt')"}]}]}`. 블록 필터 목록은 64개로 제한된다. "고체/비고체" 일반 검사나 꽉 찬 지지를 요구하는 태그는 없고 모든 조건을 동시에 요구할 수도 없다.
+- 지지 상실 시 부서짐은 불안정하다. 필터에 블록을 구체적으로 나열했을 때만 동작하고(유리류는 태그로 안 잡힘) cardinal+tag이면 한쪽만 유효해도 남는다. `allowed_faces`만 있고 `block_filter`가 없으면 다른 면 설치만 막는다. 클라이언트 예측은 항상 기본 퍼뮤테이션/`block_face="down"`을 쓴다. 필터는 회전을 무시한다(MCPE-236323). 의존 블록(문, 받침)이 정확히 따라 부서지게 하려면 파괴 이벤트로 이웃을 지운다.
+- `minecraft:support`는 `{"shape": "fence"|"stair"}`이며 블록에 무엇이 붙을 수 있는지만 정하고 충돌과는 무관하다. 횃불, 레버, 버튼, 레드스톤 가루가 면에 붙는 것을 막는다. `stair`에 cardinal_direction/vertical_half가 없으면 어떤 면도 꽉 찬 것으로 치지 않는다. fence는 측면을 막고 윗면만 허용한다. 퍼뮤테이션에는 쓸 수 없다. 커스텀 울타리에서 `{shape:"fence"}`는 자기 연결을 깨뜨린다. 바닐라 면 지지 유형은 none, center, edges, both다.
+- 커스텀 꽃처럼 낙엽 더미(leaf litter) 같은 것이 옆에 붙거나 위에 놓이면 안 되는 블록에는 vertical_half와 cardinal_direction 트레이트 없이 `minecraft:support {shape:"stair"}`를 준다. 그러면 아래 반블록처럼 동작해 옆에 붙기와 윗면 설치를 막는다. `{단일 보고}`
+- `minecraft:connection_rule`은 1.21.130 베타 실험에서 26.0 안정이 됐고 format 1.26.0 이상이 필요하다. 이 블록에 무엇이 연결되어 오는지를 정한다. `accepts_connections_from`은 `"none"`(울타리/벽/판유리/창살 연결 차단, 자기 타입 연결도 막음), `"only_fences"`(나무 울타리 + 트레이트/태그가 있는 커스텀만), `"all"`(모든 울타리, 벽, 판유리, 창살, 커스텀)이다. "같은 블록" 옵션이 없어 자기끼리 연결하려면 스크립트나 컬링이 필요하다. 회전된 블록은 `enabled_directions`에 transformation 후 방향을 넣는다(예 rotation [0,180,0]에 `"enabled_directions":["north"]`). 연결은 회전을 무시한다(MCPE-235806). 커스텀 울타리가 바닐라 네더벽돌 울타리와 연결되려면 `minecraft:has_fence_connections` 태그가 필요하다. `tag:one_way_collidable`은 블록 안의 플레이어를 밀어내지 않게 한다.
+
+### 액체와 눈
+
+- `minecraft:liquid_detection`은 물에 잠김과 물에 부서짐을 정한다. 액체 종류는 물뿐이다. `on_liquid_touches`는 `"blocking"`, `"popped"`, `"no_reaction"`이다. `stops_liquid_flowing_from_direction`으로 특정 방향의 물 흐름을 막는다. transformation 회전을 무시하고(MCPE-234654) 흐름 버그(MCPE-234648)가 있다.
+
+```json
+"minecraft:liquid_detection": {
+  "detection_rules": [ { "can_contain_liquid": true, "liquid_type": "water", "on_liquid_touches": "no_reaction" } ]
+}
+```
+
+- `use_liquid_clipping`은 한 번도 동작한 적이 없는 알려진 버그다(MCPE-236319). `minecraft:liquid_clipped`는 아이템 컴포넌트이며 26.10부터 block placer 아이템에 true면 물 위에만 놓인다(수련잎식). 해초식 블록은 `isWaterlogged`를 확인하는 틱 커스텀 컴포넌트가 필요하다. 커스텀 유체, 물/가루눈 안개, 커스텀 가마솥 액체는 불가능하다.
+- 눈 묻힘: `"minecraft:precipitation_interactions": {"precipitation_behavior": "snowlogging"}`(스키마 이름은 `snow_log_no_collision`). 충돌이 없어야 하며 1.26.30까지 실험이었다. 눈 속 꽃처럼 묻히지 않게 하려면 `none`을 쓴다. 눈에 묻히면 컨테이너는 아이템을 떨구고 텍스처 변형이 첫 값으로 돌아간다. precipitation behavior를 snowlogging으로 둔 커스텀 꽃은 피처가 놓을 때 `terrain_texture.json` 텍스처 변형 중 첫 번째만 나왔고 `none`이면 세 변형이 모두 나왔다(버그로 보이나 미확인, 퍼뮤테이션으로 변형을 나누라는 제안). 월드젠에서 커스텀 블록 위의 눈 레이어는 막을 수 없다.
+- `detection_rules`는 배열이지만 1.26.20 스키마는 물만 지원하므로 minItems/maxItems가 1이다. 용암 잠김은 계획 중이라는 말이 있다 `{미검증}`. 눈 묻힘은 `liquid_detection`이 아니라 `minecraft:precipitation_interactions`로 한다.
+
+## 13. 레드스톤
+
+- `minecraft:redstone_producer`는 버튼에 쓰던 "블록 교체 + 아래 레드스톤 블록" 핵을 대체한다. 퍼뮤테이션별로 power(0 또는 15)를 준다. `strongly_powered_face`는 방향 하나(문자열)이고 생략하면 경고가 난다. 레드스톤 가루가 블록에 연결되게 하려면 `connected_faces`를 쓴다. `transform_relative: true`면 면은 블록 자체 기준이다. 1.26.20부터 base `components`에도 있어야 퍼뮤테이션에 둘 수 있다. 같은 블록이 main components에서 producer이면서 consumer일 수는 없다.
+
+```json
+"minecraft:transformation": { "rotation": [ 0, 180, 0 ] },
+"minecraft:redstone_producer": { "power": 15, "connected_faces": [ "east", "south" ], "strongly_powered_face": "east", "transform_relative": true }
+```
+
+- producer 버그: 퍼뮤테이션이 바뀌어도 출력 방향이 갱신되지 않고(MCPE-242205) 인접 가루를 제대로 향하지 않는다(MCPE-242204).
+- `minecraft:redstone_consumer`는 `min_power`, `propagates_power`를 가지며 format 1.26.0 이상과 `onRedstoneUpdate`(`e.powerLevel`) 커스텀 컴포넌트를 함께 쓰고 매 틱 검사보다 싸다. `propagates_power`를 켜지 않으면 꽉 찬 지오메트리여도 전도하지 않는다. 측면 가루가 연결되려면 `redstone_conductivity.redstone_conductor`가 필요하다. consumer는 방향성이 없어 리피터를 만들 수 없다. consumer이기도 한 블록은 비교기 출력을 낼 수 없다.
+- `onRedstoneUpdate`는 첫 설치와 청크 로드에도 발생하므로 문/뚜껑문 같은 토글 블록은 변화를 감지할 별도의 전원 상태가 필요하다. 베타의 `firstUpdate` boolean이 초기 로드 이벤트를 거른다. 레드스톤 동작에 onTick을 쓰지 않는다.
+- 켜짐/꺼짐 광석은 `pro:lit` 상태와 `query.block_state('pro:lit') == true` 퍼뮤테이션으로 light_emission과 텍스처를 바꾸고 random tick이나 tick으로 되돌린다.
+
+## 14. 기타 컴포넌트
+
+- `minecraft:friction` `{충돌}`: 기본값이 0.4라 위키의 0.6은 틀렸다는 보고가 있다. 방향은 의견이 갈린다(높을수록 더 미끄럽다는 쪽과 낮을수록 마찰이 크다는 쪽). 한 값이 내부의 두 가지를 같이 바꿔 영혼 모래식 블록은 불가능하다. 기본값을 원하면 생략한다.
+- `minecraft:flammable`의 값은 객체다(`catch_chance_modifier`, `destroy_chance_modifier`, `lava_flammable`). `lava_flammable`은 format 1.26.20 이상에서 동작한다. 기본값은 `"never"`(MCPE-240718, 의도된 동작)다. `destroy_chance_modifier: 0`이면 불이 붙은 채 블록이 사라지지 않아 계속 타는 블록이 된다 `{실측}`([기록](../../design/content-rendering-claims.mdx#13-하드코딩이라-애드온으로는-불가능-주장)). 용암 면역(`lava_flammable: "never"`)은 대조 없이 한 번만 봤다. 불과 영혼불은 하드코딩이다.
+- `minecraft:replaceable`은 `{}`만 받으며 블록을 잔디처럼 교체 가능하게 만든다. `minecraft:crafting_table`은 커스텀 조합 UI를 준다(화로 컴포넌트는 없음).
+- `minecraft:map_color`는 블록 지도 색을 지정한다(바닐라 블록 지도 색은 바꿀 수 없음). `BlockMapColorComponent`는 바닐라 블록에서 동작하지 않는다(MCPE-240722).
+- `minecraft:flower_pottable` + `minecraft:embedded_visual`은 format 1.21.124 이상이 필요하다. 모든 퍼뮤테이션에 지오메트리 + material_instances가 있어도 root에 따로 있어야 하고(MCPE-237910) 1.26.20부터 퍼뮤테이션에서는 금지된다.
+- `minecraft:chest_obstruction`은 상자, 엔더, 덫, 구리 상자에 적용되고 셜커에는 아니다. `"shape"` 모드는 충돌 박스를 쓰며 origin [-7,0,-7] size [14,8,14]와 겹치면 실패한다.
+- 태그 `{충돌}`: 이전 형식은 블록 태그를 `"tag:ns:name": {}` 컴포넌트로 쓴다. format 1.26.20부터는 `"minecraft:tags": ["ns:tag"]` 배열이 대체한다고 하지만 1.26.20 무렵 배열이 로드되지 않고 `tag:` 형식이 필요했다는 보고가 있다. 2026-08~09의 더 최근 보고는 1.26.20 이상에서 배열이 맞고 옛 `tag:` 키는 스키마 오류라고 확인한다. 1.26.65에서 format 1.26.50 블록은 배열만, format 1.21.90 블록은 `tag:` 컴포넌트만 로드됐고, 맞지 않는 쪽은 블록 등록 자체가 실패했다 `{실측}`([기록](../../design/content-rendering-claims.mdx#12-바닐라-팩에만-나오는-블록과-아이템-컴포넌트)). `query.block_neighbor_has_any_tag`/`block_has_any_tag`는 더 쓸 수 없다.
+- 몹 스폰: 오래된 형식의 커스텀 풀블록 위에는 몹이 스폰되지 않았지만 format 1.21.90 이상에서 고쳐졌다(한 사용자는 1.26.0 필요). 블록이 고체/불투명이어야 한다. 커스텀 블록을 바이옴 `top_material`로 쓰면 엔티티가 스폰되지 않는다는 보고가 있다.
+- trial spawner는 자연 몹 스폰 규칙이 켜져 있어야 스폰한다. 우회법은 BP spawn_rules로 자연 적대 몹 스폰을 막는 것이다(format 1.8.0 `minecraft:spawns_on_block_filter: ["minecraft:deny"]` 또는 weight 0).
+- 컴포넌트 정리 순서(ciosciaa 제안): METADATA(display name, loot, transformation, random offset, tags), PRESENTATION(geometry, material instances, item visuals, embedded visuals, destruction particles, map color), PHYSICS(selection/collision box, friction, light dampening/emission, precipitation, destructible by mining/explosion, liquid detection, flammable, movable), RELATIONS(placement filter, replaceable, support, connection rule), FEATURES(redstone, crafting table, leashable, flower pottable), EVENTS(tick, fall-on) 순.

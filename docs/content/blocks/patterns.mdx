@@ -1,0 +1,57 @@
+---
+title: "블록: 패턴, 한계, 사례"
+description: 블록으로 만드는 패턴, 블록으로 불가능한 것과 엔티티 대안, 활성 시에만 움직이는 블록 텍스처를 만든 서버 사례.
+sidebar_position: 5
+sources:
+  - private-research
+  - bedrock-wiki
+  - ms-learn
+  - bedrock-samples
+  - repo-guide
+---
+
+# 블록: 패턴, 한계, 사례
+
+[블록](./index.mdx)의 15~17절이다. 핵심 요약과 다른 절은 그 페이지의 지도에서 찾는다.
+
+## 15. 블록으로 만드는 패턴
+
+- 문: `onPlayerInteract(event, definition)`에서 `permutation.withState`로 불리언 상태를 토글하고 `dimension.playSound(sound, block.center())`로 소리를 낸다. 파라미터 예는 `"ns:door": {"block_state":"ns:open_bit","enable_sound":"open.wooden_door","disable_sound":"close.wooden_door"}`다. 열림/경첩은 `bone_visibility` Molang(`"door_open": "q.block_state('ns:open_bit') && !q.block_state('ns:door_hinge_bit')"`)으로 처리한다. 2칸 문은 멀티블록을 쓴다. 지오메트리는 base에 한 번 정의한다. 블록과 아이템은 `block_placer` + `replace_block_item`으로 합치고 `minecraft:is_axe_item_destructible` 태그를 쓴다.
+- 뚜껑문은 `onPlayerInteract({block, dimension})`에서 `block.permutation.withState("ns:open", !isOpen)`을 하고 `open.wooden_trapdoor`/`close.wooden_trapdoor`를 `block.center()`에 재생한다. 압력판은 `onStepOn`/`onStepOff`로 불리언을 토글하지만 높이 제약 때문에 얇은 판은 어렵다.
+- 반블록은 두 뼈를 가진 full-block 지오메트리 하나를 `vertical_half`로 전환하고 double 상태를 둔다. 바닐라 반블록 동작을 복제하려면 `minecraft:support {shape:"stair"}` + `minecraft:vertical_half`(cardinal/facing 트레이트 없이)를 쓴다. support는 퍼뮤테이션에 둘 수 없으니 겹반블록은 별도 블록 파일로 둔다. 겹치기는 스크립트가 필요하다. 방법 1: `ns:is_double_slab` 상태와 `beforeEvents.playerInteractWithBlock`에서 `minecraft:vertical_half`, `blockFace`, 들고 있는 아이템을 확인하고 `event.cancel = true` 후 `system.run`에서 `withState(state, true)`를 한다. 방법 2: 아이템 `"minecraft:block_placer": {"aligned_placement": true, "block": "...", "replace_block_item": true, "use_on": [{"tags": "q.any_tag('this_tag_should_not_be_used_on_any_block')"}]}`로 스스로 설치하지 않게 하고 아이템 커스텀 컴포넌트가 설치와 병합을 처리한다. 방법 3: 아이템 컴포넌트 `onUseOn`에서 `usedOnBlockPermutation`, `blockFace`, `faceLocation.y`를 보고 인접 칸에 반쪽을 놓는다(`faceLocation.y`는 y가 0 이하일 때 뒤집혀 있어 MCPE-236442 보정 필요). 26.20 이후 겹반블록 설치 시 유령 블록이 보인다.
+- 계단은 26.0 안정 트레이트(`placement_direction` + `vertical_half` + `corner_and_cardinal_direction`) 조합으로 40 퍼뮤테이션이 된다. UV lock은 UV 매핑만 바꾸고 회전된 계단에서 제대로 동작하지 않는다. 충돌은 다중 박스 두 개를 쓰고 선택 박스는 꽉 찬 큐브로 남는다. 계단 자기 코너링 버그는 MCPE-234801이다.
+- 울타리: 충돌 폭이 정확히 16이면 물 글리치가 나니 15.999를 쓴다. 울타리 문은 커스텀 컴포넌트가 필요하고 울타리는 문의 앞뒤에도 연결된다. 벽 템플릿에서 `sticky:"same"`은 피스톤 이동을 막으니 "none"을 쓰고 판유리는 벽에 붙을 수 있게 취급해야 한다. 벽 윗부분은 연결과 위 벽에 달려 있어 불리언 상태가 6개 필요하다. 커스텀 판유리는 1.26 이전 안정판에서 네이티브로 불가능해 스크립트(100-300줄)가 필요하다. 바닐라 벽 상태(벽 모양 165개)는 노출되지 않는다.
+- 작물과 덩굴: `minecraft:tick`(또는 더 싼 `onRandomTick`) + `permutation.withState(state, value+1)`로 키우고 다 자란 단계는 퍼뮤테이션 조건 컴포넌트로 처리한다. 농지가 아래 있으면 slow_falling을 줘서 짓밟힘을 막는다. 덩굴은 `onRandomTick`이 끝을 몸통으로 바꾸고 아래에 새 끝을 놓는다. 뼛가루는 `playerInteractWithBlock`에서 `cancel = true` 후 `system.run`으로 처리하고 생존 모드 소모는 `getEquipmentSlot(EquipmentSlot.Mainhand)`로 `stack.amount--; slot.setItem(stack)`을 하며 `GameMode.Creative`에서는 건너뛴다. 바닐라 식물은 커스텀 블록 위에 놓을 수 없고 사탕수수식 지지는 sand 태그로 되지 않았다.
+- 묘목: 피처는 묘목 위에 놓이므로 묘목이 피처의 `may_replace`에 있거나 먼저 지워져야 한다. `dimension.placeFeature`를 쓴다.
+- 통나무 벗기기는 주손에 도끼가 있으면 `onPlayerInteract`에서 `block.setType(stripped)`를 하고 내구도는 `item.getComponent("minecraft:durability").damage++` 후 `slot.setItem(item)`로 깎는다. 지연 후 블록 교체는 `system.runTimeout`, 2칸 블록은 `beforeOnPlayerPlace`에서 `permutationToPlace`로 위 블록을 놓고 `minecraft:cardinal_direction`을 복사한다.
+- 탄력 블록은 `onEntityFallOn` 낙하 거리로 `applyImpulse`를 하고, 낙하 피해는 before entity hurt에서 원인 fall과 아래 블록을 확인해 취소한다. 선인장 피해는 블록별 틱 대신 `system.runInterval`을 쓴다. 불 감지는 주변의 `minecraft:fire`를 확인하는 틱 컴포넌트로 한다. 포털은 커스텀 지오메트리, 충돌, 애니메이션 텍스처, 축 상태를 가진 일반 블록으로 만든다.
+- 구조 공허식 블록(손에 들 때만 보이는 투명 블록): `minecraft:geometry.full_block`, `minecraft:collision_box: false`, `"*": {texture:"invisible", render_method:"blend"}`, `minecraft:selection_box: true`, `minecraft:tick` interval [1,1], 플레이어가 아이템을 들면 `minecraft:shulker_bullet` 파티클을 내는 onTick(format 1.21.90). `player.spawnParticle`을 쓰면 그 플레이어만 본다. 방벽 가시성은 하드코딩이다.
+- 블록에서 엔티티 소환은 `complete` 불리언 상태를 두고 complete=false 퍼뮤테이션의 tick이 엔티티를 소환한 뒤 complete를 true로 바꾼다. 동적 조명은 모두 플레이어 위치에 `light_block`을 놓거나 옮긴다.
+- 다중 블록 구조물 갱신은 BFS 큐와 `x,y,z` 키 visited Set으로 이웃을 훑으며 typeId와 `minecraft:cardinal_direction`을 비교한다(visited 없는 재귀는 무한 루프). `Block` 객체는 접근할 때마다 새로 만들어지니 위치 + 퍼뮤테이션을 쓰는 편이 빠를 수 있다. 스크립트에서 블록을 부수려면 runCommand로 `/setblock ... destroy`를 쓴다.
+- 템플릿 모음 Kaioga's Block Templates는 바닐라 블록 재현 약 80개(BP+RP 쌍과 .mcaddon, 주석, 실험 토글 없음)이며 1.26.50으로 갱신됐다. 선인장, 케이크, 덩굴, 사다리, 벽, 눈 레이어, 광석, 문, 슬라임 블록을 포함한다.
+
+## 16. 블록으로 불가능한 것과 엔티티 대안
+
+- 불가능(엔티티나 스크립트로 대체): 낙하/중력 블록(같은 텍스처의 커스텀 낙하 엔티티), 애니메이션 컨트롤러와 연속 애니메이션, 상자/컨테이너(26.50 block_entity 이전), 표지판/텍스트, 커스텀 유체, 방벽 가시성, 엔드 관문 효과, 벽 너머로 보이는 블록, 붙을 수 없는 비고체, 몹 경로 차단(엔티티 쪽 `behavior.avoid_block`이 결정), 바닐라 지도 색 설정, 바닐라 블록 수정/교체, 디스펜서 감지, 블록에서 XP 드롭(스크립트 필요), 이웃 변화 이벤트(`onNeighbourUpdate`).
+- 엔티티 대안 패턴: 상호작용 가구, 아이템 진열대, 수납 서랍, 받침대는 보이지 않는 엔티티로 만든다(설치 시 소환, 파괴 시 제거, 충돌은 엔티티 컴포넌트). 인벤토리 블록 = 인벤토리 엔티티이며 `player.openInventory`는 없다. 엔티티 상자는 닫을 때 디스폰하고 인벤토리를 스크립트로 저장할 수 있지만 엔티티가 많으면 렉이 생긴다. `/kill @e`에서 지키려면 최소 체력 1을 준다. 가구 엔티티를 한 번 더 클릭해야 하는 것은 히트박스가 작아서이니 히트박스를 키운다. 자세한 엔티티 쪽 규칙은 [엔티티](../entities/index.mdx)의 16절에 있다.
+- 커스텀 머리는 16방향, 착용 가능하다. 충전된 크리퍼 드롭은 하드코딩이고 위더 해골 루트만 데이터 드리븐이다. 블록 지오메트리에 Molang이 없어 머리 뼈는 4개뿐이다.
+- 커스텀 나무 세트에 빠진 것(2026-02): 표지판 텍스트, 겹반블록 픽블록, 선반 아이템 표시/비교기, 소리 블록 소리, 용암 가연성(이후 1.26.20에서 추가).
+
+## 17. 사례: 활성 시에만 움직이는 블록 텍스처 (한 Dragonfly 기반 서버)
+
+기계가 동작 중일 때만 움직이는 텍스처를 보여 주는 방법이다(출처: 비공개 조사). 블록 텍스처 애니메이션은 리소스팩의 `textures/flipbook_textures.json`으로 한다. 이미지는 폭 16, 높이 16 x 프레임 수의 세로 띠이고 항목 하나가 아틀라스 타일 하나(`terrain_texture.json`의 키)를 움직인다.
+
+```json
+[
+  {
+    "flipbook_texture": "textures/blocks/harvester_side_on",
+    "atlas_tile": "custom_harvester_side_on",
+    "ticks_per_frame": 2,
+    "blend_frames": false
+  }
+]
+```
+
+- `ticks_per_frame`은 프레임당 틱(20틱 = 1초)이며 `frames`(프레임 순서 배열)로 순서·반복을 직접 줄 수도 있다. `blend_frames`는 프레임 사이를 섞어 부드럽게 한다(기본 켜짐, 픽셀 느낌은 `false`). 그 밖에 `atlas_index`, `atlas_tile_variant`, `replicate`가 있다. 커스텀 블록은 `material_instances`의 텍스처 이름이 그 아틀라스 타일이면 그대로 움직인다. `terrain_texture.json`·`flipbook_textures.json`은 팩끼리 병합된다.
+- flipbook은 클라이언트가 항상 돌리므로 켜고 끄는 것은 블록 상태(permutation)로 텍스처를 바꿔서 한다. 꺼진 상태는 정지 텍스처, 켜진 상태는 움직이는 타일(`..._on`)을 쓴다. 서버는 기계가 일을 시작하거나 멈출 때만 `SetBlock`한다. 한 Dragonfly 기반 서버는 블록 상태 `custom:active`(`off`/`on`)를 쓰고 마지막 작업 뒤 40틱은 켜진 채로 둬 깜빡임을 막는다.
+- 제약: 모든 블록이 같은 박자로 움직이며(켜지는 순간 0프레임부터 시작하지 않음), 서버 값에 맞춘 진행도 그림은 안 된다(상태별 텍스처/모델 사용). 텍스처만 움직이므로 부품이 도는 모습이 필요하면 엔티티를 겹쳐 띄워야 해 훨씬 무겁다. 아이템 아이콘에서는 flipbook이 버전에 따라 동작하지 않으니 정지 이미지로 둔다. `alpha_test` 재질에서 움직이지 않거나 전환이 늦으면 `blend_frames`와 렌더 방식을 바꿔 본다.

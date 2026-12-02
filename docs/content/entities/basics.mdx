@@ -1,0 +1,140 @@
+---
+title: "엔티티: 파일, 이벤트, 속성"
+description: BP 엔티티 파일의 format_version과 흔한 로드 오류, runtime_identifier, 엔티티 버전 업그레이드, 컴포넌트 그룹·이벤트·타이머·센서, client_sync 속성과 변형 규칙.
+sidebar_position: 1
+sources:
+  - private-research
+  - bedrock-wiki
+  - ms-learn
+  - bedrock-samples
+  - repo-guide
+---
+
+# 엔티티: 파일, 이벤트, 속성
+
+[엔티티 (동작 쪽)](./index.mdx)의 1~3절이다. 핵심 요약과 다른 절은 그 페이지의 지도에서 찾는다.
+
+## 1. 파일 기초, format_version, 오류 해결
+
+### format_version과 스키마 오류
+
+- `found in the input, but is not present in the Schema`는 컴포넌트에 비해 엔티티 `format_version`이 낮다는 뜻인 경우가 대부분이다. `minecraft:is_sheared`, `rotation_locked_to_vehicle`, `remove_in_peaceful`, interact의 `swing`, `damage_sensor`의 `deals_damage`에서 보고됐다. 1.21.100 이상으로 올린다. 다만 `remove_in_peaceful`은 format을 올려도 풀리지 않는다(아래). 이벤트나 `minecraft:on_death` 같은 리스너를 엉뚱한 위치에 둬도 같은 경고가 난다. 이벤트는 `"events"` 안에 있어야 한다.
+- 최신 format은 대략 최신 게임 버전과 같다(2026-08-20 기준 엔티티 1.26.40, 게임 26.44). bridge.는 format 1.26.20 이상을 지원하지 않으므로 VS Code를 권한다.
+- format을 올린 뒤 엔티티가 사라지면 `"minecraft:fire_immune": true` 같은 옛 형식이 원인이다(content log: `expected an object`). Blockception VSCode 플러그인이 오래된 컴포넌트를 표시한다.
+- 반대 사례로, 쫓아오지 않던 몹이 `attack` 컴포넌트 추가와 format 1.26에서 1.16으로의 변경으로 고쳐졌다는 보고가 있다. `{단일 보고}`
+- `run_command`는 `queue_command`로 바꾼다. 컴포넌트가 format 1.16.0에만 있다면 Script API로 대신한다.
+- `minecraft:remove_in_peaceful`은 1.21.90.20에 추가됐다가 1.21.90.25에서 변경 기록 없이 예제에서 빠졌고 스키마 오류를 낸다. Windows 1.26.65.1에서 format 1.21.90 엔티티에 넣자 `this component was found in the input, but is not present in the Schema`로 거부됐고 클라이언트 코드에도 이름이 없다 `{실측, 코드}`. `is_sheared`가 실제로 존재하는지는 불확실하다. `{미검증}`
+- Molang은 대부분의 컴포넌트 값에 쓸 수 없다. 상수만 받고, 문자열은 0.0으로 파싱되며, `minecraft:health.max`에 `query.scoreboard`를 넣으면 엔티티가 죽는다. 값을 바꾸려면 컴포넌트 그룹을 쓴다. 필터 `value`에도 Molang 식을 쓸 수 없다.
+- `minecraft:scale`은 객체다: `{ "value": 0.5 }`.
+- `"minecraft:burns_in_daylight": true`처럼 객체여야 할 컴포넌트를 잘못 쓰면 content log 오류 없이 엔티티가 사라질 수 있다(스폰 알도 없고 소환도 안 됨). `{}`로 고쳐 해결했다. `{단일 보고}`
+- format 1.26.50에서 `minecraft:interact`의 `interactions`는 배열이어야 한다(여러 상호작용 트리거를 둘 수 있다). `leap_at_target`을 쓰려고 format을 올리다 드러났다.
+
+### 흔한 로드 오류
+
+- JSON 파싱 오류는 content log에 줄 번호가 나온다. `Missing ',' or '}'`는 문자 그대로 쉼표가 없거나 괄호가 남는다는 뜻이다. IDE, bridge., jsonlint로 확인한다.
+- 세부 내용 없는 `[Actor][error]-error parsing entity/x.json:`은 JSON이 정상이면 게임 재시작이나 팩 재가져오기(캐시 정리)로 풀린다.
+- 오타 오류: `child 'intitial_state' not valid here`, `overlay_colour`(바른 이름은 `overlay_color`).
+- geometry 식별자에는 네임스페이스를 쓸 수 없다(`geometry.bm65:name`은 오류). 네임스페이스는 엔티티 `identifier`에만 쓴다. 클라이언트 엔티티 안의 애니메이션·머티리얼 이름에 네임스페이스를 붙이면 투사체도 보이지 않는다. 애니메이션 이름에는 콜론을 쓸 수 없다.
+- 폴더 이름: RP 엔티티 폴더는 `entity`(`entities`가 아님), geometry는 `models/entity/`이고 geometry ID가 클라이언트 엔티티와 일치해야 한다.
+- `.mcaddon`은 BP와 RP 폴더가 최상위에 있어야 하고 `behavior_packs`/`resource_packs` 안에 중첩되면 안 된다.
+- 오래된 팩에서 스폰 알이 사라지거나 새끼 말·토끼가 초기화되면 manifest의 `min_engine_version`을 현재 값(예: `[1,21,130]`)으로 올린다.
+- 보이지 않는 몹을 진단할 때는 Content Log GUI/File을 켜고 `controller.render.default`로 렌더 컨트롤러를 시험한다. `description` 바로 아래의 `animation_controllers` 키는 1.10.0 이상에서 유효하지 않다. 옛 format(1.8.0식) 렌더 컨트롤러는 `Error parsing render Controllers`를 낸다.
+- 바닐라 행동 파일은 bedrock-samples의 `behavior_pack/entities`가 항상 최신이다(zombie 약 600줄, wolf 약 1200줄). 다만 샘플 클라이언트 엔티티에는 빠진 것이 있다(zombie.entity.json의 컨트롤러와 spear 변수 오류, iron golem RP의 `controller.render.iron_golem` 누락). 보트 엔티티는 텍스처만 바꿀 수 있다(보트 뼈와 애니메이션은 하드코딩). 샘플의 `minecart.json`과 `minecart_v1.0.json` 중 v1.0은 옛 버전일 뿐이다. 엔티티 문서의 이벤트 목록에는 바닐라 이벤트가 많이 빠져 있고 `damage_sensor` 문서에는 자료형과 버전 정보가 없다. (출처: bedrock-samples)
+- `minecraft:lightning_bolt`는 리소스 템플릿에 type_family만 있고 geometry와 애니메이션이 없다. 불이나 피해 없는 번개는 자체 모델을 가진 더미 엔티티로 만든다.
+- 서드파티 애드온 제작 앱(MAM)은 권하지 않는다. Blockbench와 수작업 JSON을 쓴다.
+- 구조 오류: 그룹 이름 없이 `component_groups` 바로 아래에 둔 컴포넌트는 엔티티 로드를 막고, `component_groups` 안에 중첩한 `events`는 vindicator 복제본을 떠오르고 멈추게 했다. 같은 키를 두 번 쓰는 JSON(`minecraft:physics` 두 번)도 피한다.
+- 엔티티 식별자에는 대문자를 쓰지 않는다. 파일 이름이 같은 행동 파일 두 개 중 하나는 적용되지 않았고, 바닐라 렌더 컨트롤러 ID(`controller.render.npc`)를 재사용한 커스텀 엔티티가 깨졌다. `{단일 보고}`
+- 새 애니메이션 컨트롤러나 엔티티 파일은 게임을 완전히 다시 열어야 인식되고 `/reload all`로는 안 된다. "controller not recognized"는 애드온 로드 실패일 수 있다. 팩 변경은 manifest 버전이 바뀔 때만 다시 내려받는다.
+- 보이지 않는 몹의 다른 원인: 아주 약간 투명한 텍스처 픽셀, 큰 피벗 오프셋(맵 중앙에 나타나는 것처럼 보임), `models/entity/<name>.geo.json`이 아닌 위치, 변환하지 않은 옛 형식 geometry.
+
+### runtime_identifier 일반
+
+- 엔티티당 `runtime_identifier`는 하나이고 그에 묶인 하드코딩 동작(panda 먹기, parrot 어깨에서 내리기, zombie/skeleton 언데드 처리, phantom의 스폰 규칙 무시)은 섞을 수 없다. 하드코딩 동작이 적은 후보로 `minecraft:copper_golem`이 제안됐다. `{미검증}`
+- `runtime_identifier`를 추가해도 이미 스폰된 몹은 옛 데이터를 유지하니 죽이고 다시 스폰한다. 경험 많은 회원들은 가능하면 쓰지 말라고 권한다.
+- 거미줄 같은 감속 블록 면역은 `runtime_identifier` 대신 엔티티 컴포넌트 `minecraft:block_movement_slowdown_immunity`(26.50 스키마, bedrock-samples의 spider.json이 사용)로 준다는 답과, 아직 동작하지 않는다(MCPE-244598)는 답이 갈린다. `{충돌}`
+- goat 런타임 ID 복제본은 눈 덮인 봉우리에서 스폰하지 않았고, 런타임 ID를 빼면 들이받기와 뿔 드롭을 잃는다. guardian의 공격, 눈 애니메이션, 스폰도 하드코딩이라는 보고가 있다.
+- `armor_stand` 런타임 ID를 장식 엔티티에 쓰면 피격 소리와 빨간 피격 효과가 사라진다.
+
+### 엔티티 버전 업그레이드 시스템
+
+- format 1.26.20과 `use_beta_features: true`에서 `description.entity_version.upgrades: [{"upgrade_to": 1, "name": "x"}]`와 최상위 `"upgrades": {"x": {"add": {"component_groups": ["ww"]}}}`를 쓴다. 자동으로 적용되며 예전 방식보다 낫다. 2026-04 기준 이를 쓰는 바닐라 몹은 없다. `{단일 보고}`
+- `upgrades` 배열의 규칙은 어기면 엔티티가 거부된다: `upgrade_to` 0은 예약값이고, `name`은 비면 안 되며, 같은 버전 번호를 두 번 쓸 수 없고, 버전은 1에서 시작해 중간이 비면 안 된다 `{코드, 실측}`([17절](./scripts-and-validation.mdx#속성과-description-검증)). 최상위 `upgrades`는 코드의 문서 구조체에서 v1_26_30부터 있다 `{코드}`.
+- 예전 방식은 바닐라 wolf처럼 bool 속성 `minecraft:was_upgraded_to_1_21_100`(`client_sync` false)을 두고, `bool_property != true` 필터로 그룹을 추가하는 이벤트를 발동한 뒤 `set_property` true를 하는 것이었다.
+- 아토믹 클라이언트 엔티티가 프리뷰 1.26.70.21에 등장했다. 애니메이션은 조각마다 복제해야 하고 공유되지 않는다. `{미검증}`
+
+## 2. 컴포넌트 그룹, 이벤트, 타이머, 센서
+
+### 컴포넌트 그룹 의미
+
+- 추가는 덮어쓰기, 제거는 완전 제거다. `behavior.random_stroll`이 든 그룹을 제거하면 그 컴포넌트가 아예 없어지고 기본 `components` 값으로 돌아가지 않는다. 그룹에서 설정한 속도처럼 값이 남는 경우도 있으므로, 원래 값을 가진 그룹을 다시 추가했다가 제거한다.
+- 켜고 끌 행동은 `components`가 아니라 그룹에 둔다. 일반 `components`는 제거할 수 없다. 반대로 늘 필요한 컴포넌트(중력을 주는 physics 등)를 `awake` 같은 그룹에 두면 그 그룹을 제거할 때 함께 사라지니 `components`에 둔다.
+- `has_component_group` 필터는 없다. 그룹을 추가할 때 bool 속성도 설정하고 `bool_property`로 거른다.
+- 공격 컴포넌트가 있는데 공격하지 않으면 센서 이벤트가 공격 컴포넌트를 반복해서 제거/추가하고 있지 않은지 확인한다.
+- 같은 컴포넌트를 여러 그룹에 두면 충돌해 하나만 동작한다. 변형 9개인 moobloom처럼 interact 하나를 두고 variant로 필터링한다. 한 그룹 안에 같은 종류의 컴포넌트 두 개(내비게이션 두 개, `movement.basic` + `movement.fly`)도 둘 수 없다. `nearest_attackable_target`을 `components`와 그룹 양쪽에 두면 충돌한다.
+- 컴포넌트 그룹은 동작 전용이다. geometry나 텍스처는 렌더 컨트롤러가 properties, variant, `mark_variant`, `skin_id`로 고른다. `/event`로 렌더 컨트롤러를 지정할 수는 없다.
+- 충돌 크기와 중력 같은 값은 실행 중에 그룹 + 이벤트로만 바꿀 수 있다. 스크립트 API는 없고 NoAI도 스크립트로 설정할 수 없다.
+- `behavior.owner_hurt_by_target`을 쓰는 몹에서 다이나믹 그룹에 behavior를 넣다 deaggro가 깨진 사례는 `player_ride_tamed`, `ranged_attack`, `random_stroll`을 그룹 밖으로 옮겨 해결했다.
+- 바닐라 엔티티에서 컴포넌트를 지워도 하드코딩된 동작은 남는다(wither는 계속 공격한다). 바닐라 식별자(`minecraft:zombie`)를 BP에서 재사용해 그룹과 이벤트를 추가하고 `/event entity @s name`으로 발동하는 것은 가능하다.
+
+### 이벤트
+
+- 이벤트 참조는 `{"event": "name"}` 객체여야 한다. `randomize`(`weight`)로 무작위로 고르고 `sequence` + `filters`(`has_property`/`enum_property`)로 분기한다. (출처: bedrock-wiki, entities/entity-events)
+- `set_property` 직후 같은 `sequence`의 필터는 새 값을 보지 못한다. 별도 이벤트로 나눈다.
+- `minecraft:entity_spawned`에서 여러 동작을 하려면 `sequence` 배열로 감싼다. `randomize` 항목에 `weight`를 주고 그 안에 `sequence`를 중첩할 수 있다. bool 속성 필터 예: `{"test":"bool_property","domain":"ns:prop","operator":"==","value":true}`.
+- 이벤트의 `queue_command`에는 `/`를 붙이지 않고, 애니메이션 컨트롤러 `on_entry`/`on_exit` 명령에는 `/`가 필요하다. 엔티티 이벤트의 명령은 이미 엔티티 위치에서 실행되므로 `execute as @e[...] at @s`는 명령 블록이나 함수에서만 쓴다. `@e[r=12,rm=4]` 같은 거리 범위 선택자는 유효하다.
+- 커스텀 이벤트는 `minecraft:entity_spawned`로 스폰 때 발동하므로 기본 그룹을 여기서 설정한다.
+- 디버깅: 이벤트에 `queue_command`로 `say`를 넣어 발동 여부를 본다. 생존 모드로 때려 `hurt_by_target`을 확인한다. Content Log 기록은 설정 > 크리에이터의 Content Log History다.
+- `queue_command`의 대상 `other`는 entity_sensor 이벤트에서 동작하지 않았다. `{단일 보고}`
+- 이벤트에서 스크립트 호출: `queue_command`로 `scriptevent ns:id` 또는 `function name`을 실행하고, 스크립트는 `system.afterEvents.scriptEventReceive`(`sourceEntity`, `id`)로 받는다. 엔티티는 `/place`와 op 전용 명령을 실행할 수 없으므로 `/scriptevent`를 받은 스크립트가 `placeFeature`를 부르는 식으로 우회한다.
+- `/event entity` 명령 블록 여러 개는 각각 이벤트를 발동한다. `on_kill` 엔티티 이벤트는 고장 났다는 보고가 있다. `{단일 보고}`
+- `minecraft:entity_placer`는 `"entity": "your:mob<event_name>"`로 이벤트를 발동해 변형을 스폰한다. spawn 이벤트에는 네임스페이스가 필요하다.
+
+### 타이머
+
+- `minecraft:timer`는 엔티티당 하나만 유효하다. 다른 그룹에 있어도 나중 것이 앞의 것을 덮어쓴다. 우회법은 `minecraft:ageable`(`is_baby`)을 두 번째 타이머로 쓰거나 BP 애니메이션/컨트롤러의 timeline 명령으로 다시 만드는 것이다.
+- 반복 효과: 반복 `minecraft:timer`(time 0.2)의 `time_down_event`가 반경에 효과를 주는 `queue_command`를 실행한다. 무작위 깜빡임 같은 idle은 시간 범위를 무작위로 준 반복 타이머로 만든다. (출처: bedrock-wiki, entities/timers)
+- 엔티티별 근접 처리는 스크립트에서 모든 엔티티를 순회하지 말고, 엔티티 JSON의 timer가 이벤트를 발동하게 해서 `dimension.getPlayers({location, maxDistance})`로 확인한다.
+- N초 후 디스폰은 timer와 `instant_despawn` 그룹으로 한다.
+- 다른 타이머 후보: `minecraft:attack_cooldown`(번식 쿨다운 초기화에도 쓴 사례), `minecraft:ageable`(아기로 동작), 물에서 초기화되는 마르는 타이머. 그룹 안의 타이머가 발동하지 않았다는 보고와 죽어 가는 동안 timer가 돌지 않는다는 보고가 있다. `{단일 보고}`
+- `minecraft:scheduler`(`min_delay_secs`, `max_delay_secs`, `scheduled_events`)는 environment_sensor보다 가벼운 주기 검사다. 같은 이벤트가 계속 발동하지 않도록 bool 속성으로 막는다.
+
+### 센서
+
+- `minecraft:entity_sensor`는 주변 엔티티를 감지한다. 점수판 값을 검사하는 필터는 없으니 태그나 속성을 쓴다. `behavior.look_at_player`에 `has_component`를 쓰면 기대대로 동작하지 않았다. "주변에 플레이어 없음"은 `distance_to_player` 필터로 만든다.
+- `minecraft:environment_sensor`는 시간대나 빛 필터로 이벤트를 발동한다. 반복 발동은 `minecraft:breathable` 같은 것을 깨뜨리므로(거품 깜빡임) 한 번만 발동하도록 필터를 건다.
+- "무언가를 들고 있는지"는 `any_slot_empty` 필터로 확인한다. 비만 맞는 상태는 `in_water_or_rain` AND NOT `in_water`다(비 오는 날 1블록 물에 서 있으면 틀린다).
+- 현재 format의 `entity_sensor`는 `subsensors` 배열(`event`, `event_filters`, `range`)이 필요하다. cooldown 1초는 실제로 약 1.05초다. `minimum_count: 0`과 `maximum_count: 0`을 함께 주면 "주변에 없음" 조건이 된다.
+- 센서는 컴포넌트마다 하나만 활성이라 environment_sensor 두 개를 동시에 둘 수 없다. 활성 센서는 매 틱 평가된다.
+- 필터 참고: 날씨는 `weather`/`weather_at_position`(`is_weather`는 폐기), 고도는 `is_altitude`, 효과는 `has_mob_effect`, 손 아이템은 `has_equipment`, 체력 임계값은 `actor_health`다. 빈손 상호작용은 감지할 수 없다. `minecraft:is_block`은 블록 subject를 주는 컴포넌트에서만 동작하고, `rider_count`는 동작하지 않았다는 보고가 있다.
+- `minecraft:block_sensor`는 블록 파괴에만 반응한다. `minecraft:inside_block_notifier`의 `on_exit`는 히트박스 일부라도 블록 안에 있으면 발동하지 않아, 식물형 엔티티에는 environment_sensor의 `in_block`을 권한다.
+
+## 3. 속성(properties)과 변형(variant)
+
+- 정의와 사용: BP `description.properties`에 다음처럼 정의한다.
+
+```json
+{ "ns:x": { "type": "int", "range": [0, 2], "default": 0, "client_sync": true } }
+```
+
+  이벤트 `set_property` 또는 `entity.setProperty`로 설정하고 RP에서 `q.property('ns:x')`로 읽는다(렌더 컨트롤러 `Array.x[query.property('ns:x')]`, geometry 배열도 가능). `client_sync: true`가 없으면 클라이언트가 볼 수 없다. enum 속성에 `default`와 `client_sync`가 없으면 RP 쿼리가 모두 실패한다. `player.json` 속성이 실패한 원인도 이것이었다. `{커뮤니티 확인}` (출처: bedrock-wiki entities/entity-properties)
+- 개수 제한은 엔티티당 32개다(`player.json`도 32). 값이 많은 enum/int를 몇 개만 쓰고, 불리언은 비트 압축하거나 한 숫자의 소수 자리에 여러 값을 넣거나 여러 엔티티에 나눠 담는다. float 범위 [0,200]을 200가지 변형 스위치로 쓴 사례도 있다. 픽셀 단위 파티클 스킨처럼 대량 데이터는 속성보다 Molang 변수가 빠르다.
+- 한도는 `{충돌}`이었으나 Windows 1.26.65.1에서 재면 33개는 `Too many properties on the definition (Limit is 32)`로 거부되고 32개는 통과한다 `{실측}`. 엔티티 속성 한도를 30개라고 한 보고가 있고, 큰 팩이 플레이어 속성 한도에 닿은 사례가 있다. int 속성 하나(최대 1,048,575)에 20비트 플래그를 담은 사례도 있다. 비트마다 `play`/`stop` 컨트롤러를 두고 `math.mod(math.floor(q.property('ns:bits') / 8192), 2) != 0`처럼 자기 비트를 보게 하면, 0~16383 속성의 비트 0과 비트 13이 서로 따로 켜지고 꺼졌다(값 1, 2, 8192, 8193, [실측 기록](../../design/content-rendering-claims.mdx#2-엔티티-속성-애니메이션), 2026-11-19 Windows 1.26.65.1).
+- enum 값은 글자로 시작해야 한다. Molang 불리언은 `q.property(...)`/`!q.property(...)`로 쓰고, `!query.variant == 8` 같은 식은 `!(query.variant == 8)`처럼 괄호로 감싼다.
+- 무작위 변형: int 속성 `default`에 `math.random_integer(0, 100)`을 주면 스폰 스크립트 없이 geometry/텍스처를 무작위로 고를 수 있다. 가중치가 필요하면 스폰 이벤트의 `randomize`를 쓴다. RP만으로 만든 무작위 변형은 언로드 때 사라지고 플레이어마다 다르게 보인다. 아기/어른/변형을 한 `randomize`에 몰면 그룹이 하나도 없는 "죽은" 몹이 생기니 텍스처 변형은 스폰 때 설정한 속성으로 한다.
+- 번식 상속 `{충돌}`: client_sync enum 속성은 상속되고 `skin_id`/`variant`/`mark_variant`는 커스텀 번식에서 넘어가지 않는다는 보고와, 2026-11에 번식 변형 섞기에 variant/mark_variant를 쓴다는 보고가 있다.
+- `minecraft:mark_variant`는 스크립트에서 `{ "value": 0 }` 형태의 읽기 전용 컴포넌트다. 아무 일도 하지 않는 더미 컴포넌트를 상태 플래그로 쓰는 것은 속성 이전의 기법이다.
+- 명령으로 속성을 직접 바꾸는 방법은 없다. 스크립트 `setProperty`나 값마다 이벤트를 두고 `/event`로 발동한다.
+- 엔티티가 내는 파티클 안에서 방출 엔티티의 속성을 `q.property`로 읽을 수 있다. float 필드에 int 속성을 넣으면 "allowed type: float_range" 오류가 난다.
+- float 범위 오류: `"range":[0.0,0.5]`에서 `'range' array should contain only 'float' type elements`가 날 수 있다. JSON 편집기가 `0.0`을 `0`으로 저장하기 때문이다(bridge. v2도 그렇다). 0.01처럼 정수로 보이지 않는 값을 쓴다.
+- bool 기본값은 JSON `true`다(문자열 `"true"`가 아니다).
+- bool 토글은 `"set_property": {"ns:p": "!q.property('ns:p')"}`, 순환은 `"math.mod(query.property('x') + 1, 14)"`다(Molang에는 `%`가 없다). 애니메이션 컨트롤러에서는 `query.property('ns:p') == value`로 비교한다.
+- pre_animation에서는 `v.x = query.property('ns:prop')`로 읽는다. ID에는 `.`이 아니라 `:`를 쓴다. 속성이 없는 엔티티에서 오류가 나면 `q.has_property`로 감싼다.
+- 태그는 클라이언트에서 읽을 수 없다(`has_tag`와 `query.any_tag`는 클라이언트 엔티티 쿼리가 아니다). 흐름은 BP(environment_sensor가 태그 감지), 이벤트로 속성 설정, RP에서 사용 순이다. 다이나믹 프로퍼티는 스크립트 전용이라 외형에 영향을 줄 수 없다.
+- `minecraft:variant`는 서버에서 클라이언트로 자동 동기화되고 `q.variant`로 읽는다(wolf 패턴). 이벤트에 "set_variant"는 없으니 속성을 설정하거나 `minecraft:variant`를 가진 그룹을 추가한다.
+- 기후 변형 바닐라 몹(pig, chicken, cow; format 1.21.90)은 옛 `minecraft:variant` 대신 `minecraft:climate_variant` 속성(enum temperate/warm/cold, client_sync)을 쓰며 `set_property` 이벤트로 바꾼다. `minecraft:loot`은 `set_property` 안에 넣을 수 없으니("unknown token") 변형마다 loot를 가진 그룹을 둔다.
+- 성장 단계별 모델과 텍스처는 단계마다 `minecraft:mark_variant` + `minecraft:skin_id`를 가진 그룹을 두고 커스텀 나이 이벤트로 그룹을 바꾸며 RP 렌더 컨트롤러에서 둘 다 참조한다.
+- 눈 색 예시: RP `scripts.pre_animation`에서 `query.property('ns:eye_colour')`를 인덱스로 바꾸고 `math.clamp(v.eye_index,0,9)`, 렌더 컨트롤러 `"textures": ["Array.eyes[v.eye_index]"]`. 그 렌더 컨트롤러를 엔티티의 `render_controllers`에 넣는 것을 잊은 것이 버그 원인이었다.
+- 플레이어별 외형/표시는 스크립트 `setPropertyOverrideForEntity` + bool 속성을 렌더 컨트롤러나 `part_visibility`에서 읽는다.
+- 속성은 초당 최대 20회 갱신되므로 부드럽지 않고 약 1틱 지연이 있다.
+- 스크립트에서 쓰는 속성도 BP에 정의(`type`, `default`, `client_sync`)해야 한다. `getProperty`/`setProperty`가 동작하며 float 속성으로 스케일을 조절한 사례가 있다. 바닐라 보트 변형은 읽을 수 없다.
+- 속성으로 텍스처를 고르는 BP 엔티티, 클라이언트 엔티티, 렌더 컨트롤러 전체 예제는 [렌더 컨트롤러](../../rendering/render-controllers.mdx#예제-int-속성으로-텍스처-고르기)에 있다.

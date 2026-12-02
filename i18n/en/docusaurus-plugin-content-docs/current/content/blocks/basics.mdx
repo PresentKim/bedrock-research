@@ -1,0 +1,269 @@
+---
+title: "Blocks: definition and custom components"
+description: Minimal custom block example, format_version and file and naming rules, and registering script custom components v2 with the behavior of each hook.
+sidebar_position: 1
+sources:
+  - private-research
+  - bedrock-wiki
+  - ms-learn
+  - bedrock-samples
+  - repo-guide
+---
+
+# Blocks: definition and custom components
+
+Sections 1–3 of [Blocks](./index.mdx). The key summary and the other sections are listed in that page's map.
+
+## 1. Concept and minimal example
+
+Block files are in `BP/blocks/*.json` and have `description`, `components`, optional `permutations` and `traits`. Textures are defined in `RP/textures/terrain_texture.json` and referenced with `minecraft:material_instances`. The name is the lang key `tile.<ns>:<id>.name`. The following is a minimal glowing block valid in 1.26.30.
+
+```json
+{
+  "format_version": "1.26.30",
+  "minecraft:block": {
+    "description": {
+      "identifier": "wiki:glow_block",
+      "menu_category": { "category": "construction" }
+    },
+    "components": {
+      "minecraft:geometry": { "identifier": "minecraft:geometry.full_block" },
+      "minecraft:material_instances": {
+        "*": { "texture": "glow_block", "render_method": "opaque" }
+      },
+      "minecraft:light_emission": 15
+    }
+  }
+}
+```
+
+```json
+{
+  "resource_pack_name": "wiki",
+  "texture_name": "atlas.terrain",
+  "texture_data": { "glow_block": { "textures": "textures/blocks/glow_block" } }
+}
+```
+
+```lang
+tile.wiki:glow_block.name=Glow Block
+```
+
+The spelling is `light_dampening` (not damping). A block that uses geometry must not have `textures` in `blocks.json`, and only `sound` is valid.
+
+## 2. format_version and file rules
+
+### format_version
+
+- Only the format_version of the block file matters. A 1.21.90 block got the new traits working just by raising the number to 1.26.0 (no component changed format between 1.21.90 and 26.0). If the Realm is not yet on that version, it is ignored or fails.
+- Effects per format_version (compiled by ciosciaa, official changelogs are often wrong): 1.19.10 map color/flammability, 1.19.20 friction, 1.19.40 geometry + material_instances, 1.19.50 collision + crafting table, 1.19.60 display name/selection/adjacency filter, 1.19.80 transformation, 1.20.10 Molang bone visibility in geometry, 1.21.30 mining destructibility hardness override, 1.21.70 intrinsic particles + `isotropic`, 1.21.90 UV lock + destruction particle count, 1.21.110 atlas tile in texture variations, 1.21.120 alpha-based tint masking, 1.26 fix for hardcoded full-block bottom face rotation, 1.26.20 trailing comma/tags component/block entity component/visual rotation state binding in geometry/lava flammability/versioned Molang in permutation conditions/relaxed identifier and state name validation/stricter placement_direction and geometry validation/flower_pottable banned inside permutations, 1.26.30 instrument sound component. Multiple collision boxes also worked in 1.20.80 (the bug fix is in 1.26.30).
+- 1.26.20 new parser: the `ambient_occlusion` boolean was removed and it accepts a number 0-10 (using a boolean gives an unrelated `invalid string` error). Error messages have no location info. In 1.26.20 `menu_category` was wrongly required for blocks with item overrides (worked around with `"menu_category": {"category": "none"}`, fixed by 2026-03-31). Going back to an older version still loads but loses the new components.
+- Comparing the client's block component name list for format 1.26.60 with the official sample (1.26.20), the new names are three: `minecraft:enchantment_power_transmitter`, `minecraft:neighbor_change` and `minecraft:vibration_properties`. All three appear to be behind the Upcoming Creator Features gate. The member of `neighbor_change` is `neighbor_directions` (an array of directions, values `all`, `up`, `down`, `north`, `south`, `west`, `east`), and what happens when which neighbor changes was not read. `enchantment_power_transmitter` has no member name and appears to be written as an empty object `{inferred}`. No member name was found for `vibration_properties`. `loot`, `sound`, `tags` and `tick`, which are in the sample, were only missed by the string search because their names are short, and that does not mean the client lacks them `{code}`.
+- Components outside `components` are silently ignored. For example, `"minecraft:collision_box": false` placed outside gives a unit cube collision with no error.
+- 1.16.100-style syntax is dropped. Blocks from the 1.16 era appear as "?" / "update block" until migrated.
+
+### Legacy renames
+
+`minecraft:entity_collision` became `minecraft:collision_box`, `minecraft:block_light_dampening` became `minecraft:light_dampening`, `minecraft:pick_collision` became `minecraft:selection_box`, `minecraft:block_light_emission` became `minecraft:light_emission`, `minecraft:destroy_time` became `minecraft:destructible_by_mining.seconds_to_destroy`, `minecraft:rotation` became `minecraft:transformation`, the `minecraft:block_property` query became `q.block_state`, and `properties` became `states` (1.20.30). `minecraft:ticking` does not exist and is `minecraft:tick`. Block events (`events`, `minecraft:on_placed`, `set_block_state`) were removed around 2024, so use scripts.
+
+### File locations and names
+
+- Put `terrain_texture.json` (singular) and `item_texture.json` in `RP/textures/`. Putting the `.png` extension in a path breaks PBR texture sets. Invalid JSON or a UTF-8-SIG (BOM) file gives `failed to parse`.
+- The lang key is `tile.<ns>:<id>.name`. Do not use uppercase in identifiers.
+- Put `menu_category` directly inside `description` (not inside `traits`). Values are lowercase (`"Construction"` or the typo `menu_catagory` silently hides it from creative). To hide, use `"none"` or omit it (omitting was allowed again from Preview 26.20.23). If you use `replace_block_item`, the item's menu_category takes priority. `register_to_creative_menu` stopped working in 1.26.20. Put `traits` inside `description` too.
+
+### Reading the Content Log
+
+- Order of block errors: the first line says the block is invalid, the second says which component, the third gives the reason (the real cause), and the fourth is data that does not match the format_version. `Unexpected version for the loaded data` usually comes along with an earlier real error, so scroll up in the log.
+- A missing registry warning means the pack is not turned on or not fully reloaded. After changing geometry/textures, put it in a development pack and use `/reload all`.
+- Editor false positives: the Blockception VS Code extension wrongly flags `minecraft:geometry.full_block` and the `wool`/`carpet` block filter. The bridge. schema wrongly rejects `block_face`, integer `count` and numeric `ambient_occlusion`.
+
+## 3. Custom components (scripts)
+
+See also: the handler list, registration and parameters are in the custom components section of [Entities, items, custom components](../../scripting/entities-and-components.mdx#custom-components).
+
+### Registration
+
+In the block JSON, write `"ns:id": {}` directly in `components`, and a script registers it. The requirements are block format 1.21.90 or higher, `@minecraft/server` 2.0.0 or higher in the BP manifest, a script entry in `modules`, and importing the component file from the entry file.
+
+```javascript
+import { system } from "@minecraft/server";
+
+system.beforeEvents.startup.subscribe(({ blockComponentRegistry }) => {
+  blockComponentRegistry.registerCustomComponent("ns:id", {
+    onPlace(e) {},
+    onTick(e) {},
+  });
+});
+```
+
+```json
+{ "type": "script", "language": "javascript", "entry": "scripts/main.js", "uuid": "...", "version": [1, 0, 0] }
+```
+
+- One note said a `minecraft:custom_components` array is needed, but that is the old format that has been invalid since 1.21.90.
+- Conflicting gametest dependency versions break script loading. At that time on the stable release use `@minecraft/server` 2.7.0 and server-ui 2.0.0, and leave out the unused `@minecraft/server-gametest`. `{single report}`
+- Causes of `child 'x:y' not valid here` / `component found in input but not present in Schema`: the component not registered with the API, registered in the wrong registry (itemComponentRegistry), an old format_version (for example 1.20.80), no script module in the manifest, a script error or wrong import, or one of several manifests in a folder. `bone_visibility` placed outside `minecraft:geometry` gives the same error. Wrapping in a fake `minecraft:components` object is not a solution. The error goes away only once the script loads and works. There is also a report of a single block failing to register at random and being fixed by rewriting it identically. `{single report}`
+- Registration timing: importing main one tick late, as in `system.run(() => import("./main"))`, breaks startup registration. If there is even one script error, block/item components may not attach. `/reload` does not run startup again.
+- `Block custom component 'x' is not being used by a block` means the format_version or location is wrong. `component used on block but not registered in script` means it is not registered or the `@minecraft/server` metadata version is wrong. Right after the 2026-03 block schema change, every custom component got `No transformer found for component ... Cannot downgrade from modern slice to legacy component` (MCPE-237057).
+- The nesting depth of custom component parameters is at most 2. `tag` is also a valid custom component namespace.
+
+### Hooks
+
+- Available hooks: `onPlace`, `onTick`, `onRandomTick`, `onPlayerInteract`, `beforeOnPlayerInteract`, `onPlayerBreak` (formerly `onPlayerDestroy`), `onBreak`, `onStepOn`, `onStepOff`, `onEntityFallOn`, `beforeOnPlayerPlace`, `onRedstoneUpdate`. `beforeEvents.blockTick`, `permutation.getMaterial()`, `onEntityStepOn` and `onEntityInside` do not exist.
+- `onBreak` appeared as an experiment in 1.21.130. It gives `brokenBlockPermutation` and `entitySource` and also fires when broken by pistons, explosions and loss of support. It does not fire when broken by a survivability failure (MCPE-240755).
+- `onPlayerInteract` blocks normal use and placement against that block (placing works only while sneaking). Even if it is on only one permutation, every permutation becomes interactable (MCPE-225746). If any active custom component exists, the block becomes interactable. To avoid blocking, use `world.beforeEvents.playerInteractWithBlock` and handle it inside `system.run`.
+- `beforeOnPlayerPlace` changes `e.permutationToPlace` or blocks with `e.cancel = true`. Using this hook turns off client prediction, which makes fast bridging hard. On a `replace_block_item` block it runs after the block is placed.
+- `onPlace` fires on every placement. If broken in the same tick, `e.block` can be `minecraft:air`. It can run before neighbors settle, so delay with `system.run`.
+- Tick timers: `minecraft:tick` has no count limit and supports delayed queued ticks, but one block cannot have two tick timers. `onRandomTick` is preferred for performance. To turn ticking off, use one state and two permutations (only one containing `minecraft:tick`).
+- Ambient effects of vanilla blocks (particles and so on) run on the client-side animate tick, not on random ticks. One explanation says each pass picks 667 positions within 16 blocks and 667 within 32 blocks (1,334 in total) and calls the block class `animateTick()` on them `{single report}`. Block ambient sounds (leaves, sand, terracotta, bushes and others) are not exposed to add-ons, so the suggested workaround is a random tick custom component that calls `dimension.playSound`.
+- Scheduled tick throughput: for each chunk-dimension pair only 100 blocks per tick run scheduled-tick behavior, and the rest cycle. When about 30 pressure plates used block `onTick`, 10-15ms spikes occurred. Player-side ticks or the projectile hit event are recommended.
+- If you change the permutation of a placed block with `onTick`/a redstone clock, the player cannot place against that block during that tick. Half of the block component events force the hand swing animation.
+
+### Permutations and the custom component bug (MCPE-234714)
+
+Only the custom components of the last (bottom-most) matching permutation apply, and those defined elsewhere are ignored. If it is in both the root and the default permutation, only the permutation side is read. The workaround is to define every custom component in every permutation. Unresolved as of 2026-10.
+
+### Example: a block that swaps its texture with a boolean state
+
+Each time a player uses the block, it flips the state `wiki:on`, and a permutation tied to that state swaps the texture. It takes a behavior pack, a resource pack and one script. With the code below, each use of the block switched the state `false`, `true`, `false` and the texture followed `{measured}` ([example measurement record](../../design/content-rendering-claims.mdx#11-wiki-example-measurements), 2026-11-27 Windows 1.26.65).
+
+It relies on these facts from this page.
+
+- The block `format_version` 1.26.30 form, using `minecraft:geometry` together with `minecraft:material_instances`, and texture names being keys of `terrain_texture.json` (sections 1 and 8).
+- States are defined in `description.states` with a namespace and read with `q.block_state`, permutation components may overlap the base, and to change the look from a script you tie permutations to a state and use `block.setPermutation` (section 4).
+- The registration requirements (block format 1.21.90 or higher, `@minecraft/server` 2.0.0 or higher, a script entry in `modules`), and that `onPlayerInteract` blocks normal use and placement (section 3).
+- The door pattern that flips a boolean state with `block.permutation.withState` inside `onPlayerInteract({block, dimension})` (section 15).
+- The `data` and `script` modules in the manifest, the uuid dependency that adds the RP automatically, and the lang location ([manifest](../../basics/manifest.mdx), [file formats](../../basics/file-formats.mdx), [overview-and-modules](../../scripting/overview-and-modules.mdx)).
+
+The `@minecraft/server` version is fixed at 2.7.0. The registration section of this page names 2.7.0 when it covers custom component loading problems `{single report}`, and the [manifest](../../basics/manifest.mdx) example also uses 2.7.0. The minimal example in [overview-and-modules](../../scripting/overview-and-modules.mdx) uses 2.4.0. The registration requirement is 2.0.0 or higher, so both values meet it, but the wiki has no data on behavior differences between 2.4.0 and 2.7.0.
+
+```text
+BP/manifest.json
+BP/blocks/toggle_block.json
+BP/scripts/main.js
+RP/manifest.json
+RP/textures/terrain_texture.json
+RP/textures/blocks/toggle_off.png
+RP/textures/blocks/toggle_on.png
+RP/texts/en_US.lang
+```
+
+The UUIDs are placeholders, so generate new ones. Make the two PNGs yourself at 16x16.
+
+```json
+{
+  "format_version": 2,
+  "header": {
+    "name": "Toggle Block BP",
+    "description": "Toggle block behavior pack",
+    "uuid": "00000000-0000-4000-8000-0000000000a1",
+    "version": [1, 0, 0],
+    "min_engine_version": [1, 26, 30]
+  },
+  "modules": [
+    { "type": "data", "uuid": "00000000-0000-4000-8000-0000000000a2", "version": [1, 0, 0] },
+    {
+      "type": "script",
+      "language": "javascript",
+      "uuid": "00000000-0000-4000-8000-0000000000a3",
+      "version": [1, 0, 0],
+      "entry": "scripts/main.js"
+    }
+  ],
+  "dependencies": [
+    { "uuid": "00000000-0000-4000-8000-0000000000b1", "version": [1, 0, 0] },
+    { "module_name": "@minecraft/server", "version": "2.7.0" }
+  ]
+}
+```
+
+```json
+{
+  "format_version": 2,
+  "header": {
+    "name": "Toggle Block RP",
+    "description": "Toggle block resource pack",
+    "uuid": "00000000-0000-4000-8000-0000000000b1",
+    "version": [1, 0, 0],
+    "min_engine_version": [1, 26, 30]
+  },
+  "modules": [
+    { "type": "resources", "uuid": "00000000-0000-4000-8000-0000000000b2", "version": [1, 0, 0] }
+  ]
+}
+```
+
+```json
+{
+  "format_version": "1.26.30",
+  "minecraft:block": {
+    "description": {
+      "identifier": "wiki:toggle_block",
+      "menu_category": { "category": "construction" },
+      "states": { "wiki:on": [false, true] }
+    },
+    "components": {
+      "minecraft:geometry": { "identifier": "minecraft:geometry.full_block" },
+      "minecraft:material_instances": {
+        "*": { "texture": "toggle_off", "render_method": "opaque" }
+      },
+      "wiki:toggle": {}
+    },
+    "permutations": [
+      {
+        "condition": "q.block_state('wiki:on')",
+        "components": {
+          "minecraft:material_instances": {
+            "*": { "texture": "toggle_on", "render_method": "opaque" }
+          }
+        }
+      }
+    ]
+  }
+}
+```
+
+```json
+{
+  "resource_pack_name": "wiki",
+  "texture_name": "atlas.terrain",
+  "texture_data": {
+    "toggle_off": { "textures": "textures/blocks/toggle_off" },
+    "toggle_on": { "textures": "textures/blocks/toggle_on" }
+  }
+}
+```
+
+```lang
+tile.wiki:toggle_block.name=Toggle Block
+```
+
+```javascript
+import { system } from "@minecraft/server";
+
+system.beforeEvents.startup.subscribe(({ blockComponentRegistry }) => {
+  blockComponentRegistry.registerCustomComponent("wiki:toggle", {
+    onPlayerInteract({ block }) {
+      const isOn = block.permutation.getState("wiki:on");
+      block.setPermutation(block.permutation.withState("wiki:on", !isOn));
+    },
+  });
+});
+```
+
+`blocks.json` is not used. For a block that uses geometry, `blocks.json` must not hold `textures`, and the texture is picked by `material_instances` with a key of `terrain_texture.json` (sections 1 and 8).
+
+Things to watch:
+
+- MCPE-234714 (unresolved) applies. This example puts the custom component `wiki:toggle` only in the base `components`, and the permutation holds only `material_instances`. If you add any custom component to a permutation, the custom components of the base disappear, so then define `wiki:toggle` again in every permutation.
+- With `onPlayerInteract` present, normal use and placement against that block are blocked. To place another block next to it, sneak.
+- Components are registered only in startup, so after editing the script or the block JSON, leave the world and re-enter. `/reload` does not run startup again.
+
+These parts have no example elsewhere on the wiki and were carried over from the facts above. All of them worked in game with this example `{measured}`.
+
+- Defining a boolean state as the array `[false, true]`. The other examples on this page show only string arrays (`["a", "b"]`) and integer ranges.
+- Writing the permutation `condition` as `q.block_state('wiki:on')` alone.
+- Reading the current value with `block.permutation.getState("wiki:on")`. `Block` has no `getState`, and `block.getState("wiki:on")` gave `TypeError: not a function`.
+- Putting a `data` module next to the `script` module in `modules`. The minimal example in [overview-and-modules](../../scripting/overview-and-modules.mdx) has only a `script` module.
+- Setting `min_engine_version` to `[1, 26, 30]`. This page says `format_version` decides block features and the manifest value affects only BP Molang and commands.

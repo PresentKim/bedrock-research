@@ -1,0 +1,122 @@
+---
+title: "엔티티: 클라이언트 애니메이션, 렌더 거리, 플레이어"
+description: 클라이언트 엔티티 애니메이션과 컨트롤러를 동작 쪽에서 연결하는 법, 렌더 거리·디더링·그림자·히트박스, player.json과 player.entity.json 덮어쓰기 규칙.
+sidebar_position: 4
+sources:
+  - private-research
+  - bedrock-wiki
+  - ms-learn
+  - bedrock-samples
+  - repo-guide
+---
+
+# 엔티티: 클라이언트 애니메이션, 렌더 거리, 플레이어
+
+[엔티티 (동작 쪽)](./index.mdx)의 12~14절이다. 핵심 요약과 다른 절은 그 페이지의 지도에서 찾는다.
+
+## 12. 클라이언트 엔티티 애니메이션과 컨트롤러 (동작 관점)
+
+### 연결
+
+- `animations`는 객체(키는 짧은 이름, 값은 ID), `scripts.animate`는 그 짧은 이름 배열(`"animate": ["controller"]`)이다. `{"controller": {}}`나 `" controller "`(공백)는 `unknown child schema option type. Allowed types: 'molang'`을 낸다. 형태가 틀리면 그림자와 충돌만 있는 투명 몹이 되고 스폰 알도 투명해진다. 손으로 고쳤다면 Blockbench에서 다시 내보낸다.
+- `animation_controllers` 자식은 format 1.8.0에서만 유효하다. 1.10.0 이상에서는 컨트롤러 ID를 `animations`에 짧은 이름으로 넣고 `animate`에서 참조한다. 컨트롤러 이름 접두사는 `controller.animation.<name>`이다.
+- 항상 재생하려면 짧은 이름을 `scripts.animate`에 넣는다. 기본 재생인 `look_at_target`에는 컨트롤러가 필요 없다. `/playanimation`으로는 되는데 게임에서 재생되지 않으면 `animate`에 컨트롤러가 빠진 것이다. 테이밍 시 한 번 재생하려면 컨트롤러 대신 클라이언트 엔티티 `scripts`에 넣는다.
+- 변수는 초기화를 `initialize`에, 갱신을 `pre_animation`에 둔다. `pre_animation`에서 만든 변수를 `initialize` 전에 쓰면 `unknown variable`이 난다. 좀비 같은 엔티티의 `variable.melee_spear_equipped` 오류는 `"scripts": {"initialize": ["variable.melee_spear_equipped = 0.0;"]}`로 고친다.
+- 컨트롤러 파일 규칙: ID는 `controller.animation.` 접두사를 지켜야 하고(어기면 인식되지 않음) `description` 블록은 없으며, 상태의 `animations`는 배열이다. 컨트롤러 안의 애니메이션 이름은 클라이언트 엔티티의 짧은 이름이어야 하고, 어긋나면 조용히 실패하거나 모두 재생된다. 짧은 이름이 같은 엔티티끼리는 컨트롤러를 공유할 수 있다.
+- `scripts.initialize`/`pre_animation`은 문자열 배열이다. format 1.8.0에서는 `initialize`가 동작하지 않았다. `scripts.scale`로 모델 크기를 바꾸고 삼항식을 쓸 수 있다. 전환식에서 `&&`를 빠뜨리거나 애니메이션 파일의 쉼표/기호가 틀리면 오류 없이 조용히 깨진다.
+- 애니메이션을 찾지 못하면 폴더 이름, 짧은 이름 불일치, 이름 변경을 확인한다. Blockbench 애니메이션에는 `NaN`이 들어 있을 수 있으니 `0`으로 바꾼다. `State moving not found`는 `blend_transition`이 숫자가 아니어서 생겼다.
+
+### 공격과 상태 애니메이션
+
+- 공격 트리거는 `v.attack_time > 0`(커스텀 엔티티만, 어태처블 제외), 탈출은 `!v.attack_time`이다. 긴 애니메이션이 끝나게 하려면 `q.all_animations_finished`를 같이 쓴다. `v.attack_time`은 약 0.2초뿐이므로 긴 공격 애니메이션의 정해진 시점에 맞히려면 `behavior.delayed_attack`의 `query.is_delayed_attacking`(windup 동안 계속 참)을 쓴다. 휘두르기 behavior가 없는 엔티티의 `attack_time`은 0이고 `query.is_swinging`은 없다. 지연 공격 애니메이션이 실제 타격과 약 80% 어긋났다는 보고가 있다.
+- 무작위 공격 애니메이션: 컨트롤러 `pre_animation: ["variable.attack_rand = math.die_roll_integer(1, 0, 2);"]`, `attack_selector` 상태, `query.is_delayed_attacking && variable.attack_rand == N` 전환, `!query.is_delayed_attacking`이면 idle로 돌아간다. 걷기 변형은 진입 시 `math.random`으로 변수를 정하는 중간 상태를 둔다.
+- 피격 시 애니메이션은 네이티브로 없다(warden 런타임 ID + `query.hurt_time > 0` 트릭, 일부 엔티티에서만 동작). 원거리 충전은 `query.is_charged`/`q.is_charging`, 스크립트에서는 `entity.hasComponent(EntityComponentTypes.IsCharged)`다. 웅크림은 `query.is_sneaking`이다.
+- "달리기" 쿼리는 없다. `query.ground_speed`는 방향이 아니라 속도이고 신뢰하기 어렵다. 앞/뒤 구분은 `query.movement_direction`이나 태그/속성/스크립트 조합으로 한다. 넉백 중 이동 애니메이션을 끄려면 `query.is_moving`이 낫다.
+- 걷기 애니메이션이 마지막 포즈에서 멈추게 하려면 anim_time 갱신을 `query.modified_distance_moved / <n>`로 하고 `query.modified_move_speed > 0.01` 상태로 감싼다. `anim_time_update`(예: `q.modified_distance_moved * 0.08`)로 속도에 맞춰 늘이고 줄인다.
+- 기는 동작은 스크립트로 충돌 박스를 바꾸거나 RP만으로 1칸 위 블록을 감지하는 컨트롤러와 1블록 높이 충돌 박스를 쓴다. 착지 감지는 애니메이션 컨트롤러가 낙하/착지 스크립트 이벤트를 발동하게 한다.
+
+### 시선, 회전
+
+- 머리가 대상을 보게 하려면 `"loop": true` 애니메이션에 머리 회전 `["Math.clamp(query.target_x_rotation,-30,45)","Math.clamp(query.target_y_rotation,-45,45)",0]`, `relative_to.rotation: "entity"`를 둔다(clamp가 없으면 머리가 돈다). 서버 지연 없이 즉시 보게 하려면 `"rotation": [0, "query.rotation_to_camera(1) - this", 0]` + `relative_to: {rotation: entity}`를 쓴다. 머리 회전 애니메이션은 뼈 이름이 정확히 `head`여야 한다.
+- 빌보드는 `["query.camera_rotation(0)", "-query.body_y_rotation + query.camera_rotation(1)", 0]` 또는 `["query.camera_rotation(0)","query.camera_rotation(1)",0]`이다(바닐라 눈덩이 클라이언트 엔티티 참고).
+- 비행기 기울기 스무딩: pre_animation `v.bank = math.clamp(math.lerp(v.bank, query.yaw_speed*-1, 0.12), -30, 30)`.
+- 0과 360 사이 blend는 뒤로 튀므로 연쇄 애니메이션에서는 360을 넘는 연속 값을 유지하고 보간 차이는 ±180으로 정규화한다. `q.bone_orientation_trs().r.y`는 -90..90으로 제한된다. Euler 순서는 X, Y, Z다.
+- 탈것 시각 회전 고정은 `-q.body_y_rotation` 애니메이션 후 `query.movement_direction`, `q.position`, 삼각함수로 계산한다. 보트처럼 몸이 향하게 하는 데는 `query.ride_body_y_rotation`, `ride_body_x_rotation`, 트럭 바퀴에는 `query.rider_head_y_rotation(0)`(부호 반전)을 쓴다.
+- 탑승 중 플레이어 몸 고정은 루트 뼈 애니메이션 `"-q.body_y_rotation+math.min(math.max(math.mod(q.body_y_rotation - q.ride_body_y_rotation + 540, 360) - 180, -60), 57)"` + `override_previous_animation`이다. 서서 타게 하려면 플레이어 애니메이션 컨트롤러에서 `query.is_riding`을 `query.is_riding&&!query.is_riding_any_entity_of_type('<your:entity>')`로 바꾼다.
+
+### 기타 애니메이션 규칙
+
+- 키프레임 안의 무작위 값은 매 프레임 다시 평가되니 변수에 저장해 쓴다. 무작위 idle은 전환 확률을 아주 작게 둔다. 사망 애니메이션/파티클은 `query.health`나 `!q.is_alive` 조건으로 재생한다. `look_at_target`은 공격이나 타깃 behavior가 있어야 동작하고, 머리 여러 개는 wither 애니메이션을 재사용한다.
+- 기본 포즈로 튀는 문제는 blend 0.6과 linear 키프레임으로 고쳤다. 걷기/idle에는 `loop: true`를 주고 필요하면 step 보간과 복귀 애니메이션을 쓴다. 공격과 이동은 컨트롤러를 나눈다. 다른 애니메이션 위에 쌓을 때는 `- this`, `override_previous_animation`, 상쇄 애니메이션을 쓴다.
+- Molang 애니메이션: `math.lerprotate`, lerp/sin/cos, 꼬리 누적 회전이 쓰인다. 기기마다 속도가 다르면 `q.delta_time`으로 보정한다(FPS 제한 영향).
+- 애니메이션 경계 깜빡임: 첫 키프레임과 마지막 키프레임이 같아야 하고 마지막은 smooth가 아니라 linear로 둔다. `loop: "hold_on_last_frame"`은 마지막 포즈를 유지한다. 반복 짧은 공격 애니메이션의 timeline 이벤트가 발동하지 않으면 `loop: true`로 고친다. 부드러운 전환에는 `"blend_transition": 0.2`와 `blend_via_shortest_path`를 쓴다.
+- `on_entry`의 `math.random_integer`로 공격 애니메이션을 고르고 `q.all_animations_finished`로 돌아오는 컨트롤러에서 공격 뒤 잠깐 다른 동작이 끼어드는 것은 애니메이션의 마지막 키프레임이 실제 끝에 있지 않아서였고, 끝 프레임을 맞추자 사라졌다. `{단일 보고}`
+- 같은 뼈를 건드리는 컨트롤러 두 개는 싸운다(둘 다 재생). 하나로 합치거나 조건을 건다. 같은 변수를 쓰는 애니메이션 두 개는 마지막 것이 이긴다. 축별 키프레임 보간은 분리할 수 없으니 뼈를 중첩한다(바깥 Y, 안쪽 X).
+- Molang 키프레임 보간(프레임 정의 없이): `v.time = (v.time ?? 0) + q.delta_time;`, `v.smooth_time = math.hermite_blend(v.time)`, `v.ypos = math.lerp(v.start, v.end, v.smooth_time)`. 구간식은 `v.segment = math.min(math.floor(v.t),2); v.local_t = v.t - v.segment;`다. `q.life_time`은 easing에 버그가 있을 수 있으니 자체 시간 변수를 쓴다.
+- 속성으로 애니메이션 속도를 조절하려면 `"animations": [{"dance": "v.dance"}]`처럼 변수가 속도를 결정하게 한다(`q.property` 직접 사용은 키프레임 값이 스케일됐다는 보고).
+- BP(서버) 애니메이션/컨트롤러는 명령과 Molang만 실행하고 클라이언트 애니메이션은 실행하지 않는다. `/event entity @s ...`, timeline 타임스탬프 명령, `/effect`, `/replaceitem`이 가능하다. RP 컨트롤러는 `/scriptevent`나 명령을 실행할 수 없다. BP 애니메이션 컨트롤러는 엔티티가 로드될 때마다 실행되므로 "on load" 이벤트로 쓸 수 있다. `query.scoreboard`는 BP에서만 동작한다.
+- 스폰 시 애니메이션 재생은 RP만으로 불가능하니 BP 이벤트의 `playanimation`을 쓴다. 클라이언트 변수를 BP로 보낼 수 없고(BP에서 클라이언트로만, 속성) 스크립트는 클라이언트 Molang 변수를 읽을 수 없다.
+- `/playanimation @p <anim> <next_state> <blend_out_time> "<stop_expression>" <controller>`. stop expression으로 변수를 설정할 수 있다(예: `playanimation @s animation.first_person.attack_rotation_item x 900 "v.attack_time=1;"`). 엔티티 리소스 파일에 소리 이벤트가 정의돼 있으면 애니메이션 소리도 재생된다. 스크립트는 재생 중인 애니메이션을 취소할 수 없으니 컨트롤러의 `q.property()` 조건이나 override true인 리셋 애니메이션을 쓴다. 컨트롤러 이름은 런타임에 쓰는 이름이고, 포즈를 유지하려면 blend out 자리에 `a 999999`처럼 긴 값을 준다. RP의 어떤 애니메이션이든 재생할 수 있지만 `loop: true`는 무시된다. stop expression이 쿼리만 받는다는 보고도 있어 위 변수 설정 예와 엇갈린다. `{충돌}`
+- 엔티티 소리는 애니메이션(`sound_effects`)으로 재생한다. `sounds.json`의 엔티티 이벤트(`ambient`, `hurt`, `death`, `step`)는 유효한 LevelSoundEvent 이름이어야 한다. 커스텀 엔티티 소리는 sound_definitions.json과 클라이언트 파일의 `sound_effects` 모두에 있어야 한다. 반복 소리는 `loop: true` 애니메이션에 넣는다. `sounds.json`의 위치는 `entity_sounds.entities.<id>.events`이고 평소 소리 이벤트 이름은 `ambient`다(`ambient.name` 아님). 피격 소리를 끄려면 `events.hurt`를 `""`로 둔다. `minecraft:ambient_sound_interval`에 두 번째 그룹을 줘도 기본 `ambient`가 계속 재생됐다(해결 안 됨). 컨트롤러 상태에 넣은 소리는 그 상태에 들어갈 때마다 재생되고, 애니메이션 소리는 거리 감쇠가 없다.
+- 폐기된 쿼리: `query.get_equipped_item_name` 대신 `query.is_item_name_any`를 쓴다. `q.get_name`도 폐기됐으니 이름 기반 동작은 `minecraft:nameable`의 `name_actions`로 속성이나 변형을 설정해 읽는다. 탄 엔티티를 돌려주는 쿼리는 없으니 `query.is_riding_any_entity_of_type`으로 검사한다. RP Molang에는 선택된 핫바 슬롯 쿼리가 없고 Molang에서 로그를 남길 수도 없다. 바퀴 회전은 `query.modified_move_speed > 0.01`이나 `query.is_moving`으로 전환한다. `q.cardinal_facing_2d` 계열이 동작하지 않는다는 보고가 있다. `{미검증}`
+- 애니메이션 키 쿼리 참고: `query.equipped_item_all_tags('slot.weapon.mainhand','tag')`(복수형. 단수형 `equipped_item_all_tag`는 등록돼 있지 않다 `{코드}`), `query.is_item_name_any('slot.weapon.mainhand', 0, 'ns:item')`, `query.entity_biome_has_any_tags`, `query.is_riding_any_entity_of_type('id')`, `query.is_in_water_or_rain`. `query.foo`는 자리표시자일 뿐 실제 쿼리가 아니다. 컨트롤러 조기 종료에는 `q.state_time`, `q.all_animations_finished`를 쓴다. 전환식 끝의 `;`나 남은 따옴표는 `unrecognized token`을 낸다.
+- 갑옷 거치대 포즈는 런타임 ID 변수에 하드코딩돼 있다(12~13개). 포즈를 늘리려면 자체 엔티티에 `pose_index` 속성과 `math.mod(...)` 이벤트를 두거나 갑옷 거치대 geo를 복사한다.
+- 뼈 이름을 플레이어와 같게(`rightItem`, `leftItem`, head 등) 하면 바닐라 휴머노이드/플레이어 애니메이션을 재사용할 수 있다. 활, 쇠뇌, 창, 방패처럼 특수하게 드는 아이템에는 클라이언트 엔티티의 `"enable_attachables": true`가 필요하다.
+- `scripts.should_update_bones_and_effects_offscreen: true`는 히트박스가 화면에 없어도 모델을 렌더링한다(여전히 약 64m 제한). 효과만 갱신하는 `should_update_effects_offscreen` 플래그도 있고, 컬링은 바운딩 박스 기준이다.
+
+## 13. 렌더 거리, 디더링, 그림자, 히트박스
+
+- 렌더 거리: 커스텀 엔티티는 약 64~70블록 밖에서 렌더링되지 않고 늘릴 수 없다. 렌더링은 히트박스가 시야에 있느냐에 묶여 있다. 뒤에 있으면 사라지는 큰 모델은 geometry description의 `visible_bounds_width/height/offset`을 키운다. ticking area와 `should_update_bones_and_effects_offscreen`은 도움이 되지 않는다. 2026-11에도 같은 답이 나왔다. 아주 큰 엔티티는 `visible_bounds`를 키워도 사라진다. `{커뮤니티 확인}`
+- 먼 거리 장식 기법: 플레이어를 따라다니는 엔티티 하나가 여러 모델을 갖고, 애니메이션으로 각 모델을 월드 좌표에 놓되 플레이어 위치만큼 보정한다. 엔티티가 늘 플레이어 곁에 있으니 큰 장식이 엔티티 거리 컬링(약 4청크) 밖에서도 그려진다. 15주년 기념 맵이 쓴 방식으로 소개됐다. `{단일 보고}`
+- ender dragon 런타임 ID `{충돌}`: ender dragon만 멀리서 렌더링된다. `minecraft:ender_dragon` 런타임 ID로 된다는 사람과 안 된다는 사람이 있고 부작용이 있다. 대안은 바닐라 ender dragon 클라이언트 엔티티를 교체하고 float 속성과 렌더 컨트롤러로 모델을 바꾸거나, 플레이어 가까이에 프록시 엔티티를 두거나, 먼 행성은 파티클로 LOD를 바꾸는 것이다(파티클은 멀리 보임). 투명한 ender dragon을 함께 두는 트릭도 공유됐다. 다른 런타임 ID로 멀리 렌더링하려는 트릭은 엔티티를 깨뜨렸다. ender dragon 런타임 ID는 렌더링을 유지하지만 하드코딩된 드래곤 AI를 뺄 수 없다.
+- 멀리 있는 텍스트 엔티티 `{충돌}`: `minecraft:tick_world` radius를 키워도 사라졌다는 보고와 늘 동작했다는 보고가 엇갈린다. 흔한 우회는 실제 엔티티를 플레이어 곁에 두고 모델만 애니메이션(뼈나 루트 오프셋)으로 멀리 옮기는 것이다. 멀리서 보는 납작한 텍스트 면의 z-fighting은 0.01 px가 아니라 0.1 px쯤 띄워 막는다(거리가 멀수록 간격이 더 필요하다).
+- 특정 엔티티 변형에만 인챈트 반짝임처럼 보이는 효과는 렌더 컨트롤러 텍스처 배열로 다시 칠한 텍스처를 바꿔 끼우는 방법이 동작했고 warden 런타임 ID 방법은 동작하지 않았다. 공유된 템플릿은 1인칭 주먹 애니메이션을 없앴다. `{단일 보고}`
+- 디더링(카메라 가까이에서 흐려짐)은 플레이어 접근성 설정 "mob dithering"에서 오며 팩으로 끌 수 없다. 히트박스 0으로 꺼진다는 보고가 있지만 다른 것이 깨질 수 있다.
+- 그림자 크기는 히트박스/scale 컴포넌트를 따른다. 투명화 그림자 제거에는 `minecraft:renders_when_invisible` + 무한 투명 `spell_effects`를 쓴다.
+- 충돌 박스는 width/height만 있고 x/z를 따로 줄 수 없으며 여러 개도 없다. 우회법은 투명 블록이나 블록 안으로 튀어나온 박스다. 피해 히트박스만 바꾸는 `custom_hit_test`가 있지만 고정이고 회전하지 않으며 스크립트로 감지할 수 없다. 머리 히트박스는 본체에 탄 별도 머리 엔티티가 피해를 전달하게 한다(엔티티 두 개, 성능 비용).
+- 표시 전용 엔티티는 크기 0으로 두면 그림자가 없고 클릭되지 않는다 `{기록}`. 바로 아래 "크기 0이어도 때릴 수 있다"는 보고와 어긋난다 `{충돌}`.
+- 히트박스 크기가 0이어도 때릴 수 있다. 충돌 박스는 회전하지 않고, `custom_hit_test`는 `is_collidable`과 함께 쓸 수 없다. 아주 크게 스케일한 엔티티의 충돌 때문에 블록 설치가 빨라지는 현상도 있었다.
+- `minecraft:scale`이 히트박스를 키우는지는 `{충돌}`이다(키운다는 보고와 안 키운다는 보고). collision_box를 함께 맞추는 것을 권한다.
+- 고체 엔티티(위에 설 수 있음)는 최신 format에서 엔티티에 `"minecraft:is_collidable": {}`를 둔다. 갑옷 거치대처럼 다른 엔티티를 밀지 않는 엔티티는 알려진 방법이 없고 NPC 런타임 ID는 부작용이 있다.
+- 부위 표시(part visibility)로 숨긴 뼈도 드로우 콜을 제출한다(래스터라이저만 컬링)는 비효율 보고가 있다.
+- 지원되지 않는 것: 엔티티를 플레이어 목록 항목으로 보이게 하기(GameTest 시뮬레이션 플레이어 사용), display entity(블록 엔티티 트릭 MBE 갑옷 거치대 스케일, FMBE를 쓴다), 애드온의 플레이어 스킨 읽기(BDS에서는 외부 API가 다음 재시작 때 스킨을 변형으로 추가). 스킨을 텍스처로 쓰려면 팩에 png가 있어야 한다.
+- 모델 오류: 기하가 여러 개(어른 + 아기)이고 `head` 뼈가 있으면 `model already has a locator armor_offset.default_neck / lead ... doesn't exactly match`가 난다. 뼈 `head`를 `skull`로 바꾸거나 아기 모델에서 `lead` 로케이터를 빼거나 피벗을 정수로 한다(MCPE-218065). 로케이터가 없는데도 같은 오류가 났다는 보고가 있다. 2026-01 게임 업데이트가 아기 몹 모델을 추가해 바닐라 몹을 덮어쓰는 팩이 깨졌고, 커스텀 갑옷은 아기 갑옷 모델 뒤에 오도록 우회한다. 모델 변형이 있는 몹에서 아이템 위치가 바뀌는 버그는 MCPE-184865다. 큰 메시의 이상한 그림자는 법선을 뒤집는다. Java 모델은 Blockbench에서 변환한다.
+- 몹 갑옷 부착 뼈: 몹은 플레이어와 다른 갑옷 어태처블 파일을 쓴다. 흉갑은 `body`, 바지는 `leftLeg`/`rightLeg`/`body`, 투구는 `head`(없으면 root)다. `context.item_slot`은 equippable 슬롯에 대응한다(`q.item_slot_to_bone_name`). 작은 커스텀 몹은 렌더 컨트롤러에서 "tiny takeover" 드롭의 아기 좀비/작은 휴머노이드와 같은 지오메트리를 쓰면 그 작은 갑옷 모델을 입힐 수 있다 `{단일 보고}` (2026-11-22).
+
+## 14. 플레이어 엔티티
+
+### player.json (BP)
+
+- 여러 애드온이 각자 `player.json`을 넣으면 팩 순서에 따라 하나만 이기고 합쳐지지 않는다. 손으로 합치거나 합본 팩을 만든다. damage_sensor 수정은 애드온 사이에서 충돌한다.
+- `player.json`의 `queue_command` 이벤트는 모든 타격에 발동해 공격자 종류를 구분할 수 없다. 스크립트 `entityHurt`/`entityHitEntity`로 구분한다.
+- 플레이어 크기 `{충돌}`: `player.json` 그룹의 `minecraft:scale`로 플레이어 크기를 바꾼다는 답이 있고, 애니메이션 스케일은 보이는 크기만 바꾸고 `scale` 컴포넌트는 충돌도 바꾸지만 작은 스케일은 버그가 난다는 보고가 있다. 히트박스는 `player.json` 없이 바꿀 수 없다. 태그나 속성에 따라 충돌 박스를 바꾸는 그룹과 애니메이션 스케일을 함께 쓰고, 낮게 앉히려면 좌석이 낮은 탈것을 쓴다.
+- `player.json`이 있으면 약 50% 확률로 리스폰 뒤 히트박스가 1블록이 되는 버그가 보고됐고 우회법이 공유됐다. 화염 저항 컴포넌트는 지울 수 없다는 보고가 있다. `{단일 보고}`
+- 플레이어에게는 타깃이 없어 `has_target`/`is_target`이 쓸모없으니 스크립트 `entityHurt`로 대신한다. 태그가 있는 플레이어의 사망을 막으려면 `player.json` damage_sensor에 `fatal` + `has_tag`를 건다. 손 아이템에 따라 `player.json` 컴포넌트를 바꾸거나 오프핸드 `hasitem` 명령을 쓰는 패턴도 있다.
+- 이동 제한은 `/inputpermission set <player> movement disabled`(또는 스크립트)다. 단순한 강제 애니메이션은 `/playanimation`이나 `Entity.playAnimation`이다.
+- 커스텀 `player.json`이 회전을 깨뜨린 사례(`getRotation()`이 약 30도 안에서 흔들림)는 샘플 팩 버전으로 되돌리니 해결됐다.
+- 우클릭 감지: `player.json`의 `minecraft:player`에 BP 애니메이션 컨트롤러를 붙이고(`description.scripts.animate` + `animations`), 상태에 `on_entry: "/function ..."`, 전환 쿼리 `query.is_item_name_any('slot.weapon.mainhand','ns:item') && query.is_using_item`을 쓴다. `&&`가 없으면 들자마자 발동한다. 컨트롤러를 두 번 정의하면 content log 오류가 난다.
+- 옛 팩의 `player.json`에 남은 이벤트 `run_command`는 `queue_command`로 바꾸라는 조언이 있었다(질문자의 문제는 해결되지 않았다).
+- 바닐라 하드코딩 한계: 바닐라 방어구는 JSON이 없어 방어 강도(toughness)를 줄 수 없고 바닐라 방어 감소도 없앨 수 없다. 마법부여대의 책장 수 같은 값도 하드코딩이다. 프리뷰 기능은 대체로 재현할 수 없다. 해와 달은 한 디멘션만 지울 수 없어 바이옴의 하늘과 안개로 우회한다.
+- 플레이어 외형 추가는 어태처블이나 `player.json` 속성으로만 가능하다. 커스텀 장비 슬롯은 없다. 불사의 토템 효과는 팝 연출 없이 보일 수 없고 토템 팝 애니메이션은 하드코딩이다.
+
+### player.entity.json (RP)
+
+- 1.21.130 창 업데이트로 깨졌다. Mojang이 `variable.melee_spear_equipped`, 창 컨트롤러 두 개, 바뀐 1인칭 컨트롤러를 추가해, 오래된 사본으로 덮어쓰는 팩은 창 애니메이션, 휘두르기/공격, 수영, 1인칭이 깨지고 `Unknown variable`이 난다. 해결법은 설치된 게임의 최신 바닐라 파일(`...\Content\data\resource_packs\vanilla_1.21.130\entity\player.entity.json`)에서 시작해 자기 애니메이션, 스크립트, 컨트롤러를 다시 추가하는 것이다. 애니메이션 컨트롤러와 1인칭 애니메이션 파일도 같이 가져온다. `{커뮤니티 확인}`
+- bedrock-samples가 뒤처졌던 시기가 있다. 1.21.130.3 플레이어 클라이언트 엔티티는 `first_person_item_rotation_factor`와 pre_animation/initialize가 빠져 있고 창 오류가 났다. 커뮤니티 바닐라 리소스 팩 저장소도 `variable.melee_spear_equipped`가 없었다. 게임 설치 폴더의 파일을 쓴다. `v.first_person_item_rotation_factor`는 `v.first_person_rotation_factor`의 새 이름이다. 2026-11-14 기준 bedrock-samples에는 이 이름과 창 변수(`v.melee_spear_equipped`(bool), `v.fp_melee_spear_attack_item_rotation_z`/`_y`, `v.fp_melee_spear_attack_item_position_x`/`_y`/`_z`, `v.tp_melee_spear_base_arm_rotation_x` 외 여럿)가 없어, 이것이 빠진 커스텀 플레이어 클라이언트 엔티티는 창을 들 때 오류를 낸다. 현재 바닐라 플레이어 엔티티는 프리뷰 버전 파일에서 가져온다.
+- 창 애니메이션에 필요한 변수: 플레이어 `initialize`에 `variable.melee_spear_equipped`, `variable.first_person_item_rotation_factor = 0.625` 등. 창은 애니메이션 컨트롤러 파일이 따로 있다. 수정 후에는 게임 전체를 재시작한다. 창 어태처블 오류 `q.item_slot_to_bone_name(c.item_slot) returned a bone name that doesn't exist`는 `spear` 뼈가 없는 것으로 min_engine_version 불일치와 관련이 있다.
+- `can't find animation first_person_breathing_bob`는 animations에 `"first_person_breathing_bob": "animation.player.first_person.breathing_bob"`를 추가해 고친다. 바닐라 흔들림을 없애려면 그 애니메이션을 덮어쓴다.
+- 페르소나/캐릭터 생성기 스킨(조건부): `player.entity.json`을 덮어쓰면 페르소나 스킨이 꺼져 모두 Steve가 된다. 플레이어 클라이언트 엔티티에 `min_engine_version`을 정의하면 페르소나 렌더 컨트롤러가 삽입된다. bedrock-samples의 빈 템플릿에 `player.entity.json`이 들어 있으면 기본 스킨이 모두 Steve가 되니 지운다. 기본 스킨 텍스처는 하드코딩이다.
+- 플레이어에 렌더 컨트롤러를 추가하려면 `player.entity.json`을 덮어써야 한다(대안은 플레이어에 탄 BP 엔티티). `controller.render.player.third_person`에 추가 컨트롤러를 두고 `part_visibility`(`rightArm`, `rightSleeve`, `leftArm`, `leftSleeve`, `head`, `hat`)로 팔다리를 숨긴다. 바닐라 플레이어를 숨기려면 모든 뼈를 숨기는 `controller.render.default` 사본을 앞에 둔다(루트를 0으로 스케일하면 커스텀 팔과 아이템도 사라진다).
+- paper doll(일시정지 화면) 오류 `query.property/has_property does not have an actor`는 `!variable.is_paperdoll`/`!query.is_in_ui`로 막는다. paper doll이 보이는 동안 `/playanimation`과 파티클을 쓰면 복사본이 생긴다. 1인칭 추가 렌더 컨트롤러 조건 예: `!variable.is_paperdoll && !variable.map_face_icon && !query.is_spectator && query.property('addon:extra') != 'x'`.
+- 보이지 않는 플레이어는 유효하지 않은 렌더 컨트롤러 참조가 원인이다. `friendly name 'geometry.default' not found`는 geometry 짧은 이름과 렌더 컨트롤러 참조가 맞지 않거나 오타일 때 난다. 기본 모델은 교체할 수 없고 하나를 추가하고 기본을 숨긴다.
+- 커스텀 플레이어 모델은 `player.entity.json`의 `geometries`에 모델을 추가하고 커스텀 렌더 컨트롤러로 1인칭과 3인칭을 모두 덮어쓴다. `geometry.humanoid.custom`을 쓰는 임포트 커스텀 스킨 팩은 이 방식과 함께 동작하고, 자체 모델을 가진 Marketplace 스킨 팩은 깨진다는 보고가 있다. `{단일 보고}`
+- 커스텀 플레이어 모델과 아이템 위치는 `leftItem`/`rightItem` 피벗을 기본 플레이어 geo와 같게 둔다(leftItem pivot [6,15,1] 부모 leftArm, rightItem pivot [-6,15,1] 로케이터 `lead_hold`). 뼈를 옮기지 말고 애니메이션으로 위치를 옮긴다. 뼈를 추가하면 아이템 배치가 깨진다. Blockbench용 플레이어 geometry는 bedrock-samples `resource_pack/models/mobs.json`의 `humanoid.custom:geometry.humanoid`다.
+- 플레이어 애니메이션: 걷기는 `animation.player.move.arms` + `animation.player.move.legs`(NPC는 합친 `animation.humanoid.move`)다. 바닐라 휘두르기는 하드코딩이고 `v.attack_speed`/`v.attack`로 구동되며 Molang에서 읽기 전용이다. 1인칭 공격은 `animation.player.first_person.attack_rotation`이다. 채굴 속도는 haste/mining_fatigue로 바꾸고 팔은 휘두르지 않는다.
+- 1인칭에서 RP 애니메이션을 재생/중지할 때 깜빡이면 덮어쓰는 애니메이션을 player.animation.json 맨 끝에 두고 간격을 줄인다. 1인칭/3인칭은 애니메이션 상태는 따로지만 Molang 변수는 공유한다. 차단/비공개 Molang 변수를 읽는 커스텀 플레이어 컨트롤러는 타격 애니메이션과 3인칭 활을 깨뜨린다.
+- 플레이어 모델 등록 한계가 약 1.14MB라는 언급이 있다. `{단일 보고}` 오프핸드 지도 위치/크기는 JSON UI가 아니라 엔티티/플레이어 파일이 정한다. 26.x "tiny takeover" 업데이트 후 옛 체력 표시 팩과 함께 쓰면 새끼 동물이 거대해 보인다.
+- `player.entity.json`을 덮어쓰지 않고 플레이어 애니메이션을 재생하려면 `/playanimation`이나 스크립트 `playAnimation`을 쓴다. 2026-10에도 `player.entity.json`에 애니메이션을 추가하면 스킨과 1인칭이 깨질 수 있다는 보고가 나왔다. RP만으로 오프핸드 표시를 바꿀 수는 없다. 기본 플레이어 공격 애니메이션을 끄는 애니메이션도 `/playanimation`으로 재생하면 동작한다. `{단일 보고}`
+- Actions & Stuff 호환은 그 팩의 `player.json`에 자기 내용을 손으로 합치거나 서브팩을 쓴다.
+- 지도에서 플레이어를 숨기려면 투명화 대신 애니메이션으로 플레이어 모델을 0.01로 스케일한다. `{단일 보고}`
+- 1인칭 피격 붉은 효과는 `is_hurt_color`로 끈다. 화면 흔들림(view bob)은 리소스 팩으로 바꿀 수 없고 공격 레이캐스트 원점도 고정이다.
+- 스킨: 3D 크리에이터 스킨은 감지할 수 없고 커스텀 모델을 깨뜨린다. 2D 64x/128x 스킨만 동작하고 클래식 스킨은 커스텀 geometry를 쓰지 않는다. slim/classic 구분은 `v.short_arm_offset_left == 0.5`로 한다(1인칭을 한 번 거쳐야 값이 정해짐). 모델을 강제한 경우에는 구분할 수 없다는 보고가 있다.
+- 해결되지 않은 것: 엘리트라 앞으로 숙이기 보정, 탑승 위치/카메라 이동(카메라는 RP에서 바꿀 수 없음), 낙타식 좌석이 등을 따라가게 하기, 탈것/탑승자 회전 동기화. 낙타가 앉고 설 때 좌석이 움직이는 동작은 하드코딩으로 보이며 이를 담은 컴포넌트 그룹은 찾지 못했다. `{단일 보고}`

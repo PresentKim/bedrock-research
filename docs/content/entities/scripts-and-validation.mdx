@@ -1,0 +1,100 @@
+---
+title: "엔티티: 스크립트 연동, 보조 엔티티, 컴포넌트 검증"
+description: Script API와 엔티티 연동, 블록 보조·더미 엔티티와 홀로그램, Windows 1.26.65.1 코드와 실측으로 확인한 컴포넌트 멤버·거부되는 이름·검증 규칙.
+sidebar_position: 5
+sources:
+  - private-research
+  - bedrock-wiki
+  - ms-learn
+  - bedrock-samples
+  - repo-guide
+---
+
+# 엔티티: 스크립트 연동, 보조 엔티티, 컴포넌트 검증
+
+[엔티티 (동작 쪽)](./index.mdx)의 15~17절이다. 핵심 요약과 다른 절은 그 페이지의 지도에서 찾는다.
+
+## 15. 스크립트와 엔티티 연동
+
+- 하이브리드를 권장한다. AI를 스크립트로 다시 짜기보다 엔티티 파일 속성으로 그룹을 제어하고 스크립트는 이벤트 발동과 속성/태그 설정으로 JSON AI를 구동한다.
+- 스크립트 커스텀 컴포넌트는 블록과 아이템에만 등록할 수 있다. `entity.target`은 없고 레이캐스트로 타깃을 추정하면 부정확하다. `entityBeforeHurt`는 2026-03-07까지 베타였다.
+- 상호작용 `{충돌}`: `minecraft:interact`의 이벤트는 `events`에 정의해야 한다. 2026-11-12에 커스텀 엔티티에서 `playerInteractWithEntityAfterEvent`가 발동하지 않았다는 보고가 있어 9절의 설명과 엇갈린다. 한 엔티티에 상호작용 지점이 여럿이면 레이와 박스 교차 검사로 나눈다.
+- 스크립트 주도 전투 애니메이션은 `hold_on_last_frame`, 쿨다운보다 긴 애니메이션, 연속기 프레임을 쓰며 핑에 따라 어긋난다. `getPlayers()` 결과는 Map으로 캐시한다.
+- 일부 플레이어에게만 애니메이션을 보이려면 `entity.playAnimation(name, { players: [...] })`로 0 스케일이나 외곽선 애니메이션을 재생한다.
+- 스크립트는 애니메이션 컨트롤러를 직접 구동할 수 없다. `playAnimation`의 `stopExpression`/controller 옵션이나 스크립트가 설정한 변수를 pre-animation Molang에서 읽는 방식(FMBE식)을 쓴다. `player.inputInfo.getMovementVector()` + `stopExpression: "v.movement_x=...; return 0;"` + 호출마다 무작위 컨트롤러 이름으로 변수를 어태처블에 밀어 넣는 방식이 동작했다(속성 방식은 약 1틱 지연). 서버 `player.playAnimation`은 3인칭만 움직인다. 바닐라 1인칭 애니메이션은 스크립트로 바꾸거나 트리거할 수 없다.
+- BP에서 어태처블/RP로 데이터 전달은 `player.setProperty(...)` 또는 Molang 어태처블 `scripts.parent_setup: "t.bp_x = v.bp_x ?? 1;"`, `pre_animation: ["v.rp_x = t.bp_x ?? 1;"]`다. 속성 방식은 다른 플레이어 애니메이션 팩과의 호환성을 깨뜨린다.
+- 붙잡기 메커니즘은 `system.runInterval`로 잡힌 플레이어를 매 틱 손 위치로 텔레포트하거나 더미에 태워 애니메이션한다. 염력은 엔티티는 `applyImpulse`, 블록은 엔티티 안에 넣고 애니메이션으로 스케일한다.
+- 피격 위치/방향은 히트박스 엔티티(비쌈), `projectileHitEntity`의 상대 위치, entityHurt + 위치 비교로 감지한다. 시선 방향 방식은 터치 플레이어에서 실패하고 공격자와 피해자 위치 사이 벡터는 동작한다.
+- 떠 있는 텍스트는 Script API TextPrimitive를 쓴다(엔티티는 충돌/밀림 문제). 클릭 감지는 `world.afterEvents.entityHitEntity`(블록은 `entityHitBlock`; `playerAttack`이라는 신호는 타입 정의에 없다 `{코드}`), 핫바 슬롯 변경은 `world.afterEvents.playerHotbarSelectedSlotChange`다. 폭발 감지는 `world.afterEvents.explosion`(이벤트 클래스 이름은 `ExplosionAfterEvent`)이다.
+- `Entity.addEffect(effect, duration, {amplifier})`의 duration은 틱이고 JSON 컴포넌트(쿨다운 등)는 초다.
+- 바닐라 갑옷 거치대/그림/보트/광산 수레 파괴는 런타임 ID가 강제해 EntityBeforeHurt를 취소해도 막을 수 없다. 커스텀 엔티티나 모험 모드를 쓴다.
+- 플레이어 이름이나 속성에 따른 커스텀 스킨은 엔티티 속성이나 `q.variant`를 쓴다. 대상 고정 표시나 발광은 스크립트만으로 안 되고 속성으로 제어하는 발광 머티리얼을 클라이언트에서 쓴다.
+
+## 16. 블록 보조 엔티티, 더미 엔티티, 홀로그램
+
+- 블록처럼 동작하는 엔티티(인벤토리, 아이템 전시, 애니메이션, 상호작용 가구, 서랍)는 `playerPlaceBlock`에서 투명 엔티티를 스폰하고(`system.run` + `dimension.spawnEntity(id, block.center())`) 파괴할 때 죽여서 만든다. 블록마다 엔티티를 두면 많을 때 렉이 생기고 `/kill @e`에 함께 지워진다. 떨어지는 블록식 커스텀 블록은 같은 텍스처의 커스텀 엔티티가 필요하다. iron golem/wither 같은 멀티블록 소환은 하드코딩이라 스크립트로 재현한다.
+- 실험 기능 없이는 블록에 인벤토리 컴포넌트가 없으니, 인벤토리를 가진 블록은 블록 위치에 투명 엔티티를 둔다(실험 기능 "Upcoming Creator Features"의 `minecraft:block_entity` `container`는 [블록](../blocks/index.mdx)을 본다). `minecraft:inventory`(`inventory_size`, 호퍼 상호작용을 피하려고 `container_type` `"inventory"`, `can_be_siphoned_from` 없음), `minecraft:physics` `{has_gravity:false, has_collision:false, push_towards_closest_space:false}`, 질식 방지 `minecraft:breathable`(`breathes_solids:true`, `suffocate_time:0`, `breathes_air/water/lava:true`, `generates_bubbles:false`)를 둔다. `dimension.getEntitiesAtBlockLocation`으로 찾고 블록의 `onBreak`에서 인벤토리를 떨군다. UI는 JSON UI가 필요하다.
+- 더미 엔티티는 다른 엔티티가 제거된 뒤에도 태그나 상태를 보관하기 좋다(컴포넌트가 적고 RP가 필요 없다). 투명 홀로그램 엔티티는 빈 모델(더 나음) 또는 투명 텍스처를 쓴다. 가짜 떨어진 아이템은 텍스처 없는 엔티티에 mainHand 아이템과 회전 애니메이션을 준다. 몸이 보이지 않는 엔티티에 `enable_attachables`, `held_item_scale`을 주면 든 아이템만 그 배율로 공중에 보이고(아무 바닐라 아이템이나, 블록은 3D로), `hide_held_items`로 숨긴다. `{실측}`(2026-11-17, 출처: repo-guide, 자세한 내용은 [어태처블과 아이템 렌더링](../../rendering/attachables-and-items.mdx))
+- 플레이어별 화면 필터: 플레이어마다 머리 위에 숨은 엔티티를 두고 플레이어 ID로 태그를 붙인 뒤 `dim.getEntities({location, maxDistance: 12, families: ['xfiltersdemo:filter'], tags: [...]})`로 찾으면 각 플레이어가 자기 필터를 가진다(게임플레이 화면에만 적용).
+- 경매장 패턴: 아이템 스택을 상자 엔티티에 넣어 구조물로 저장하고(`structureManager.createFromWorld(id, dim, loc, loc, {saveMode: StructureSaveMode.World, includeBlocks:false, includeEntities:true})`), UI용 표시 정보는 따로 보관한다.
+- 우는 천사 엔티티는 스크립트 FOV 검사 대신 creaking의 `look` 컴포넌트를 쓸 수 있다. 조명은 빛 블록으로 만드는 동적 조명이 불안정하고 컴포넌트는 없다. 유황 큐브가 커스텀 블록을 받아들이게 하려면 블록/아이템 태그 `minecraft:sulfur_cube_archetype_bouncy`를 쓴다.
+
+## 17. 컴포넌트 멤버와 검증 규칙 (Windows 1.26.65.1 코드와 실측)
+
+Windows 1.26.65.1 클라이언트 코드(컴포넌트 구조체의 멤버 이름과 검증 문장)를 읽고, 같은 빌드에서 `format_version` 1.26.60과 1.26.50 엔티티를 월드 로드 때 읽혀 Content Log를 본 결과다(2026-11-23). 함수 주소는 `native-notes/`에 있다. [컴포넌트 레퍼런스](../reference/entity-components-1.mdx)와 [AI 목표 레퍼런스](../reference/entity-goals-1.mdx)는 MS Learn 원문 그대로 두므로 정정은 이 절에 모은다. 로그 문장은 `<엔티티> | minecraft:entity |` 뒤만 적는다. 코드와 실측이 어긋나면 실측을 적고 코드 읽기를 그렇게 표시한다.
+
+- format 1.26.60 엔티티는 알 수 없는 멤버를 `this member was found in the input, but is not present in the Schema`로, 알 수 없는 컴포넌트를 `this component was found in the input, but is not present in the Schema`로 거부하고 엔티티가 로드되지 않는다. 오류이지 무시가 아니다 `{실측}`.
+- format 1.26.50의 구 파서는 다르게 군다. rideable 좌석의 가짜 키는 `child 're8_bogus' not valid here.` 오류였고, 같은 format의 panic과 dweller에서는 가짜 키가 로그 없이 무시됐다. 그래서 구 파서가 받은 키가 실제 멤버라고 볼 수 없다 `{실측}`.
+
+### 새 멤버
+
+- rideable 좌석(`seats[]` 항목)의 `third_person_camera_radius`(20)와 `camera_relax_distance_smoothing`(2)은 format 1.26.60과 1.26.50 모두 로그 없이 받아졌다. `/ride @s start_riding`으로 타고 F5 3인칭을 보면 카메라가 플레이어에서 크게 멀어졌고, 내리면 기본 거리로 돌아왔다 `{실측}`.
+- `third_person_camera_radius`가 0, -5, 100이면 format 1.26.60에서 `components -> minecraft:rideable -> seats[0] -> third_person_camera_radius: the input is outside of the accepted range [1, 64]`로 엔티티가 거부된다. 코드에서는 범위 문장을 찾지 못했으나 측정 범위는 1 이상 64 이하다. format 1.26.50에서는 100을 줘도 로그가 없고 카메라가 기본 거리 그대로였다(거부도 64로 자르기도 아니고 효과만 없다) `{실측}`.
+- `camera_relax_distance_smoothing`은 -1, 0, 100에서 범위 오류가 없었다 `{실측}`.
+- rideable의 `pulls_in_entities`는 거부된다. 실제 키는 `pull_in_entities`다 `{실측, 코드}`.
+- `minecraft:behavior.panic`의 `panic_sound`는 받아진다. `sound_interval`은 `{"min": 1, "max": 2}` 객체로 받아졌고, 숫자 `2`는 `expected an object`, `{"range_min", "range_max"}`와 `{"value": 2}`는 해당 멤버가 스키마에 없다는 오류였다. format 1.26.50의 panic은 같은 값과 가짜 키까지 로그 없이 받았다 `{실측}`.
+- `minecraft:trail`(format 1.26.60)의 `replaceable_blocks`, `radius`, `force_replace_matched_blocks`는 `spawn_offset`, `block_type`과 함께 로그 없이 받아졌다. 형식과 기본값은 코드에서 읽지 못했다. 블록 배치는 이렇게 보였다: `spawn_offset: [0, -1, 0]`, 교체 가능 블록 풀과 공기, `radius: 1`, `force_replace_matched_blocks: true` 엔티티를 스크립트로 한 칸씩 순간이동시키자 발밑(풀 블록 자리)에 돌 42개가 가로 3줄 x 14칸으로 깔려 `radius: 1`이 폭 3으로 보였다. 같은 방법으로 `spawn_offset` 없는 엔티티는 돌이 3개 늘었을 뿐이고, AI로 스스로 걷는 엔티티는 블록을 놓지 않았다. 원인이 `spawn_offset`인지 이동 방식인지 가르지 못했다 `{실측}`.
+- `minecraft:healable`의 먹이 항목 `result_item`과 `effects`는 이름만 코드로 확인했다 `{코드}`.
+
+### 레퍼런스에는 있으나 거부된 이름
+
+format 1.26.60에서 아래 이름은 모두 스키마에 없다는 오류로 엔티티가 거부됐다 `{실측}`. 괄호의 코드 읽기와 일치한다.
+
+| 레퍼런스의 이름 | 정정 |
+| --- | --- |
+| `minecraft:trail`의 `extent`, `shape`, `placement_checks`, `place_only_on_block_position_change` | 4개 모두 거부. 코드의 trail 멤버는 `spawn_filter`, `block_type`, `spawn_offset`, `replaceable_blocks`, `radius`, `force_replace_matched_blocks` 6개뿐이고, 레퍼런스의 `offset`, `placement_conditions`, `placement_filter`까지 7개가 코드에 없다 `{코드}` |
+| `minecraft:teleport`의 `can_teleport_into_liquid`, `on_teleport_sound`, `target_teleport_distance`, `target_teleport_offset` | 4개 모두 거부. 코드의 teleport 멤버는 10개이고 기본값 6개 숫자와 2개 불리언이 레퍼런스와 같다 `{코드}` |
+| `minecraft:movement.fly`의 `speed_when_turning`, `start_speed` | 거부. 이 둘은 `movement.glide`의 멤버이고 fly의 멤버는 `max_turn`뿐이다 `{코드}` |
+| `minecraft:anger_level`의 `broadcast_anger`, `broadcast_anger_on_attack`, `calm_event`, `duration_delta` | 거부. 코드의 멤버는 `anger_decrement_interval`, `angry_boost`, `angry_threshold`, `default_annoyingness`, `default_projectile_annoyingness`, `max_anger`, `nuisance_filter`, `on_increase_sounds`, `remove_targets_below_angry_threshold` 9개다 `{코드}` |
+| `minecraft:projectile`의 `owner_launch_immunity_ticks` | 거부 |
+| `minecraft:dash` | 거부. 실제 이름은 `minecraft:dash_action`이고 받아진다 |
+| `minecraft:movement.sound_distance_offset` | 거부. 실제 이름은 `minecraft:movement_sound_distance_offset`(밑줄)이고 받아진다 |
+| `minecraft:body_rotation_locked_to_vehicle` | 거부. 실제 이름은 `minecraft:rotation_locked_to_vehicle`이다 |
+| `minecraft:remove_in_peaceful`(format 1.21.90) | 거부. 클라이언트 코드에도 이름이 없다 `{코드}` |
+| `minecraft:behavior.hold_ground`의 `hurt_by_target_event`, `minecraft:behavior.float_wander`의 `float_offset` | 거부. 코드 읽기가 이 이름을 구 목표 파서 근처에서 보고 두 목표의 멤버로 추정했으나 틀렸다. 소속 목표는 모른다 |
+
+`minecraft:dweller`의 `dwelling_role`은 판정하지 못했다. 테스트한 format에서 가짜 키도 로그 없이 무시돼 이 방법으로 존재 여부를 가릴 수 없다. 코드에는 이 이름 문자열이 없다 `{코드}`.
+
+### 코드에만 있는 brain 컴포넌트
+
+클라이언트 코드는 `minecraft:memory_behavior.*`와 `minecraft:memory_sensor.*` 이름 25개를 등록한다. 공식 샘플에는 5개(`in_range_of_entity`, `follow_target`, `flee_threat`, `move_to_position`, `game_event`)만 있고 레퍼런스에는 하나도 없다 `{코드}`. format 1.26.30, 1.26.50, 1.26.60 엔티티에서 코드에만 있는 이름(`memory_behavior.wait`와 `.wait.test`, `memory_sensor.random_land_position`과 `.test`, `memory_behavior.look_at_entity.test`, `memory_sensor.find_nearest_block.test`)은 모두 `this component was found in the input, but is not present in the Schema`로 거부됐다. 샘플에 있는 `memory_behavior.move_to_position.test`는 받아졌다. 코드에 이름이 있어도 일반 설정의 팩에서는 쓸 수 없다. 실험 토글이나 베타 format이 받아주는지는 재지 않았다 `{실측}`.
+
+### 속성과 description 검증
+
+`description.properties`와 `entity_version`의 검증 문장은 모두 월드 로드 때 로그에 그대로 나왔다 `{코드, 실측}`.
+
+- enum 값은 2개 이상 16개 이하다(17개와 1개는 `string enum must have more than 1 and no more than 16 elements`, 16개는 통과). 값 이름은 32자 이하(33자는 `has too long of a name (maximum is 32)`, 32자는 통과), 첫 글자는 영문자(`1a`는 거부)이고 나머지는 영숫자나 밑줄이며, 중복 값은 `duplicate value`로 거부된다.
+- int와 float의 `range`는 최댓값이 최솟값보다 커야 한다. `[5, 4]`와 `[5, 5]`, float `[1.0, 1.0]` 모두 `range max is less than range min`으로 거부된다. 같은 값도 거부된다.
+- `default`가 범위 밖이면(99와 `[0, 10]`) `default 99 is not between 0 and 10, clamping to nearest value`가 오류 등급으로 찍히고 엔티티는 로드된다.
+- bool에 `range`를 주면 `'bool' type was specified but a range field was still provided`, 이름공간 없는 이름은 `must have valid characters and include a namespace`다.
+- 엔티티당 속성은 32개까지다. 33개는 `Too many properties on the definition (Limit is 32)`로 거부되고 32개는 통과했다. 앞의 "한도 30개" 보고는 이 빌드의 측정과 맞지 않는다.
+- int `default`에 문자열 `"1+1"`을 줘도 로그가 없었다(받아짐). 값이 2로 계산됐는지는 확인하지 못했다. 코드에는 `default`와 `range` 원소 문자열을 Molang으로 해석하는 경로가 있다 `{코드, 추론}`.
+- `description.aliases`는 객체 `{"re8:q": "re8:p"}`와 빈 값 `{"re8:q": ""}` 모두 `Deprecated field: Aliases.` 경고만 나왔다. 코드에 있던 `Cannot map alias` 문장은 나오지 않았다.
+- `entity_version.upgrades`는 `upgrade_to` 0(`reserved for versionless entities`), 빈 `name`, 같은 버전 두 번(`multiple upgrade entries for version 1`), 2부터 시작(`does not start at 1`), 1과 3만 있음(`non-contiguous version between 1 and 3`)이 모두 엔티티를 거부한다. 1, 2는 통과했다.
+- 같은 `components` 안에 같은 컴포넌트의 옛 키와 새 키가 함께 있으면 `Two versions of the same component found`를 내는 검사가 코드에 있다. 어떤 쌍인지는 읽지 못했다 `{코드}`.
+
+### 기본값과 범위 (코드만)
+
+- `minecraft:leashable`의 `can_be_stolen` 기본값은 코드와 공식 샘플 문서 모두 true이고 레퍼런스는 false다. 게임에서 재지 못했다(시험 엔티티가 `soft_distance` 등을 프리셋 밖에 둬서 `child 'soft_distance' not valid here.` 오류가 났다. 이 값들은 프리셋 안에 둔다) `{코드}`.
+- `minecraft:buoyant`의 `base_buoyancy`와 `big_wave_probability`를 0에서 1로, `drag_down_on_buoyancy_removed`를 0 이상으로 고쳐 읽는 문장이 코드에 있다. 공중 소환에서는 `base_buoyancy: 2` 등을 줘도 로그가 없었다. 물에 넣어 보지 않아 확인하지 못했다 `{코드}`.
+- 코드에서 읽은 teleport, buoyant, `dash_action`, strength, timer 등의 숫자와 불리언 기본값은 레퍼런스 표와 일치했다 `{코드}`.

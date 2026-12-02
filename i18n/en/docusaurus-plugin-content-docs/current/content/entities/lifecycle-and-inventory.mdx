@@ -1,0 +1,106 @@
+---
+title: "Entities: breeding, spawning, inventory"
+description: Entity breeding, taming and age, spawn rules, despawn and persistence, and inventory, equipment, names and lang, boss bar and loot rules.
+sidebar_position: 3
+sources:
+  - private-research
+  - bedrock-wiki
+  - ms-learn
+  - bedrock-samples
+  - repo-guide
+---
+
+# Entities: breeding, spawning, inventory
+
+Sections 9–11 of [Entities (behavior side)](./index.mdx). The key summary and the other sections are listed in that page's map.
+
+## 9. Breeding, taming, age
+
+- The taming pattern is `minecraft:tameable`, `minecraft:is_tamed` and `behavior.follow_owner` (priority 1, speed 1.5, start_distance 16, stop_distance 10). A custom taming entity needs both `is_tamed` and `tameable`. Vanilla mobs lose `tameable`/`tame_mount` after taming (intended).
+- `tame_event.event` is a string, not an array (`"event": ["x"]` silently does not fire): `"tame_event": {"event": "my_ns:enable_doors", "target": "self"}`. To open doors only after taming, add `can_pass_doors`/`can_open_doors` of `navigation.*` and `behavior.open_door` as a group and remove the default group in the same event.
+- For a pet that does not teleport to its owner, switch to allay's follow-owner component or use `follow_owner` `can_teleport:false`.
+- The taming/owner system targets only players. There is no "is following the owner" query, so use a property set by group swapping or the `owner_distance` filter of a sensor.
+- Script taming uses `entity.getComponent("minecraft:tameable").tame(player)` after spawning and fires `minecraft:on_tame` if needed. The entity needs follow_owner, tameable and sittable (owner_hurt* to fight). Setting the owner with scripts skips the food taming logic and eating particles but hearts appear. A saddled horse is made with `spawnEntity("minecraft:horse", loc, {spawnEvent:"minecraft:spawn_tame_adult"})` followed by `replaceitem slot.saddle`.
+- The taming hearts and eating particles are hardcoded. The tamed entity death message `Unknown was slain by` is the known bug MCPE-38136 and is worked around with a name tag. It occurs only on custom-namespace taming mobs (the death message is built before the event), there is a workaround of setting `nameTag` at spawn, and with the pig runtime ID it shows as "Pig".
+- `minecraft:trusting` is a mob stopping its fleeing (ocelot, fox) and `minecraft:tameable` is a player becoming the owner (horse, wolf). `sittable` seems to block inventory interaction of tamed entities (no answer).
+- Going through a transformation (`minecraft:transformation`) loses the taming state and properties and the new entity gets full health. Health is kept only when transforming by group/event, and equipment is kept. The workaround is to fire an event, read the properties in `dataDrivenEntityTriggerEvent` (afterEvent), remove it yourself, spawn it and apply the properties again. An event can be attached with `into: "ns:bull<minecraft:entity_born>"`.
+- Check for a baby with `entity.hasComponent("minecraft:is_baby")`. If a baby grew up but does not enter the breeding state, put adult group adding and baby group removal inside every `randomize` item of the grow event and put the offspring component in the adult group too.
+- Breeding items can also be the string `"breed_items": ["storm:item"]`. `breeds_with` is either an object keyed by mob ID as in the vanilla wolf (`"minecraft:wolf": {}`) or an array with `mate_type`/`baby_type`/`breed_event`. A higher-priority avoid goal can block breeding, so set the breed priority to 0.
+- Several offspring are decided with `spawn_entity` and the breeding event, and when spawning a baby with scripts use `dimension.spawnEntity(typeId, loc, { spawnEvent: "minecraft:entity_born" })`. To use a spawn egg on a parent mob, use `minecraft:spawn_egg_interaction` + `offspring` (bedrock-samples cow.json), and love mode needs `breeds_with`.
+- Laying eggs: an item egg (chicken) is `minecraft:spawn_entity`, and a block egg (turtle/frog) is `minecraft:behavior.lay_egg`. There is a bug where `target_materials_above_block` does not recognize water so eggs cannot be laid in water.
+- For loot of baby variants, if `minecraft:ageable` is present the baby loot table may not apply, so put the loot component inside the group. For a custom wolf armor style item, an implementation that decreased an int property on each damage and broke it at 0 worked.
+- A mob that spits out an item when fed uses `on_interact.filters` (`is_family` player, `has_equipment` hand), `use_item`, `swing`, `play_sounds`, `interact_text` and `spawn_items.table` (loot table path) in `minecraft:interact`. The `playerInteractWithEntity` after event fires on custom entities only if `minecraft:interact` exists. The sneaking filter is `is_sneaking`.
+- Leash: `on_leash`/`on_unleash` of `minecraft:leashable`. For `on_unleash` to fire when the leash breaks, `on_unleash_interact_only: false` is needed. The default of this value is true, unlike the docs (related bugs MCPE-228197, MCPE-166369). A leash that does not drag cannot be made, and a leash cannot be attached during a trade. Leash knot behavior changed and broke the wiki's movement detection trick.
+- Vanilla breeding produces only one baby. A second color like tropical fish is not supported on custom mobs. An inventory entity that only the owner can open stores the owner ID in dynamic properties and cancels other players' interaction with scripts.
+
+## 10. Spawn rules, despawn, persistence
+
+### Spawn rules
+
+- Natural spawning needs a `spawn_rules` file (without it, only by egg). The spawn rule format is 1.8.0 or 1.13.0, the `brightness_filter` light is 0~15, `minecraft:spawns_on_block_filter` is an array, and when testing use a weight of about 200 (1 is rare). (Source: bedrock-wiki entities/spawn-rules)
+- The client code that reads spawn rules has two formats: the condition component style (`minecraft:weight`, `minecraft:herd`, `minecraft:permute_type` and 25 kinds in all) and the simple format of the official sample schema 1.21.60 (`placement`, and `herds[]` and `permute_types[]` inside `conditions[]`). The guaranteed count member of `permute_type` is `guaranteed_count` in the old parser and `min_guaranteed` in the simple format schema, and they differ `{code}`. Files with `guaranteed_count` and `min_guaranteed` (format 1.8.0) and a simple format file (format 1.21.60) loaded without log lines, but the actual spawn behavior was not measured `{measured}`. The reference has no `placement`.
+- Without a biome filter it does not spawn. Join several biomes with `any_of` + `has_biome_tag`, and the `overworld` tag is not needed separately. The higher the weight, the more common.
+- What spawn rules cannot do: fire by events or scoreboards, X/Z coordinate filters, elapsed day conditions, variants by placed block, and spawning in the air. If one mob has several rule files, the later one seems to override.
+- Spawning inside villages: use `player_in_village_filter` and `density_limit` or put a temporary sensor that despawns if there are no villagers. A filter based on a bell block failed, and a village is judged by a collection of villagers.
+- Mob caps cannot be changed. Spawners, spawn eggs, reinforcements and event summons ignore the cap.
+- Vanilla spawn rules are overridden at the same path. The 40~50 Enderman herd comes from the `herd` setting. Modifying the vanilla zombie spawn rule did not stop vanilla spawning. Turn it off with `/gamerule domobspawning false` and spawn custom mobs with commands/scripts or despawn vanilla mobs. Deleting the vanilla spawn rule file of a specific mob caused bugs (not resolved).
+- `delay_filter`/`world_age_filter` are in seconds, not ticks. `delay_filter` guarantees spawning only according to `spawn_chance` after the min/max time.
+- Daytime spawning is blocked by `population_control: monster` (and the `monster` family). There is a trick of filtering `is_daytime` in the `minecraft:entity_spawned` sequence of a spawner entity and doing a `queue_command` summon. There is an answer that using `population_control: monster` on herd animals that appear in the day is wrong and `animal` should be used, but there is also a case fixed by changing animal to monster (conditional).
+- To spawn only once, use scripts + dynamic properties (better than scoreboards).
+- Spawning on custom blocks `{conflict}`: there is a report that mobs cannot spawn on custom blocks, and also a report that if the custom block is defined in `blocks.json` (with geometry and material_instances removed) or is `minecraft:geometry.full_block`, spawn rules treat it as "solid". Spawning not working on custom blocks in a custom biome was reported as a bug (2026-03-17). In 2026-08 there was also an answer that vanilla full-block geometry and a matching render method are needed, and a case that failed even with opaque.
+- Underwater mobs in a custom water biome spawn only on the floor without an underwater runtime ID (worked around with a proxy entity). Spawning above the water surface is not possible. Leaving them in a sitting state in water prevents drowning.
+- Other: lava spawning is `"minecraft:spawns_lava": {}` (a report that it breaks when used with spawns_on_surface), and on ground/underground is `minecraft:spawns_on_surface`/`spawns_underground`. Whether the sky is visible is checked with scripts (the top block y). In a void Nether pack with no ceiling, Nether mobs do not spawn (seems hardcoded). There is a report that `minecraft:spawn_event` in spawn rules does not fire. Behind the monster `brightness_filter` there is an engine light limit, so even removing it does not make mobs spawn in bright places. `{unverified}`
+- Herd spawning is where the spawn rule spawns only the leader and the leader spawns the members. `entity_spawned` inside a rule does not work, so use `entity_type: "NS:NAME<NS:EVENT>"` in `minecraft:permute_type`.
+- Custom mobs for nether fortresses: a `spawns_on_block_filter` with nether bricks does spawn them, but blazes and wither skeletons fill the mob cap so they appear rarely, and they also spawn on nether bricks outside fortresses. Spawn them by script to keep them inside fortresses. `{single report}`
+- Structure mobs: only mobs saved in a jigsaw structure spawn with it (domobspawning true). Spawning after generation is not possible, so use a block or command block that spawns entities.
+- In Peaceful, `monster` type mobs despawn. A spawn rate slider is impossible.
+- Split spawning (slime style, without a runtime ID) was added in Preview 26.20. Particles of the slime runtime ID cannot be removed, so copy the file, drop the runtime ID and use your own particles.
+- `/summon` needs `is_summonable` true (if false, the script `spawnEntity` is also blocked), and the `spawnEntity` identifier must match exactly. There is no way to hide it only from the summon command list. With `is_spawnable` true a spawn egg is made automatically. For variant spawning, define a group + event and use `spawnEntity(id, loc, {spawnEvent})`.
+
+### Despawn and persistence
+
+- `minecraft:persistent` blocks despawning (even outside the simulation distance). Summoned mobs do not despawn. Conversely, a naturally spawned mob can vanish in front of you unless you add a despawn with a distance filter.
+- `minecraft:tick_world` `{conflict}`: there is a report that to keep it in a loaded state so that `@e` catches it, use `minecraft:persistent` + `minecraft:tick_world` (`never_despawn`). Remarks that the radius is 1 and that it is 2~6 disagree, and on 2026-10-26 there was a remark that entities cannot keep chunks loaded (no answer). `/tickingarea` is limited to 10.
+- `minecraft:despawn` only makes random despawning possible. Instant removal is `minecraft:instant_despawn`. There is a report that `despawn` through a group stopped working in some version and a report that it does not despawn with `/kill`.
+- An entity that disappears when the player leaves is `minecraft:transient` (removed when loaded again and it conflicts with persistent). An entity for wide areas disappears at about 70 blocks and there is no fix.
+
+## 11. Inventory, equipment, names, boss bar, loot
+
+### Inventory
+
+- Size `{conflict}`: there is a report of a max of 256 slots, but with `inventory_size: 54` in `container_type: container` only 27 cells showed. The entity inventory UI shows at most 27 cells, and a chest UI needs a custom screen. To exceed 27, raise `inventory_size` and add cells to the JSON UI. The player inventory size cannot be changed.
+- `container_type` is required. `behavior.pickup_items` works only with a type other than "none" (for example `inventory`) and otherwise fails silently. `behavior.equip_item` and `minecraft:shareables` also need `inventory`. Flying-pattern mobs such as bees/bats/ghasts cannot pick up items well.
+- `private: true` makes the inventory not viewable.
+- For picking up items, configure the options of `behavior.pickup_items`, inventory and `behavior.equip_item` together, and decide items to exclude with `excluded_items` (query filters possible).
+- Using inventory and equippable slots together broke the display and duplicated items. To lock a slot, put a placeholder item with an item lock. `"*"` in `accepted_items` is invalid.
+- For backpack/chest UIs the common pattern is to use a transparent container entity.
+- Opening/closing the inventory cannot be detected (no event). The interact component overrides opening the inventory. The container of a custom entity cannot be opened by scripts and opens only through player interaction. Make a fake chest with a modal form.
+- Inventory drops on death cannot be blocked with scripts (the container cannot be used in the die beforeEvent).
+- If the entity inventory title is "Unknown", an entity name lang entry is needed (`tile.x.name` did not work). There are reports that `nameable` is needed, that the title follows the name tag, and that even the lang key did not fix it. `{conflict}`
+
+### Equipment
+
+- Equipment is given with `minecraft:equipment` (see piglin). Enchanted/trimmed armor is given with `/loot replace entity @s slot.armor.chest 0 loot "equipment/trial_chamber_diamond"` or `replaceitem entity @s slot.armor.feet 1 id` in `queue_command`.
+- The equipment loot table is specified with `table` of `minecraft:equipment`. The `hasitem` selector also works on entities. There was no lag difference between random equipment of one kind and several variant mobs.
+- Equipment of non-player entities cannot be read or written by scripts. The `equippable` component supports only the player type. Use `/replaceitem` as a substitute. Enchantments of other entities (such as piercing on a pillager's crossbow) cannot be read either, and scripts cannot add components to vanilla spawned entities.
+- To make an entity hold an item, poll the player equipment with scripts and apply it with replaceitem, and put `enable_attachables: true` in the client entity. A fox-style mouth item follows the wiki's entity-holds-item doc. Left-hand item rendering problems come from the model bone name or the `cape` pivot.
+- Horse armor and saddle slots use `accepted_items`/`on_equip`/`on_unequip` events in the `minecraft:equippable` slots, where slot 0 is the saddle and slot 1 is horse armor.
+
+### Names and lang
+
+- The lang keys are `entity.<ns:id>.name=...` and `item.spawn_egg.entity.<ns:id>.name=...` (no spaces around `=`, no `%` prefix, files are `texts/*.lang`). If the name is Unknown, the game language may be en_GB with only en_US.lang present, so create all the lang files.
+- There is no component that sets a default name tag. Use a script at spawn or a summon command. Show it with `minecraft:nameable` `always_show: true`. Name tags are not rendered on BP-only entities with no client file. A name tag visible to only some players is impossible.
+- For an always-visible NPC name, override `minecraft:npc` (format 1.19.30) and put `"minecraft:nameable": {"always_show": true, "allow_name_tag_renaming": true}`, physics with no gravity/collision, `collision_box` 0, `damage_sensor` deals_damage false, `persistent` and `fire_immune`.
+
+### Boss bar and loot
+
+- If "Unknown" shows in `minecraft:boss`, add the `"name"` field. Changing or removing the boss bar after changing phases needs a rejoin. `hud_range` disappears at a similar distance regardless of the value and does not reappear (it gets better if you raise the simulation/render distance). A dynamic boss bar links the health of a hidden dummy entity to the boss with `healthChanged`. Removing `minecraft:boss` with a group does not update the boss bar. The boss bar color can be changed only with a custom UI, and phase transitions are done with health queries or scripts.
+- Loot tables cannot be appended and only replaced. To add items to a vanilla chest, modify the vanilla table. To keep boss loot from being exploited, add the condition that the player made the last hit.
+- An entity loot table needs `rolls` and `entries` in every pool. Minimal form:
+
+```json
+{ "pools": [ { "rolls": 1, "entries": [ { "type": "item", "name": "ns:item", "weight": 1,
+  "functions": [ { "function": "set_count", "count": { "min": 1, "max": 1 } } ] } ] } ] }
+```
+
+- The count of a dropped item cannot be changed, so despawn it and spawn it again with the new count. Canceling cactus damage on an item entity hides it on the client but it can still be picked up, a bug.

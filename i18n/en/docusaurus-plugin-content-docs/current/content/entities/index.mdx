@@ -1,0 +1,98 @@
+---
+title: Entities (behavior side)
+description: A practical rulebook for BP entity format_version, component groups and events, properties, damage, AI, movement, riding, projectiles, breeding, spawning, inventory, client animation and player.json.
+sidebar_position: 0
+sources:
+  - private-research
+  - bedrock-wiki
+  - ms-learn
+  - bedrock-samples
+  - repo-guide
+---
+
+# Entities (behavior side)
+
+This page covers the behavior of custom and vanilla entities. The rendering side (materials, particles, long-distance rendering techniques) is covered by the rendering section, and this page holds only BP entities, the behavior wiring of client entities, `player.json` and `player.entity.json`. The evidence is 130 community research notes from 2025-10-22 to 2026-11-13 (Source: private research). The verification level marks at the end of sentences are those at the time of research and follow the [legend on the wiki home page](../../index.mdx#verification-level-marks).
+
+Entities change state with "component groups + events + `client_sync` properties", and complex logic is handed to the Script API.
+
+## Concept: components, component groups, events
+
+A BP entity file (`BP/entities/*.json`) has four chunks under `minecraft:entity`: `description`, `components`, `component_groups` and `events`. Confusion here is the most common cause of errors, so the distinctions are made clear. (Source: bedrock-wiki, entity-intro-bp)
+
+- A **component** is a feature unit made by Mojang. You cannot make your own, and the whole list is hardcoded. The form is `"minecraft:<name>": { settings }`, and if placed in `components` it is always on.
+- A **component group** is a "folder" that holds components. The name is free (vanilla adds a suffix like `minecraft:cat_persian`, but it is not a component). Components inside a group do nothing until the group is added. You cannot borrow the groups of another entity.
+- An **event** is the syntax that adds/removes groups. Events also must be defined by each entity (to use `minecraft:ageable_grow_up` in your own entity you must make the group and the event yourself). What an event can add/remove is only component groups, and you cannot add or remove a component directly. If the same component is in an already-on group, the group added later overrides it.
+
+A minimal example where the size doubles when a player interacts.
+
+```json
+{
+  "format_version": "1.26.40",
+  "minecraft:entity": {
+    "description": { "identifier": "wiki:example", "is_spawnable": true, "is_summonable": true },
+    "components": {
+      "minecraft:type_family": { "family": [ "wiki_mob" ] },
+      "minecraft:collision_box": { "width": 0.6, "height": 1.8 },
+      "minecraft:health": { "value": 20, "max": 20 },
+      "minecraft:interact": {
+        "interactions": [
+          { "on_interact": { "filters": { "test": "is_family", "subject": "other", "value": "player" },
+                             "target": "self", "event": "wiki:on_interact" } }
+        ]
+      }
+    },
+    "component_groups": {
+      "wiki:interacted": { "minecraft:scale": { "value": 2 } }
+    },
+    "events": {
+      "wiki:on_interact": { "add": { "component_groups": [ "wiki:interacted" ] } }
+    }
+  }
+}
+```
+
+The responses an event can give are as follows (Source: bedrock-wiki, entity-events).
+
+```json
+"wiki:ranged_attacker": {
+  "add": { "component_groups": [ "attacker", "ranged" ] },
+  "remove": { "component_groups": [ "standby", "melee" ] }
+},
+"wiki:execute_event": {
+  "queue_command": { "target": "self", "command": [ "summon pig", "say A pig appears" ] }
+},
+"minecraft:entity_spawned": {
+  "randomize": [
+    { "weight": 95, "add": { "component_groups": [ "minecraft:cow_adult" ] } },
+    { "weight": 5,  "add": { "component_groups": [ "minecraft:cow_baby" ] } }
+  ]
+}
+```
+
+`randomize` picks only one item by weight. `queue_command` runs at the end of the tick. `sequence` applies filters to change groups conditionally. Vanilla uses these tools to make behavior such as a zombie turning into a drowned in water, fox color variants (`minecraft:fox_red`) and Enderman anger. The vanilla chicken splits `ageable`, `breedable`, `loot` and `experience_reward` into the `minecraft:chicken_baby`/`minecraft:chicken_adult` groups and uses the `climate_variant` enum property (`client_sync: true`) (Source: bedrock-samples, behavior_pack/entities/chicken.json, format 1.26.50).
+
+## Key summary
+
+1. A `not present in the Schema` warning mostly comes from a low `format_version`. Raise it to the latest value (entity `1.26.40` as of 2026-08) and turn on the Content Log. After raising it, fix old forms such as `"minecraft:fire_immune": true` to `{}`.
+2. `run_command` in events became `queue_command`. What events can do is only register command queues, add/remove component groups and set properties. Hand heavy logic to scripts with `/scriptevent`.
+3. Component groups override. Removing a group does not return to the base `components` value. If the same component is in several groups only one works, and `minecraft:timer` is valid only once per entity.
+4. A resource pack cannot read tags. Give a BP property `client_sync: true` and read it in the RP with `q.property('ns:x')`. Properties are at most 32 per entity.
+5. The value form of `deals_damage` in `damage_sensor` differs by version and reports disagree. Reports also disagree on whether `/kill` can be blocked (there are reports of `min` of `minecraft:health` and damage_sensor `cause: all`, and also an answer that it cannot be blocked).
+6. An attacking mob needs navigation, movement, `follow_range`, a targeting goal, an attack behavior and `minecraft:attack`, all of them. Every `behavior.*` needs a `priority` (lower is higher priority).
+7. Climbing ledges is done with `minecraft:variable_max_auto_step`. `can_climb` does not make it climb walls.
+8. Custom entities are not rendered beyond about 64~70 blocks.
+9. Projectiles depend heavily on `runtime_identifier`. When firing from scripts, use `projectile.owner = player` then `shoot()`. Since the 2026-08 stable release projectile damage is proportional to speed.
+10. To override `player.entity.json`, always start from the latest vanilla file of the installed game. The `player.json` of several packs does not merge and only one applies.
+
+## Page map
+
+The main text is split by theme into the following subpages. Section numbers keep the numbering from when this was a single page.
+
+| Page | Sections | Contents |
+|---|---|---|
+| [Entities: files, events, properties](./basics.mdx) | 1–3 | File basics and error resolution, component groups, events, timers and sensors, properties and variants |
+| [Entities: damage, AI, movement, riding, projectiles](./combat-and-movement.mdx) | 4–8 | Health, damage and invulnerability, AI, targeting and combat, movement, pathfinding and physics, riding and seats, projectiles |
+| [Entities: breeding, spawning, inventory](./lifecycle-and-inventory.mdx) | 9–11 | Breeding, taming and age, spawn rules, despawn and persistence, inventory, equipment, names, boss bar and loot |
+| [Entities: client animation, render distance, player](./client-and-player.mdx) | 12–14 | Client animation and controller wiring, render distance, dithering, shadows and hitboxes, player entity |
+| [Entities: scripts, helper entities, component validation](./scripts-and-validation.mdx) | 15–17 | Script integration, block helper and dummy entities and holograms, component members and validation rules (1.26.65.1 code and measurements) |

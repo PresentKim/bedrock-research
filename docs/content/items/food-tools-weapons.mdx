@@ -1,0 +1,160 @@
+---
+title: "아이템: 음식, 도구, 방어구, 무기"
+description: 아이템의 사용 시간·음식·쿨다운, 도구 내구도와 채굴·인챈트, 방어구·트림·염색, 무기 피해와 공격 처리 규칙.
+sidebar_position: 2
+sources:
+  - private-research
+  - bedrock-wiki
+  - ms-learn
+  - bedrock-samples
+  - repo-guide
+---
+
+# 아이템: 음식, 도구, 방어구, 무기
+
+[아이템](./index.mdx)의 6~9절이다. 핵심 요약과 다른 절은 그 페이지의 지도에서 찾는다.
+
+## 6. 사용 시간, 음식, 쿨다운
+
+### 사용 이벤트
+
+- `itemStartUse`/`itemReleaseUse`/`itemStopUse`는 충전형 아이템(food, shooter, throwable)에서만 발생한다. 범용 chargeable 컴포넌트는 제거됐다. 소모를 피하려면 food를 빼고 shooter/throwable을 쓰거나 `minecraft:use_modifiers.use_duration`을 아주 크게(예: 99999999) 둔다.
+- `minecraft:use_modifiers`는 `minecraft:shooter`와 나란한 독립 컴포넌트다. 안에 중첩하거나 `minecraft_use_modifiers`로 오타를 내면 `non-zero use_duration` 오류가 난다.
+
+### 음식
+
+기본 형태:
+
+```json
+"minecraft:food": { "nutrition": 4, "saturation_modifier": 0.6 },
+"minecraft:use_animation": "eat",
+"minecraft:use_modifiers": { "use_duration": 1.6, "movement_modifier": 0.35 }
+```
+
+`saturation_modifier`는 숫자여야 한다(문자열은 옛 format에서만 되고 1.26.13에서는 `invalid numeric value`). 그 숫자는 바닐라의 saturation과 같다. `cooldown_type`/`cooldown_time`은 food의 멤버가 아니다(MS 문서가 틀림). 마시는 소리는 `use_animation: "drink"`로 낸다.
+
+- 음식 효과: 옛 방식은 format 1.10의 `minecraft:food.effects` 배열(name/chance/duration/amplifier)이며 스크립트 없이 아직 동작한다(바닐라 황금 사과 복사). 현대 방식은 format 1.21.90 이상 + `onConsume`에서 `player.addEffect(effect, durationTicks, {amplifier})`를 호출하는 커스텀 컴포넌트다. 초는 `*20`으로 틱으로 바꾸고 컴포넌트 하나를 여러 아이템에 재사용한다. 무작위 효과는 효과 배열에서 무작위 개수만큼 돈다. 새 format에는 food effects가 없다. 바닐라 음식을 먹을 때 효과를 주려면 `itemCompleteUse` 이벤트를 쓴다(2026-10 기준 답).
+- `can_always_eat: false`가 무시된다. 배가 불러도 먹을 수 있는 게임 버그다(MCPE-178647) `{커뮤니티 확인}`. 2026-02-11에 고쳐졌다는 보고와 2026-05-25에도 여전히 안 된다는 보고가 엇갈렸다. 1.26.65에서 format 1.26.30 아이템은 허기 20/20에서도 먹혔다 `{실측}`([기록](../../design/content-rendering-claims.mdx#13-하드코딩이라-애드온으로는-불가능-주장)). 유일한 우회법은 format `1.20.40` 아이템에 `minecraft:food`(`can_always_eat:false`, `nutrition`, `saturation_modifier`) + `minecraft:use_duration` + `minecraft:use_animation: "eat"`을 쓰는 것인데 커스텀 컴포넌트와 퇴비화가 꺼진다(퇴비화는 스크립트로).
+- 트림 소리는 끌 수 없다(씹기/마시기 소리는 `minecraft:use_animation`이 정한다). block_placer와 `minecraft:food`를 한 아이템에 넣으면 텍스처가 보이지 않았다(답 없음).
+
+### 쿨다운
+
+- `minecraft:cooldown`은 `category`(네임스페이스 문자열), `type`(예: `"use"`), `duration`(초)가 필요하다. 스크립트는 `player.getItemCooldown(category)`로 읽고 `player.startItemCooldown(category, ticks)`로 시작한다(category는 미리 정의할 필요가 없는 아무 문자열). `wind_charge`가 아닌 자기 category를 쓴다. 같은 category의 아이템은 쿨다운을 공유하므로 아이템 이름을 category로 쓰는 것을 권한다. `type: "attack"` 쿨다운은 format 1.21.120/1.21.130에서 받아들여지고 1.20.80에서는 거부됐다.
+- 자동 쿨다운은 사용 가능한 컴포넌트(shooter, throwable, food, bundle_interaction)가 있는 아이템에서만 걸린다. 범용 usable 컴포넌트는 없다. 그 밖의 아이템은 `onUse`에서 `itemStack.getComponent("minecraft:cooldown").startCooldown(player)`를 부른다. `onUse`가 쿨다운 중 발생하지 않는다는 사람과 itemUse는 발생한다는 사람이 있다. `{충돌}` 사용이 끝난 뒤에만 쿨다운을 걸려면 JSON 쿨다운을 0으로 두고 `onCompleteUse`에서 `source.startItemCooldown(category, ticks)`를 부른다.
+- 쿨다운이 끝날 때 아이템이 제거된다는 보고가 있다(Mojang 변경일 수 있음, 답 없음).
+- 쿨다운을 어태처블에 보내는 신호로 쓸 수 있다: `q.cooldown_time_remaining('myaddon:toggle1')` + `player.startItemCooldown('myaddon:toggle1', 200)`. 다른 플레이어의 쿨다운은 내 클라이언트에서 0으로 읽히므로 멀티플레이에는 맞지 않는다. 공격 쿨다운을 `startItemCooldown`으로 0으로 만들 수 있다(창/돌진 아이템은 데이터 기반).
+
+## 7. 도구, 내구도, 채굴, 인챈트
+
+### digger와 채굴 속도
+
+- `minecraft:digger`는 `use_efficiency`(1.20.30부터)와 `destroy_speeds`가 필요하다. 빈 digger는 아무것도 하지 않는다.
+
+```json
+"minecraft:digger": {
+  "use_efficiency": true,
+  "destroy_speeds": [
+    { "block": { "tags": "q.any_tag('minecraft:is_pickaxe_item_destructible')" }, "speed": 7 }
+  ]
+}
+```
+
+  바닐라에 맞추려면 속도를 맞춘다(netherite 9). 아이템에 `minecraft:is_pickaxe`, `minecraft:is_tool`, `minecraft:digger` 태그도 붙인다. `speed`는 정수라 맨손 1과 나무 등급 2 사이 값은 없다. 태그 항목과 블록 항목을 함께 두었을 때 어느 쪽이 우선하는지는 알려지지 않았다. 곡괭이의 기본 구성은 `digger`, `durability`, `enchantable`, `hand_equipped`, `icon`, `max_stack_size`, `repairable`이고 나머지는 스크립트로 한다.
+- 도구 등급: digger에는 등급 태그가 아니라 `minecraft:is_*_item_destructible` 태그를 쓴다. 드롭은 아이템 태그(`minecraft:is_pickaxe` + `minecraft:iron_tier`, `minecraft:<tier>_tier`, `minecraft:digger`)를 따른다. 커스텀 블록 파괴는 반만 구현돼 있어 바닐라 완전 복제는 불가능하다. 바닐라 블록은 커스텀 아이템의 등급을 확인하지 않아 흑요석이 어떤 경우든 떨어진다. `minecraft:diamond_tier_destructible` 블록은 나무 곡괭이로도 캘 수 있다(도구 요구 메커니즘 없음, UNSUPPORTED로 문서화). 도구별 경도 속성 이름은 바닐라에서 뒤집혀 있어 헷갈린다.
+- 엔드 포털 틀은 하드코딩으로 부서지지 않는다(digger도 소용없음). 엔티티의 블록 타격 after event에서 들고 있는 아이템과 블록을 확인해 공기로 바꾸고 아이템을 스폰한다.
+- 블록 파괴 진행 커스텀 시스템은 채굴을 취소하거나 파괴 불가 블록을 쓰고 `playerStartBreakingBlock`/`playerCancelBreakingBlock`에 계산한 runTimeout을 쓴다. 아니면 바닐라 채굴 깜빡임이 생긴다.
+
+### 내구도
+
+- digger로 채굴해도 내구도가 줄지 않는다(2025-11-05 관찰, 검은 정상적으로 줄어듦). 스크립트로 처리하되 블록 경도를 읽을 수 없어 정확한 재현은 불가능하다. 엔티티를 때리면 기본으로 줄어든다(타격당 2). `shooter`는 발사 때 내구도를 줄인다. 커스텀 컴포넌트 내구도 훅으로 제어할 수 있다. 커뮤니티 라이브러리 "Equipments Durability"(CurseForge, `DurabilityManager.js`)는 정식 API로 아이템 format 1.21.110 이상이 필요하다. 사용할 때 줄이기는 커스텀 `onUse` + durability 컴포넌트를 설정해 되돌린다. `{커뮤니티 확인}`
+- 엘리트라처럼 부서진 아이템 메커니즘은 부서지기 전에 스크립트가 도구를 교체한다. 어태처블에서 `query.item_remaining_durability`를 쓴 사례가 있지만 어태처블 내구도 쿼리가 고장 났다는 보고도 있다.
+- 파괴되지 않게 하기 `{충돌}`: 방어구는 `minecraft:durability`가 없으면 부서지지 않는다는 보고가 있지만 도구에서 durability를 빼니 도구가 게임에서 사라졌다는 보고도 있다. `unbreakable`은 JSON 옵션이 아니라 스크립트 `ItemDurabilityComponent.unbreakable`이고, 안정 API에서 `true`로 둔 곡괭이는 돌을 캐도 `damage`가 0으로 남았다 `{실측}`([기록](../../design/content-rendering-claims.mdx#13-하드코딩이라-애드온으로는-불가능-주장)). `damage_chance`는 백분율이며 내구 인챈트를 따르는 바닐라식 값은 `{"min":0,"max":100}`이다. 무한 내구도 곡괭이는 스크립트가 필요했고 2026-11에도 Equipment Durability 애드온이 동작한다. 크리에이티브에서 내구도를 깎지 않으려면 `player.getGameMode()`를 확인한다.
+- 파괴되지 않는 커스텀 방어구는 durability 컴포넌트를 제거한다. 제작으로 A를 B로 바꿀 때 내구도를 유지하려면 내구도 값마다 레시피를 하나씩 두는 방법뿐이다.
+
+### 수리와 모루
+
+- `minecraft:repairable.repair_items[]`는 재료 여러 개에 각기 다른 `repair_amount`를 줄 수 있고 Molang도 된다(예: `query.max_durability * 0.25`). `context.other->query.remaining_durability`를 쓰는 결합 공식은 제작대식이라 다이아몬드 수리에는 동작하지 않는다.
+- 모루 결합은 내구도가 있으면 되고 인챈트는 `minecraft:enchantable`이 있을 때만 합쳐진다. `minecraft:durability`가 없는 아이템에 `minecraft:repairable`을 두면 결합이 깨지니 제거한다. 창은 `repairable`에 넣지 않는다(durability 컴포넌트가 바닐라처럼 모루 수리를 처리하고 커스텀 repairable은 바닐라 계산을 깨뜨림). 제작대 도구 합치기는 끌 수 없다.
+
+### 인챈트
+
+- `"minecraft:enchantable": {"slot":"axe","value":10}`에서 slot이 인챈트 종류를, value가 인챈트 수치를 정한다(금 22, 다이아 10). 이것이 있어야 `/enchant`가 동작한다(format 1.21.120). 기본 인챈트는 없으니 전리품 `enchant_with_levels`를 쓴다. 아이템을 인챈트 불가로 잘못 둔 것이 커스텀 방어구가 이상해진 원인이었던 사례가 있다.
+- 슬롯 이름: 철퇴 전용 슬롯은 없다(커스텀 철퇴는 `slot: "all"`과 스크립트 화이트리스트). `spear` 슬롯은 삼지창이고 커스텀 창(돌진)에는 `melee_spear`를 쓴다. 2026-01-11에는 철퇴/창 종류의 slot 값이 없으니 효율이 붙지 않게 `sword`를 쓰라는 답도 있었다. `{충돌}`
+- 바닐라 인챈트 상한, 금 등급 내구도, 바닐라 전리품은 바꿀 수 없으니 스크립트를 쓴다. 주민 거래는 바닐라 인챈트 레벨을 넘을 수 없어 가짜 인챈트를 스크립트로 만든다.
+- 최대 레벨은 하드코딩이고 `/loot`는 호환되지 않는 조합(보호 여러 개)을 적용하지 않는다. 비정상 레벨(보호 70)은 아이템 NBT를 편집해야 하며, 구조물 파일 NBT를 고쳐 인챈트 아이템을 만드는 NBTEnchant 스크립트가 있다. 더 높은 레벨 표시는 번역 키 rawtext로 흉내 낸다. 커스텀 인챈트는 진짜 인챈트가 될 수 없어 오프핸드의 책 같은 아이템과 스크립트로 우회하고, 인챈트 없이 반짝임만 주려면 `"minecraft:glint": true`를 쓴다.
+
+## 8. 방어구, 트림, 염색
+
+### 착용
+
+- `minecraft:armor`는 폐기됐다. `minecraft:wearable {slot, protection}`을 쓴다(위키 custom-armor). 블록 아이템도 `minecraft:wearable {slot:"slot.armor.head"}`로 쓸 수 있다.
+- 방어구 강인함과 넉백 저항은 커스텀 아이템에 없다. 아이템 `minecraft:knockback_resistance`는 1.20.0에서 제거됐다. 스크립트(`applyKnockback`)를 쓴다. `minecraft:damage_absorption`은 있다. 커스텀 착용 소리는 데이터로 할 수 없다.
+- 방어구가 보이지 않으면 content log, 어태처블, `minecraft:enchantable`, bedrock-samples와 비교한다. 점검표: 뼈가 표준 갑옷 뼈 이름(`head`, `leftLeg`/`rightLeg`, 좌우 어깨 뼈 따로) 아래에 있고 피벗이 플레이어 모델과 맞는지, geometry 파일이 `models/entity/`에 있고 이름이 맞는지, JSON에 `//` 주석이 없는지 본다. 부츠만 보이면 렌더 컨트롤러가 최상위 뼈만 보이는데 geometry가 자식 뼈에 있는 것이다. 픽셀처럼 렌더링되면 어태처블이나 텍스처 경로 실수다. 바닐라 갑옷 큐브는 부풀려져 있으니 inflate를 쓰고 파일은 32x32로 둔다.
+- 가슴 슬롯이 비었는지는 애니메이션 컨트롤러에서 `q.armor_texture_slot(1) == -1`로 감지한다.
+- 착용품 기타: `minecraft:wearable`에는 `hides_player_location`이 있다. 커스텀 블록 투구는 블록을 아이템으로 쓰는 방식(`block_placer` + wearable)으로 만들고, 착용 아이템은 최대 스택 1이어야 한다는 보고가 있다. 호박 마스크 텍스처는 `textures/misc/pumpkinblur.png`다.
+- 커스텀 엘리트라는 컴포넌트로 지원되지 않는다. 날개를 머리 슬롯의 어태처블로 두고 가슴 슬롯에 투명 엘리트라를 입히는 방식이 쓰였다(`q.is_gliding`으로 애니메이션, 갑옷 슬롯 2개 차지).
+- 커스텀 말 갑옷은 바닐라 말 파일을 고쳐야 한다는 보고와 가능하다는 보고가 있고, 전리품 표나 `minecraft:equipment`로 말 갑옷을 주는 질문은 2026-10에도 답이 없었다.
+- `slot.armor.body`가 `minecraft:wearable`에서 2026-05-02쯤 동작을 멈췄다(MCPE-238263). 몹 갑옷 아이템에서는 `slot.armor.body`로 플레이어가 착용할 수 있게 되는 오래된 버그가 있다(MCPE-183957 / MCPE-188501).
+- 크리에이티브에서 커스텀 방어구가 손에 남으면서 슬롯에도 들어간다(MCPE-240759). 착용 아이템의 불법 크기 스택을 클라이언트가 옮기지 않던 문제는 MCPE-236344로 2026-05-07에 고쳐졌다.
+- 상호작용으로 착용되지 않게 하려면 `"minecraft:block_placer": {"block":"minecraft:air","use_on":["minecraft:air"]}`를 쓴다.
+- 말·앵무조개 갑옷처럼 툴팁에 "+N 방어"가 뜨지만 플레이어는 입지 못하는 몹 갑옷 아이템은 `minecraft:wearable`에 `"slot": "slot.armor.body"`를 쓴다(`none`으로 두면 아이템이 보이지 않는다). 사용 시 그래도 착용되면 `"minecraft:block_placer": { "block": "minecraft:air", "use_on": [{ "tags": "false" }] }`로 사용 동작을 막는다. 동작이 확인됐다.
+
+### 트림
+
+- 트림 가능하게 하려면 태그 `minecraft:trimmable_armors`(그리고 `minecraft:is_armor`)를 붙인다. 커스텀 트림 패턴/재료는 만들 수 없다. `minecraft:trim_templates`나 `trim_materials` 태그는 Trim Pattern Registry 오류를 내고 materials 태그는 트림을 깨뜨린다는 보고가 있다. 바닐라 트림을 쓰는 커스텀 흉갑 예는 MS Learn의 addcustomitems 문서에 있다(출처: ms-learn).
+- 트림과 염색을 같이 쓸 수 있으나 염색 + 트림 레이어에서 트림이 염료 아래에 그려진다. 트림마다 방어구 어태처블 코드에 항목이 필요하다(예: `"bolt_trim": "textures/trims/custom"`). 커스텀 geometry에 `wild_trim`, `diamond_palette` 같은 트림 팔레트를 쓰는 것은 올바른 레이어가 없으면 실패한다.
+- 트림은 방어구 모델을 따라 그려지므로 커스텀 모델 방어구는 모든 부위가 같은 모델을 공유해야 한다. 투구 하나만 모델을 바꾸면 트림이 깨진다. `{단일 보고}`
+
+### 염색
+
+- `minecraft:dyeable`은 텍스처 alpha 1 부분이 염색되지 않는다(알파 기반, 개 갑옷 참고). 플레이어가 염색하는 것을 막을 수 없다. 염색 방어구 텍스처는 회색조로 그린다. 알파 채널이 있는 .tga가 필요하고 .png로는 안 됐다는 보고가 있다. `{단일 보고}`
+- 블록 아이템 무기의 dyeable은 손에 든 모습만 물들고 인벤토리 아이콘은 물들지 않는다(버그). 제작대 염색은 Java 기능이고, Bedrock의 `minecraft:dyeable` 아이템은 가마솥으로 염색한다는 답이 있었다. 번들처럼 색 변형이 고정된 아이템을 색마다 만들려면 색마다 레시피가 필요하다(약 32개).
+- 가죽 갑옷 색을 정하는 전리품 함수는 없고 `random_dye`가 최선이다(`set_data`로 검은색이 나오지 않음). 늑대 갑옷은 `random_dye`를 받지 않는다(버그로 여겨짐). 몹 스포너는 NBT에 장비 전리품 표를 담지 못하니 염색 갑옷을 입은 좀비를 구조물로 불러온다. 2026-03 시점에는 ItemStack + ItemDyeableComponent로 염색된 가죽 갑옷을 만들 수 없었다.
+- 2026년 dyeable 버그: `default_color`를 설정하고 `default`/`dyed` 텍스처가 다르면 손에 든 모습이 아이콘과 다르다(MCPE-237529). `ItemDyeableComponent#color`는 가마솥에서 염색하기 전에는 `default_color`가 있어도 `undefined`다(MCPE-237576). `#defaultColor`는 항상 `undefined`다(MCPE-237575). 바닐라 염색 아이템은 스크립트에 dyeable을 노출하지 않는다(MCPE-237577). 복제한 ItemStack 접근 크래시(MCPE-237909)는 2026-04-30에 고쳐졌다고 하나 2026-05-15에도 오류가 났다. 블록 아이템 오버라이드의 dyeable은 설치하면 색이 유지되지 않는다.
+- `q.armor_color_slot`은 방어구 슬롯에서만 동작한다. 방어구가 아닌 어태처블에 `variable.is_dyed`를 설정하는 방법과 커스텀 엔티티의 가죽 갑옷 염색 색은 해결되지 않았다.
+
+## 9. 무기
+
+### 활과 shooter
+
+커스텀 활은 `minecraft:shooter` + `minecraft:projectile` + `use_modifiers` + `use_animation: "bow"`로 만든다.
+
+```json
+"minecraft:shooter": {
+  "ammunition": [ { "item": "minecraft:arrow", "use_offhand": true, "search_inventory": true, "use_in_creative": true } ],
+  "max_draw_duration": 1.0,
+  "charge_on_draw": true,
+  "scale_power_by_draw_duration": true
+},
+"minecraft:projectile": { "projectile_entity": "ns:my_arrow" },
+"minecraft:use_modifiers": { "use_duration": 3600, "movement_modifier": 0.35 },
+"minecraft:use_animation": "bow"
+```
+
+- 탄약 아이템은 목록에 있는 그대로(화살)다. 당기는 프레임에는 렌더 컨트롤러나 어태처블 + 애니메이션 컨트롤러가 필요하고 당기는 팔 자세에는 클라이언트 플레이어 애니메이션 컨트롤러가 필요하다(바닐라를 수정하지 말고 새 애니메이션 추가). 활 1인칭 자세는 활 어태처블 애니메이션(bow.json)으로 바꾼다.
+- shooter 버그: 빠른 장전 인챈트가 장전을 반복하고 탄약이 없을 때 사용 애니메이션/이동 감속이 멈추지 않는다. 2026-04-24까지 Mojang이 일부를 고쳤다(MCPE-228333, MCPE-228332). 남은 보고는 MCPE-238363, MCPE-238365, MCPE-238331, MCPE-228331이다. `ammunition`이 `minecraft:arrow`인 커스텀 활은 물약 화살을 소모하지만 일반 화살을 쏜다(같은 ID). 바닐라 활 소리는 하드코딩이니 스크립트/애니메이션으로 재생한다.
+- shooter 제한: 투사체가 아닌 바닐라 아이템(철 조각)은 쏠 수 없다. 발사 후 지연은 하드코딩이라 자동 사격에는 스크립트가 필요하다. 무한 투사체는 컴포넌트로 불가능하다(스크립트 소환 + 속도). shooter + projectile로 커스텀 투사체 엔티티를 쏘는 것은 해결되지 않았다(throwable은 아이템을 소모).
+- 스크립트로 shooter를 재현한 템플릿(멀티샷, 내구 지원)이 있다. 1.20.60 활 템플릿은 2025-11-07에 더는 동작하지 않았다.
+- 탄약 없이 쏘는 지팡이(스크립트 없음)는 shooter 대신 `minecraft:use_modifiers`(movement_modifier 0.5, 아주 큰 use_duration), `minecraft:throwable`(`do_swing_animation` false, 아주 큰 min/max_draw_duration, `scale_power_by_draw_duration` false), `minecraft:projectile`(`minimum_critical_power` 1.25, `projectile_entity`)로 동작한 예가 있다. fireball을 탄약으로 쓰면 게임이 크래시했다는 보고가 있다.
+- 활 기타(`{단일 보고}` 위주): 1.21+에서 `ammunition`을 가진 shooter가 "ammunition not found"를 냈다(해결 안 됨). 물약 화살 효과는 아이템 데이터 값에 저장된다(독 = 26). 커스텀 화살은 바닐라 활로 안정적으로 쏠 수 없었다. 활의 시점 변화에는 커스텀 어태처블과 geometry가 필요하다.
+- 장전된 쇠뇌: `q.item_is_charged` 쿼리는 있지만 스크립트에서 읽을 수 없다. `ItemCompleteUseAfterEvent`는 충전을 마칠 때만 발생해 이미 장전된 쇠뇌는 감지하지 못한다.
+
+### 쇠뇌, 창, 삼지창, 철퇴, 방패
+
+- JSON으로 되는 무기는 검, 쇠뇌, 창이고 삼지창과 철퇴는 하드코딩이라 스크립트가 필요하다. 검이나 도구는 오프핸드에 둘 수 없다("cannot be used in offhand"). 실제 피해는 1 + `damage` 값이라 다이아몬드 검과 같게 하려면 `damage: 7`을 준다.
+- 쇠뇌의 1인칭 당기기 애니메이션은 아이템 식별자가 정확히 `crossbow`일 때만 동작한다. 한 템플릿에서는 `ae_cb:crossbow`가 동작했지만 다른 이름이나 끝에 숫자를 붙이면 깨졌다. 쇠뇌마다 네임스페이스를 달리하거나 스크립트로 커스텀 애니메이션을 만든다. 비슷한 식별자 하드코딩이 다른 곳에도 있다(예전 커스텀 스미딩 레시피에는 `<ns>:netherite_ingot`이 필요했다).
+- 창은 바닐라 창 아이템을 쓴다. 바닐라 창 JSON은 bedrock-samples(`behavior_pack/items/*_spear.json`)에 있지만 바닐라 창 어태처블은 실제 바닐라 RP에만 있고 샘플에는 없다. 새 창은 플레이어 애니메이션을 덮어쓰는 팩의 1인칭/주먹 애니메이션도 바꿨다. 공격 사거리 커스텀용 컴포넌트는 `minecraft:piercing_weapon`(reach/creative_reach/hitbox_margin), `minecraft:swing_sounds`, `minecraft:swing_duration`, `minecraft:use_animation: spear`, `use_modifiers`이고 MS Learn에는 `kinetic_weapon`, `durability_sensor`도 있다. 바닐라 같은 창 애니메이션을 쓰려면 태그 `minecraft:is_spear`와 플레이어의 창 애니메이션 세트가 필요하다. 커스텀 삼지창 템플릿은 Script API 1.19까지 동작했고 물 밖 Riptide는 확인되지 않았다.
+- `iron_spear.json`을 복사할 때 필요한 것은 `minecraft:cooldown`(category "spear", type "attack"), `minecraft:piercing_weapon`, `minecraft:swing_duration`, `minecraft:swing_sounds`, 태그 `minecraft:is_spear`, `minecraft:use_modifiers`다. 허공을 쳐도 쿨다운이 걸리는 것은 type attack과 piercing_weapon 때문이다. `kinetic_weapon`에는 format 1.21.100이 필요하다. 창 텍스처는 `textures/entity/spear`에 덮어쓴다. 바닐라 창은 쿨다운 중 공격 후 상호작용을 누르고 있으면 이상한 애니메이션이 나온다.
+- 예전 방식의 창 어태처블은 삼지창 애니메이션(`animation.trident.wield_first_person`, `_raise`, `_raise_shake`, `_riptide`, `animation.trident.wield_third_person`, `_raise`)을 재사용하고 `pre_animation`에서 `query.main_hand_item_max_duration`과 `query.main_hand_item_use_duration`으로 `variable.charge_amount`를 계산하며, 머티리얼 `entity_alphatest`와 렌더 컨트롤러 `controller.render.item_default`를 쓴다. 바닐라 창은 하드코딩이 아니므로 프리뷰의 바닐라 창 어태처블과 비교하는 편이 낫다. bridge. v2는 `kinetic_weapon`과 piercing 컴포넌트를 자동 완성하지 않는다. `{단일 보고}`
+- 던진 삼지창 모델은 대부분 하드코딩이라 geometry ID와 텍스처만 바뀐다(텍스처 메시는 무시되어 불투명). 바꾸려면 바닐라 삼지창 어태처블에 자기 geometry와 텍스처를 넣는다.
+- 철퇴형 아이템은 철퇴 JSON을 복사하고 모든 참조 이름을 바꾼다. 커스텀 철퇴 템플릿(스크립트 2.4.0, 실험 기능 없음)은 철퇴 인챈트를 받으려고 `slot: "all"` enchantable과 manager.js 화이트리스트를 쓰고, 타격 후 텔레포트로 낙하 피해를 취소하며, 내려찍기는 `playerSwingStart`와 범위 6, `!attacker.isOnGround`를 확인한다. 윈드 버스트 `applyImpulse`는 일관되지 않다. 돌진에는 베타 휘두르기 감지나 `variable.attack_time` 기반 `player.json` 애니메이션 컨트롤러가 필요하다.
+- 방패는 하드코딩이다. 웅크렸을 때 `player.json` damage_sensor나 스크립트로 흉내 낸다. 커스텀 방패 템플릿(Alien-Edds/Shield)은 스크립트 기반이며 1.26.10에서 @minecraft/server 2.6.0으로 정식이 됐다(막기가 안 되면 manifest의 스크립트 버전을 올린다). 방패를 더 만들려면 아이템, 블록, 어태처블, terrain texture 정의가 필요하다. 피해 감소는 매개변수화되지 않았다. 도끼, 워든, 파괴수의 기절이 동작한다. 투명 슬롯 문제는 해결되지 않았다. `shield_patterns` 커스텀 텍스처는 되지만 1.21.130에서 1인칭에 일반 방패가 계속 보인다는 버그가 신고됐다. 전리품 함수 `set_banner_details`는 문서와 달리 방패에도 동작한다. 바닐라 방패의 화살 튕기기는 재현할 수 없다. 커스텀 방패 템플릿은 바닐라 방패가 아닌 자체 시스템이라 모바일의 방패 버튼을 보일 수 없다. `{단일 보고}`
+
+### 총과 투척
+
+- 아이템으로 쏘는 커스텀 투사체 총은 아이템에 `use_modifiers`를 두고 스크립트가 엔티티를 스폰해 `applyImpulse`한다(`throwable`/`projectile`은 뺀다).
+- 투척 아이템은 `minecraft:throwable`과 `minecraft:projectile`이 둘 다 필요하다. 투사체 엔티티를 쓰며 두 엔티티 파일 모두 식별자 외에는 네임스페이스를 피한다. 충전 중 파티클 방출은 커스텀 컴포넌트를 쓰거나 플레이어 RP 애니메이션을 수정한다(호환성 위험).
+- 도끼형 커스텀 도구가 블록을 변환할 때 타격 애니메이션이 없으면 `minecraft:use_animation`을 넣으라는 제안이 있었다. `minecraft:is_hoe`/`is_axe` 태그 아이템은 벗기기/갈기는 하지만 커스텀 컴포넌트 `onUseOn`을 발동하지 않는다(`is_shovel`은 발동). 소리와 파티클은 나지만 내구도 감소와 애니메이션이 없으니 스크립트가 필요하고 태그를 빼면 `onUseOn`이 돌아온다.
+- 괭이식 사용 애니메이션은 `minecraft:use_animation`과 태그 `minecraft:is_hoe`, `minecraft:is_tool`을 두고, 어태처블 `animations`에 hold/swing 키가 실제로 있어야 한다(없으면 `can't find animation hold`). 커스텀 괭이에서는 경작지 소리가 나지 않는다.
+- 타격 소리: 면역 엔티티를 때리면 `game.player.attack.nodamage`, 강한 타격은 `game.player.attack.strong`이 재생된다. sound_definitions에서 볼륨 0으로 끌 수 있지만 마켓 팩에서는 허용되지 않고 `/stopsound`도 쓸 수 있다.
+- 넉백과 피해 무효화는 `entityHitEntity` + `applyKnockback`, before-hurt 이벤트에서 피해 취소로 한다. 위로 띄우기는 `entity.applyImpulse({x:0,y:0.8,z:0})`다.

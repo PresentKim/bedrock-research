@@ -1,0 +1,89 @@
+---
+title: "Blocks: mining, placement, redstone, other components"
+description: Block mining tools and loot tables, placement, support and liquids, redstone signals, and rules for other block components.
+sidebar_position: 4
+sources:
+  - private-research
+  - bedrock-wiki
+  - ms-learn
+  - bedrock-samples
+  - repo-guide
+---
+
+# Blocks: mining, placement, redstone, other components
+
+Sections 11–14 of [Blocks](./index.mdx). The key summary and the other sections are listed in that page's map.
+
+## 11. Mining, tools, loot tables
+
+### Mining speed
+
+- Putting `"tag:minecraft:is_pickaxe_item_destructible": {}` (or axe/shovel/hoe) as a component outside `destructible_by_mining` makes vanilla tools mine fast and applies Efficiency automatically. The tag is adjusted in proportion to hardness, so for axes `tag:minecraft:is_axe_item_destructible` is better than `item_specific_speeds`, and the `<material>_tier` tag is used only to lock tiers. A custom pickaxe must check this tag in the digger component.
+- `item_specific_speeds` is an array of `{item, destroy_speed}` in `minecraft:destructible_by_mining`, with item written like `{"tags": "q.all_tags('minecraft:is_pickaxe','minecraft:stone_tier')"}`. Tier tags such as `minecraft:wooden_tier` exist but `minecraft:is_wooden_pickaxe` does not. Vanilla pickaxe tags are `minecraft:digger`, `is_pickaxe`, `is_tool` and `<tier>_tier`. Below format 1.21.30 it fails without a warning.
+- Matching vanilla speed: `seconds_to_destroy` is not real seconds, and by default the real time is 1.5 times the value. Vanilla is 3.33 times slower when mining with the wrong tool, but custom blocks are not, so multiply it yourself. The method is `seconds_to_destroy` = vanilla hardness x 3.33 (bare hand) and `item_specific_speeds[].destroy_speed` = hardness + pickaxe tag. The wiki penalty formula is right tool hardness x 1.5 and wrong tool x 5, but Bedrock always applies 1.5, so wrong tool = H x 5/1.5 and right tool = H.
+- Tags that do not work: tier destroy tags (`minecraft:iron_tier_destructible`) and sword/mace tags (`is_sword_item_destructible`) have no effect on drops and penalties of custom blocks (MCPE-189586). `minecraft:is_shears_item_destructible` was fixed around 2026-08. There is no "drop only with the right tool" option. Block tags are for mining speed, item tags are for loot conditions/recipes, and only the loot table decides whether it drops.
+- `minecraft:digger` limits (as of 2026-02): a custom item with digger is always treated as the right tool for vanilla blocks and drops regardless of tier. It does not reduce durability and supports only integer speeds, and there is no `sword_efficient` block tag or custom tier. The first-person tool animation is also broken.
+- There is no API to judge whether a block can be broken, so keep your own list. Vanilla unbreakable blocks: command_block, chain_command_block, repeating_command_block, end_portal_frame, bedrock, structure_block, barrier, allow/deny.
+
+### Explosions
+
+For `explosion_resistance` of `minecraft:destructible_by_explosion` use the blast resistance from minecraft.wiki. Negative values are not accepted. Explosion destruction resistance is about 5 times weaker than the vanilla value, so there is advice to give the expected value x5 with a comment. Even with `false` the Wither breaks blocks. Raise the resistance very high or cancel the destruction with a custom component.
+
+### Loot tables
+
+- Specify with `"minecraft:loot": "loot_tables/..."`. With a custom table the block does not drop itself unless you list it explicitly, and to drop both an item and the block use two pools. A loot table inside a permutation also works. Make data value drops with the `set_data` function and `count {min,max}`.
+- `match_tool` gives item tags (for example `["minecraft:is_shears"]`) to `minecraft:match_tool_filter_all/any/none`. Without `"count": 1` an empty hand matches too. For tier-only drops list the allowed pickaxes in the `items` list. Since 26.30 (user report), the "bare hand" condition can no longer be expressed with `match_tool_filter_none`, so use scripts. A Count 1 drop ignores explosions, and pistons or loss of support can drop both pools, so use `onBreak` for exact control.
+- Silk Touch is hardcoded, ignores loot tables, and cannot be blocked even with an empty loot table. Workarounds are canceling `world.beforeEvents.playerBreakBlock` and in `system.run` doing `block.setType("minecraft:air")`, playing the sound, removing the default drops and creating the item after checking Silk Touch, or replacing with air in `onBreak`. The vanilla Fortune formula cannot be reproduced with loot tables, so use scripts.
+- The loot function `explosion_decay` is an old function that decides whether a block broken by an explosion drops the full stack (first used by concrete and wool stairs and slabs). Dropping nothing when mined with the wrong tool is still hardcoded even after `requires_correct_tool_for_drops` was removed from `internal_vanilla_data`, and custom blocks cannot use it. `{single report}`
+- Ore XP cannot be given by loot, so spawn `minecraft:xp_orb` in `onPlayerBreak` if it is not Silk Touch. The consensus is items by loot table and only XP by script. In scripts you can read block + tool loot with `getLootTableManager()`.
+- Vanilla block drops cannot be changed except for the new "data-driven" vanilla blocks of 26.50. Redefining even a data-driven block under its `minecraft:` identifier in a behavior pack was rejected with `string has invalid namespace (minecraft)` `{measured}` ([record](../../design/content-rendering-claims.mdx#13-hardcoded-so-impossible-for-add-ons-claims)). The only way is deleting the drop and generating it with scripts. The dropped item texture does not change per state, so a separate item is needed, and for a block like a leaf litter pile a loot table per state is easier.
+- To keep achievements even with a behavior pack, put `"metadata": {"product_type": "addon"}` in the manifest.
+
+## 12. Placement, support, liquids
+
+- `placement_filter` format: `{"conditions":[{"allowed_faces":["up"],"block_filter":["minecraft:glass",{"tags":"q.any_tag('dirt')"}]}]}`. The block filter list is limited to 64. There is no general "solid/non-solid" check or tag that requires full support, and you cannot require all conditions at once.
+- Breaking on loss of support is unstable. It works only when blocks are listed concretely in the filter (glass types are not caught by tags), and with cardinal+tag it stays if only one side is valid. With only `allowed_faces` and no `block_filter`, it only blocks placement on other faces. Client prediction always uses the default permutation/`block_face="down"`. The filter ignores rotation (MCPE-236323). To make dependent blocks (doors, supports) break exactly along, delete neighbors in the destroy event.
+- `minecraft:support` is `{"shape": "fence"|"stair"}`, decides only what can attach to the block and is unrelated to collision. It blocks torches, levers, buttons and redstone dust from attaching to a face. If `stair` has no cardinal_direction/vertical_half, no face counts as full. A fence blocks the sides and allows only the top. It cannot be used in permutations. On a custom fence `{shape:"fence"}` breaks its own connections. The vanilla face support types are none, center, edges and both.
+- For a block such as a custom flower that leaf litter and similar blocks must not attach to or be placed on, give it `minecraft:support {shape:"stair"}` without the vertical_half and cardinal_direction traits. It then behaves like a bottom slab and blocks side attachment and top placement. `{single report}`
+- `minecraft:connection_rule` went from the 1.21.130 beta experiment to stable in 26.0 and needs format 1.26.0 or higher. It decides what connects to this block. `accepts_connections_from` is `"none"` (blocks fence/wall/pane/bars connections and also blocks its own type), `"only_fences"` (wooden fences + only customs that have the trait/tag), or `"all"` (all fences, walls, panes, bars, customs). There is no "same block" option, so connecting to itself needs scripts or culling. For a rotated block put the direction after transformation in `enabled_directions` (for example `"enabled_directions":["north"]` for rotation [0,180,0]). Connections ignore rotation (MCPE-235806). For a custom fence to connect to the vanilla nether brick fence it needs the `minecraft:has_fence_connections` tag. `tag:one_way_collidable` stops pushing out a player inside the block.
+
+### Liquids and snow
+
+- `minecraft:liquid_detection` decides waterlogging and breaking in water. The only liquid kind is water. `on_liquid_touches` is `"blocking"`, `"popped"` or `"no_reaction"`. `stops_liquid_flowing_from_direction` blocks water flow from a specific direction. It ignores transformation rotation (MCPE-234654) and has a flow bug (MCPE-234648).
+
+```json
+"minecraft:liquid_detection": {
+  "detection_rules": [ { "can_contain_liquid": true, "liquid_type": "water", "on_liquid_touches": "no_reaction" } ]
+}
+```
+
+- `use_liquid_clipping` is a known bug that has never worked (MCPE-236319). `minecraft:liquid_clipped` is an item component, and since 26.10, if true on a block placer item it is placed only on water (lily pad style). A seagrass style block needs a tick custom component that checks `isWaterlogged`. Custom fluids, water/powder snow fog and custom cauldron liquids are impossible.
+- Snowlogging: `"minecraft:precipitation_interactions": {"precipitation_behavior": "snowlogging"}` (the schema name is `snow_log_no_collision`). It must have no collision and was experimental until 1.26.30. To avoid being buried like flowers in snow, use `none`. When buried in snow, containers drop their items and texture variations return to the first value. A custom flower with precipitation behavior snowlogging showed only the first of its `terrain_texture.json` texture variations when placed by a feature, and all three with `none` (looks like a bug but unconfirmed; splitting the variations with permutations was suggested). The snow layer on custom blocks cannot be blocked in worldgen.
+- `detection_rules` is an array, but the 1.26.20 schema supports only water, so minItems/maxItems is 1. Lava logging is said to be planned `{unverified}`. Snowlogging is done with `minecraft:precipitation_interactions`, not `liquid_detection`.
+
+## 13. Redstone
+
+- `minecraft:redstone_producer` replaces the "block swap + redstone block below" hack used for buttons. It gives power (0 or 15) per permutation. `strongly_powered_face` is a single direction (a string) and a warning appears if omitted. To make redstone dust connect to the block, use `connected_faces`. With `transform_relative: true` faces are relative to the block itself. From 1.26.20 it must also be in the base `components` to be placed in a permutation. The same block cannot be both a producer and a consumer in its main components.
+
+```json
+"minecraft:transformation": { "rotation": [ 0, 180, 0 ] },
+"minecraft:redstone_producer": { "power": 15, "connected_faces": [ "east", "south" ], "strongly_powered_face": "east", "transform_relative": true }
+```
+
+- producer bugs: the output direction does not update when the permutation changes (MCPE-242205), and it does not face adjacent dust correctly (MCPE-242204).
+- `minecraft:redstone_consumer` has `min_power` and `propagates_power`, is used together with format 1.26.0 or higher and the `onRedstoneUpdate` (`e.powerLevel`) custom component, and is cheaper than a per-tick check. Without turning on `propagates_power` it does not conduct even with full geometry. For side dust to connect, `redstone_conductivity.redstone_conductor` is needed. A consumer has no direction so a repeater cannot be made. A block that is also a consumer cannot give comparator output.
+- `onRedstoneUpdate` also fires on first placement and chunk load, so toggle blocks such as doors/trapdoors need a separate power state to detect a change. The beta `firstUpdate` boolean filters the initial load event. Do not use onTick for redstone behavior.
+- Lit/unlit ore changes light_emission and texture with a `pro:lit` state and a `query.block_state('pro:lit') == true` permutation, and reverts with random tick or tick.
+
+## 14. Other components
+
+- `minecraft:friction` `{conflict}`: there is a report that the default is 0.4 so the 0.6 on the wiki is wrong. Opinions split on direction (one side says higher is more slippery, the other says lower means more friction). One value changes two internal things together, so a soul sand style block is impossible. If you want the default, omit it.
+- The value of `minecraft:flammable` is an object (`catch_chance_modifier`, `destroy_chance_modifier`, `lava_flammable`). `lava_flammable` works in format 1.26.20 or higher. The default is `"never"` (MCPE-240718, intended behavior). With `destroy_chance_modifier: 0` the block is not removed while burning, so it burns forever `{measured}` ([record](../../design/content-rendering-claims.mdx#13-hardcoded-so-impossible-for-add-ons-claims)). Lava immunity (`lava_flammable: "never"`) was seen once without a control. Fire and soul fire are hardcoded.
+- `minecraft:replaceable` accepts only `{}` and makes a block replaceable like grass. `minecraft:crafting_table` gives a custom crafting UI (there is no furnace component).
+- `minecraft:map_color` specifies the block map color (the map color of vanilla blocks cannot be changed). `BlockMapColorComponent` does not work on vanilla blocks (MCPE-240722).
+- `minecraft:flower_pottable` + `minecraft:embedded_visual` need format 1.21.124 or higher. Even if every permutation has geometry + material_instances, it must also be in the root separately (MCPE-237910), and from 1.26.20 it is banned in permutations.
+- `minecraft:chest_obstruction` applies to chests, ender chests, trapped chests and copper chests and not to shulkers. The `"shape"` mode uses the collision box and fails if it overlaps origin [-7,0,-7] size [14,8,14].
+- Tags `{conflict}`: the older format writes block tags as `"tag:ns:name": {}` components. From format 1.26.20 a `"minecraft:tags": ["ns:tag"]` array is said to replace it, but there is a report that around 1.26.20 the array did not load and the `tag:` form was needed. More recent 2026-08~09 reports confirm that in 1.26.20 and above the array is correct and the old `tag:` key is a schema error. On 1.26.65 a format 1.26.50 block loaded only the array and a format 1.21.90 block loaded only `tag:` components; with the other form the block failed to register at all `{measured}` ([record](../../design/content-rendering-claims.mdx#12-block-and-item-components-found-only-in-vanilla-packs)). `query.block_neighbor_has_any_tag`/`block_has_any_tag` can no longer be used.
+- Mob spawning: mobs did not spawn on custom full blocks of an old format, but this was fixed in format 1.21.90 or higher (one user needed 1.26.0). The block must be solid/opaque. There is a report that entities do not spawn if a custom block is used as the biome `top_material`.
+- A trial spawner spawns only when natural mob spawning rules are on. A workaround is to block natural hostile mob spawning with BP spawn_rules (format 1.8.0 `minecraft:spawns_on_block_filter: ["minecraft:deny"]` or weight 0).
+- Component ordering (ciosciaa's suggestion): METADATA (display name, loot, transformation, random offset, tags), then PRESENTATION (geometry, material instances, item visuals, embedded visuals, destruction particles, map color), PHYSICS (selection/collision box, friction, light dampening/emission, precipitation, destructible by mining/explosion, liquid detection, flammable, movable), RELATIONS (placement filter, replaceable, support, connection rule), FEATURES (redstone, crafting table, leashable, flower pottable) and EVENTS (tick, fall-on).

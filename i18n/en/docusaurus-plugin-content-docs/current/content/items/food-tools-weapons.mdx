@@ -1,0 +1,160 @@
+---
+title: "Items: food, tools, armor, weapons"
+description: Item use time, food and cooldown, tool durability, mining and enchantments, armor, trims and dyeing, and weapon damage and hit handling rules.
+sidebar_position: 2
+sources:
+  - private-research
+  - bedrock-wiki
+  - ms-learn
+  - bedrock-samples
+  - repo-guide
+---
+
+# Items: food, tools, armor, weapons
+
+Sections 6–9 of [Items](./index.mdx). The key summary and the other sections are listed in that page's map.
+
+## 6. Use time, food, cooldown
+
+### Use events
+
+- `itemStartUse`/`itemReleaseUse`/`itemStopUse` fire only on chargeable items (food, shooter, throwable). The generic chargeable component was removed. To avoid consumption, drop food and use shooter/throwable, or set `minecraft:use_modifiers.use_duration` very large (for example 99999999).
+- `minecraft:use_modifiers` is an independent component alongside `minecraft:shooter`. Nesting it inside or mistyping it as `minecraft_use_modifiers` gives a `non-zero use_duration` error.
+
+### Food
+
+Basic form:
+
+```json
+"minecraft:food": { "nutrition": 4, "saturation_modifier": 0.6 },
+"minecraft:use_animation": "eat",
+"minecraft:use_modifiers": { "use_duration": 1.6, "movement_modifier": 0.35 }
+```
+
+`saturation_modifier` must be a number (a string works only in old formats and gives `invalid numeric value` in 1.26.13). That number is the same as vanilla saturation. `cooldown_type`/`cooldown_time` are not members of food (the MS docs are wrong). The drinking sound comes from `use_animation: "drink"`.
+
+- Food effects: the old way is the `minecraft:food.effects` array of format 1.10 (name/chance/duration/amplifier), which still works without scripts (copying the vanilla golden apple). The modern way is format 1.21.90 or higher + a custom component that calls `player.addEffect(effect, durationTicks, {amplifier})` in `onConsume`. Convert seconds to ticks with `*20` and reuse one component for several items. Random effects loop over the effect array a random number of times. The new format has no food effects. To give an effect when eating vanilla food, use the `itemCompleteUse` event (the answer as of 2026-10).
+- `can_always_eat: false` is ignored. It is a game bug that lets you eat even when full (MCPE-178647) `{community confirmed}`. A report that it was fixed on 2026-02-11 and a report that it still did not work on 2026-05-25 disagreed. On 1.26.65 a format 1.26.30 item was still eaten at hunger 20/20 `{measured}` ([record](../../design/content-rendering-claims.mdx#13-hardcoded-so-impossible-for-add-ons-claims)). The only workaround is to use `minecraft:food` (`can_always_eat:false`, `nutrition`, `saturation_modifier`) + `minecraft:use_duration` + `minecraft:use_animation: "eat"` on a format `1.20.40` item, but custom components and composting stop working (composting by script).
+- The trim sound cannot be turned off (the chewing/drinking sound is decided by `minecraft:use_animation`). Putting block_placer and `minecraft:food` in one item made the texture invisible (no answer).
+
+### Cooldown
+
+- `minecraft:cooldown` needs `category` (a namespaced string), `type` (for example `"use"`) and `duration` (seconds). Scripts read it with `player.getItemCooldown(category)` and start it with `player.startItemCooldown(category, ticks)` (category is any string and need not be defined beforehand). Use your own category, not `wind_charge`. Items of the same category share the cooldown, so using the item name as the category is recommended. A `type: "attack"` cooldown is accepted in format 1.21.120/1.21.130 and was rejected in 1.20.80.
+- The automatic cooldown applies only to items that have a usable component (shooter, throwable, food, bundle_interaction). There is no generic usable component. For other items, call `itemStack.getComponent("minecraft:cooldown").startCooldown(player)` in `onUse`. Some say `onUse` does not fire during a cooldown and others say itemUse does. `{conflict}` To apply the cooldown only after use ends, set the JSON cooldown to 0 and call `source.startItemCooldown(category, ticks)` in `onCompleteUse`.
+- There is a report that the item is removed when the cooldown ends (may be a Mojang change, no answer).
+- A cooldown can be used as a signal sent to an attachable: `q.cooldown_time_remaining('myaddon:toggle1')` + `player.startItemCooldown('myaddon:toggle1', 200)`. The cooldown of other players reads as 0 on my client, so it does not suit multiplayer. The attack cooldown can be made 0 with `startItemCooldown` (spear/lunge items are data-driven).
+
+## 7. Tools, durability, mining, enchantments
+
+### digger and mining speed
+
+- `minecraft:digger` needs `use_efficiency` (since 1.20.30) and `destroy_speeds`. An empty digger does nothing.
+
+```json
+"minecraft:digger": {
+  "use_efficiency": true,
+  "destroy_speeds": [
+    { "block": { "tags": "q.any_tag('minecraft:is_pickaxe_item_destructible')" }, "speed": 7 }
+  ]
+}
+```
+
+  To match vanilla, match the speed (netherite 9). Also attach the `minecraft:is_pickaxe`, `minecraft:is_tool` and `minecraft:digger` tags to the item. `speed` is an integer, so there is no value between bare hand 1 and wood tier 2. Which takes priority when a tag entry and a block entry are both present is not known. The basic setup of a pickaxe is `digger`, `durability`, `enchantable`, `hand_equipped`, `icon`, `max_stack_size` and `repairable`, and the rest is done with scripts.
+- Tool tiers: for digger use the `minecraft:is_*_item_destructible` tags, not tier tags. Drops follow the item tags (`minecraft:is_pickaxe` + `minecraft:iron_tier`, `minecraft:<tier>_tier`, `minecraft:digger`). Custom block breaking is only half implemented, so a full copy of vanilla is impossible. Vanilla blocks do not check the tier of custom items, so obsidian drops in any case. A `minecraft:diamond_tier_destructible` block can also be mined with a wooden pickaxe (there is no tool requirement mechanism, documented as UNSUPPORTED). The per-tool hardness property names are flipped in vanilla, which is confusing.
+- The end portal frame is hardcoded and does not break (digger does not help either). In the entity block hit after event, check the held item and block, replace it with air and spawn the item.
+- A custom block break progress system cancels mining or uses an unbreakable block and uses a runTimeout computed from `playerStartBreakingBlock`/`playerCancelBreakingBlock`. Otherwise vanilla mining flicker occurs.
+
+### Durability
+
+- Mining with digger does not reduce durability (observed 2025-11-05, the sword decreases normally). Handle it with scripts, but block hardness cannot be read, so exact reproduction is impossible. Hitting an entity reduces it by default (2 per hit). `shooter` reduces durability when firing. It can be controlled with the custom component durability hook. The community library "Equipments Durability" (CurseForge, `DurabilityManager.js`) uses the official API and needs item format 1.21.110 or higher. To reduce on use, set a custom `onUse` + durability component and revert. `{community confirmed}`
+- For a broken-item mechanic like the Elytra, a script swaps the tool before it breaks. There is a case using `query.item_remaining_durability` in an attachable, but there is also a report that the attachable durability query is broken.
+- Making it unbreakable `{conflict}`: there is a report that armor does not break without `minecraft:durability`, but there is also a report that removing durability from a tool made the tool disappear from the game. `unbreakable` is not a JSON option but the script property `ItemDurabilityComponent.unbreakable`; on the stable API a pickaxe with it set to `true` kept `damage` at 0 while mining stone `{measured}` ([record](../../design/content-rendering-claims.mdx#13-hardcoded-so-impossible-for-add-ons-claims)). `damage_chance` is a percentage, and the vanilla-style value that follows the unbreaking enchantment is `{"min":0,"max":100}`. An infinite durability pickaxe needed scripts, and the Equipment Durability add-on still works in 2026-11. To avoid reducing durability in creative, check `player.getGameMode()`.
+- Unbreakable custom armor removes the durability component. To keep durability when crafting turns A into B, the only way is one recipe per durability value.
+
+### Repair and anvil
+
+- `minecraft:repairable.repair_items[]` can give different `repair_amount` values to several materials and Molang also works (for example `query.max_durability * 0.25`). The combined formula using `context.other->query.remaining_durability` is crafting-table style, so it does not work for diamond repair.
+- Anvil combining needs only durability, and enchantments merge only when `minecraft:enchantable` exists. Putting `minecraft:repairable` on an item without `minecraft:durability` breaks combining, so remove it. Do not put spears in `repairable` (the durability component handles anvil repair like vanilla, and a custom repairable breaks the vanilla calculation). Crafting table tool merging cannot be turned off.
+
+### Enchantments
+
+- In `"minecraft:enchantable": {"slot":"axe","value":10}`, slot decides the enchantment kind and value decides the enchantment value (gold 22, diamond 10). `/enchant` works only with this (format 1.21.120). There are no default enchantments, so use loot `enchant_with_levels`. There is a case where wrongly making an item unenchantable was the cause of custom armor behaving strangely.
+- Slot names: there is no mace-only slot (a custom mace uses `slot: "all"` and a script whitelist). The `spear` slot is the trident, and a custom spear (lunge) uses `melee_spear`. On 2026-01-11 there was also an answer that there is no slot value for the mace/spear kinds so use `sword` to avoid Efficiency being attached. `{conflict}`
+- Vanilla enchantment caps, gold tier durability and vanilla loot cannot be changed, so use scripts. Villager trades cannot exceed vanilla enchantment levels, so fake enchantments are made with scripts.
+- The max level is hardcoded, and `/loot` does not apply incompatible combinations (several protections). Abnormal levels (Protection 70) require editing item NBT, and there is an NBTEnchant script that makes enchanted items by editing structure file NBT. Higher level display is imitated with translation key rawtext. A custom enchantment cannot be a real enchantment, so work around it with an item such as a book in the offhand and scripts, and to give only a glint without an enchantment use `"minecraft:glint": true`.
+
+## 8. Armor, trims, dyeing
+
+### Wearing
+
+- `minecraft:armor` is dropped. Use `minecraft:wearable {slot, protection}` (wiki custom-armor). A block item can also be used with `minecraft:wearable {slot:"slot.armor.head"}`.
+- Armor toughness and knockback resistance do not exist on custom items. The item `minecraft:knockback_resistance` was removed in 1.20.0. Use scripts (`applyKnockback`). `minecraft:damage_absorption` exists. Custom equip sounds cannot be set with data.
+- If armor is not visible, compare with the content log, attachables, `minecraft:enchantable` and bedrock-samples. Checklist: the bones are under standard armor bone names (`head`, `leftLeg`/`rightLeg`, separate left and right shoulder bones) and the pivots match the player model, the geometry file is in `models/entity/` with the right name, and the JSON has no `//` comments. If only boots are visible, the render controller shows only the top-level bone while the geometry is in a child bone. If it renders like pixels, it is an attachable or texture path mistake. Vanilla armor cubes are inflated, so use inflate and keep the file at 32x32.
+- Detect an empty chest slot in an animation controller with `q.armor_texture_slot(1) == -1`.
+- Other wearables: `minecraft:wearable` has `hides_player_location`. A custom block helmet is made with the block-as-item method (`block_placer` + wearable), and there is a report that wearables must have max stack 1. The pumpkin mask texture is `textures/misc/pumpkinblur.png`.
+- A custom Elytra is not supported by a component. A method was used that puts the wings as an attachable in the head slot and puts a transparent Elytra on the chest slot (animated with `q.is_gliding`, occupying 2 armor slots).
+- There are reports that custom horse armor needs vanilla horse files edited and reports that it is possible, and the question of giving horse armor through a loot table or `minecraft:equipment` still had no answer in 2026-10.
+- `slot.armor.body` in `minecraft:wearable` stopped working around 2026-05-02 (MCPE-238263). There is an old bug where a mob armor item with `slot.armor.body` can be worn by players (MCPE-183957 / MCPE-188501).
+- In creative a custom armor stays in the hand while also going into the slot (MCPE-240759). The problem of the client not moving illegal-size stacks of wearable items was fixed on 2026-05-07 as MCPE-236344.
+- To keep it from being worn by interaction, use `"minecraft:block_placer": {"block":"minecraft:air","use_on":["minecraft:air"]}`.
+- A mob armor item that shows the "+N armor" tooltip like horse or nautilus armor but cannot be worn by players uses `"slot": "slot.armor.body"` in `minecraft:wearable` (`none` makes the item invisible). If using it still equips it, block the use action with `"minecraft:block_placer": { "block": "minecraft:air", "use_on": [{ "tags": "false" }] }`. This is confirmed to work.
+
+### Trims
+
+- To make it trimmable, attach the tag `minecraft:trimmable_armors` (and `minecraft:is_armor`). Custom trim patterns/materials cannot be made. There are reports that the `minecraft:trim_templates` or `trim_materials` tags give a Trim Pattern Registry error and that the materials tag breaks trims. A custom chestplate example using vanilla trims is in the addcustomitems doc of MS Learn (Source: ms-learn).
+- Trims and dyeing can be used together, but in a dye + trim layer the trim is drawn under the dye. Each trim needs an entry in the armor attachable code (for example `"bolt_trim": "textures/trims/custom"`). Using trim palettes such as `wild_trim` and `diamond_palette` in custom geometry fails without the correct layers.
+- Trims are drawn following the armor model, so custom-model armor needs every piece to share the same model. Changing the model of the helmet alone breaks trims. `{single report}`
+
+### Dyeing
+
+- With `minecraft:dyeable`, the parts of the texture with alpha 1 are not dyed (alpha-based, see dog armor). Players cannot be stopped from dyeing it. Draw dyeable armor textures in grayscale. There is a report that a .tga with an alpha channel was needed and .png did not work. `{single report}`
+- For the dyeable of a block item weapon, only the held look is dyed and the inventory icon is not (a bug). Crafting table dyeing is a Java feature, and one answer says Bedrock `minecraft:dyeable` items are dyed in a cauldron. Items with fixed color variants, like bundles, need one recipe per color (about 32).
+- There is no loot function that sets leather armor color, and `random_dye` is the best (`set_data` does not give black). Wolf armor does not accept `random_dye` (seen as a bug). A mob spawner cannot hold an equipment loot table in NBT, so a zombie in dyed armor is brought in with a structure. As of 2026-03 a dyed leather armor could not be made with ItemStack + ItemDyeableComponent.
+- Dyeable bugs in 2026: if `default_color` is set and the `default`/`dyed` textures differ, the held look differs from the icon (MCPE-237529). `ItemDyeableComponent#color` is `undefined` even with `default_color` until dyed in a cauldron (MCPE-237576). `#defaultColor` is always `undefined` (MCPE-237575). Vanilla dye items do not expose dyeable to scripts (MCPE-237577). A crash on accessing a cloned ItemStack (MCPE-237909) was said to be fixed on 2026-04-30, but errors still occurred on 2026-05-15. The dyeable of a block item override does not keep its color once placed.
+- `q.armor_color_slot` works only in armor slots. How to set `variable.is_dyed` on a non-armor attachable and the leather armor dye color of custom entities are unresolved.
+
+## 9. Weapons
+
+### Bows and shooter
+
+A custom bow is made with `minecraft:shooter` + `minecraft:projectile` + `use_modifiers` + `use_animation: "bow"`.
+
+```json
+"minecraft:shooter": {
+  "ammunition": [ { "item": "minecraft:arrow", "use_offhand": true, "search_inventory": true, "use_in_creative": true } ],
+  "max_draw_duration": 1.0,
+  "charge_on_draw": true,
+  "scale_power_by_draw_duration": true
+},
+"minecraft:projectile": { "projectile_entity": "ns:my_arrow" },
+"minecraft:use_modifiers": { "use_duration": 3600, "movement_modifier": 0.35 },
+"minecraft:use_animation": "bow"
+```
+
+- The ammunition item is exactly as listed (arrow). The draw frames need a render controller or an attachable + animation controller, and the drawing arm pose needs a client player animation controller (add a new animation instead of modifying vanilla). The first-person bow pose is changed with the bow attachable animation (bow.json).
+- shooter bugs: the Quick Charge enchantment repeats loading, and when there is no ammunition the use animation/movement slowdown does not stop. By 2026-04-24 Mojang fixed some (MCPE-228333, MCPE-228332). Remaining reports are MCPE-238363, MCPE-238365, MCPE-238331 and MCPE-228331. A custom bow whose `ammunition` is `minecraft:arrow` consumes tipped arrows but fires a normal arrow (the same ID). The vanilla bow sound is hardcoded, so play it with scripts/animations.
+- shooter limits: a vanilla item that is not a projectile (iron nugget) cannot be fired. The delay after firing is hardcoded, so automatic fire needs scripts. Infinite projectiles are impossible with components (script spawn + velocity). Firing a custom projectile entity with shooter + projectile is unresolved (throwable consumes the item).
+- There are templates that reproduce shooter with scripts (multishot, durability support). The 1.20.60 bow template no longer worked on 2025-11-07.
+- For a wand that fires without ammunition (no scripts), there is an example that worked with `minecraft:use_modifiers` (movement_modifier 0.5, a very large use_duration), `minecraft:throwable` (`do_swing_animation` false, very large min/max_draw_duration, `scale_power_by_draw_duration` false) and `minecraft:projectile` (`minimum_critical_power` 1.25, `projectile_entity`) instead of shooter. There is a report that using a fireball as ammunition crashed the game.
+- Bow extras (mostly `{single report}`): in 1.21+ a shooter with `ammunition` gave "ammunition not found" (not resolved). The tipped arrow effect is stored in the item data value (poison = 26). A custom arrow could not be fired reliably with a vanilla bow. Changing the bow's point of view needs a custom attachable and geometry.
+- Loaded crossbow: the `q.item_is_charged` query exists but cannot be read from scripts. `ItemCompleteUseAfterEvent` fires only when charging finishes, so it cannot detect an already loaded crossbow.
+
+### Crossbows, spears, tridents, maces, shields
+
+- The weapons that work with JSON are swords, crossbows and spears, while tridents and maces are hardcoded and need scripts. A sword or tool cannot be placed in the offhand ("cannot be used in offhand"). Real damage is 1 + the `damage` value, so to match a diamond sword give `damage: 7`.
+- The first-person draw animation of a crossbow works only when the item identifier is exactly `crossbow`. In one template `ae_cb:crossbow` worked, but other names or adding a digit at the end broke it. Use a different namespace per crossbow or build a custom animation with scripts. Similar identifier hardcoding exists elsewhere (the old custom smithing recipe needed `<ns>:netherite_ingot`).
+- Spears use the vanilla spear item. The vanilla spear JSON is in bedrock-samples (`behavior_pack/items/*_spear.json`), but the vanilla spear attachable exists only in the real vanilla RP and not in the samples. The new spear also changed the first-person/fist animation of packs that override player animations. The components for custom attack reach are `minecraft:piercing_weapon` (reach/creative_reach/hitbox_margin), `minecraft:swing_sounds`, `minecraft:swing_duration`, `minecraft:use_animation: spear` and `use_modifiers`, and MS Learn also has `kinetic_weapon` and `durability_sensor`. To use vanilla-like spear animation you need the tag `minecraft:is_spear` and the player's spear animation set. A custom trident template worked until Script API 1.19, and Riptide outside water was not confirmed.
+- When copying `iron_spear.json`, what is needed is `minecraft:cooldown` (category "spear", type "attack"), `minecraft:piercing_weapon`, `minecraft:swing_duration`, `minecraft:swing_sounds`, the tag `minecraft:is_spear` and `minecraft:use_modifiers`. The cooldown applying even when hitting thin air is because of type attack and piercing_weapon. `kinetic_weapon` needs format 1.21.100. Overwrite the spear texture at `textures/entity/spear`. With the vanilla spear, holding interact after attacking during a cooldown gives a strange animation.
+- The older style of spear attachable reuses the trident animations (`animation.trident.wield_first_person`, `_raise`, `_raise_shake`, `_riptide`, `animation.trident.wield_third_person`, `_raise`), computes `variable.charge_amount` in `pre_animation` from `query.main_hand_item_max_duration` and `query.main_hand_item_use_duration`, and uses the material `entity_alphatest` and the render controller `controller.render.item_default`. The vanilla spear is not hardcoded, so comparing with the vanilla spear attachables in the preview is the better reference. bridge. v2 does not autocomplete `kinetic_weapon` or the piercing components. `{single report}`
+- The thrown trident model is mostly hardcoded, so only the geometry ID and texture change (texture meshes are ignored and it is opaque). To change it, put your own geometry and texture in the vanilla trident attachable.
+- A mace-type item copies the mace JSON and renames every reference. A custom mace template (script 2.4.0, no experimental features) uses a `slot: "all"` enchantable and a manager.js whitelist to receive mace enchantments, cancels fall damage with a teleport after the hit, and checks `playerSwingStart`, range 6 and `!attacker.isOnGround` for the smash. Wind Burst `applyImpulse` is inconsistent. Lunge needs beta swing detection or a `player.json` animation controller based on `variable.attack_time`.
+- Shields are hardcoded. They are imitated with a `player.json` damage_sensor or scripts while sneaking. The custom shield template (Alien-Edds/Shield) is script-based and became official with @minecraft/server 2.6.0 in 1.26.10 (if blocking does not work, raise the script version in the manifest). To make more shields you need item, block, attachable and terrain texture definitions. Damage reduction is not parameterized. Stun from axes, wardens and ravagers works. The transparent slot problem is unresolved. `shield_patterns` custom textures work, but a bug was reported that the normal shield keeps showing in first person in 1.21.130. The loot function `set_banner_details` works on shields too, unlike the docs. The vanilla shield's arrow deflection cannot be reproduced. The custom shield template is its own system, not the vanilla shield, so it cannot show the mobile shield button. `{single report}`
+
+### Guns and throwing
+
+- A custom projectile gun fired from an item puts `use_modifiers` on the item and has a script spawn the entity and `applyImpulse` it (leave out `throwable`/`projectile`).
+- A throwable item needs both `minecraft:throwable` and `minecraft:projectile`. It uses a projectile entity, and avoid namespaces other than the identifier in both entity files. Emitting particles while charging uses a custom component or modifying the player RP animation (a compatibility risk).
+- When an axe-type custom tool converts a block and there is no hit animation, there was a suggestion to add `minecraft:use_animation`. An item with the `minecraft:is_hoe`/`is_axe` tag strips/tills but does not fire the custom component `onUseOn` (`is_shovel` does fire it). Sound and particles occur, but there is no durability loss or animation, so scripts are needed, and removing the tag brings `onUseOn` back.
+- A hoe-style use animation sets `minecraft:use_animation` and the tags `minecraft:is_hoe` and `minecraft:is_tool`, and the attachable `animations` must really have hold/swing keys (otherwise `can't find animation hold`). A custom hoe makes no tilling sound.
+- Hit sounds: hitting an immune entity plays `game.player.attack.nodamage`, and a strong hit plays `game.player.attack.strong`. They can be turned off with volume 0 in sound_definitions, but this is not allowed in Marketplace packs, and `/stopsound` can also be used.
+- Knockback and damage cancellation are done with `entityHitEntity` + `applyKnockback` and by canceling damage in the before-hurt event. Launching upward is `entity.applyImpulse({x:0,y:0.8,z:0})`.

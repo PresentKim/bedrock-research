@@ -1,0 +1,238 @@
+---
+title: "엔티티: 피해, AI, 이동, 탑승, 투사체"
+description: 엔티티의 체력·damage_sensor·무적, 공격 요건과 AI goal, 턱 오르기·길찾기·수영·물리, rideable 좌석, 투사체 컴포넌트와 스크립트 발사 규칙.
+sidebar_position: 2
+sources:
+  - private-research
+  - bedrock-wiki
+  - ms-learn
+  - bedrock-samples
+  - repo-guide
+---
+
+# 엔티티: 피해, AI, 이동, 탑승, 투사체
+
+[엔티티 (동작 쪽)](./index.mdx)의 4~8절이다. 핵심 요약과 다른 절은 그 페이지의 지도에서 찾는다.
+
+## 4. 체력, 피해, 무적
+
+### damage_sensor
+
+- `deals_damage`와 `cause`는 `on_damage` 안이 아니라 옆에 둔다. 잘못 중첩하면 `unknown child schema option type. Allowed types: 'string'`이 난다. `any_of`는 OR, `all_of`는 AND다. 서로 다른 두 원인을 `has_damage` `all_of`로 묶으면 절대 참이 되지 않는다.
+- `deals_damage` 값 형식 `{충돌}`:
+  - 옛 format은 `"triggers":{"cause":"all","deals_damage":false}`로 무적이었다.
+  - format 1.21.50 이상(1.21.50~1.26.0에서 깨짐)에서는 `"yes" | "no" | "no_but_side_effects_apply"`이고 불리언은 제거됐다는 보고가 있다.
+  - 현재 동작하는 무적 예: `{"triggers": [{"filters": {}, "deals_damage": false}]}`. 비배열 `"no"`/`"cause":"all"`은 불안정하다.
+  - format 1.26.30에서 `"no"`가 실패해 `false`로 고쳐졌다.
+  - 투사체 통과 용도로는 `"no"`를 쓰고 `"no_but_side_effects_apply"`는 피한다(투사체가 터질 수 있다).
+  - 권장: 최신 format에서는 `false`를 먼저 시도하고 안 되면 `"no"`.
+  - `"no"` 형식이 1.21.40 변경 기록에서 바뀌었다는 주장(1.20.80에서 실패, 1.10.0은 `false`)과 2025-11의 `"yes"`/`"no"` 문자열 보고도 있다.
+- 질식 면역은 `cause: suffocation`에 `deals_damage`를 끈다. 효과가 있을 때만 피해를 막으려면 `all_of`로 `is_family`와 `has_mob_effect`를 묶는다. 최신 스키마에서 "failed to parse inputs -> has_damage", "must be a preset string" 같은 필터 파싱 오류가 나도 엔티티는 동작했다.
+- 커스텀 피해 원인은 만들 수 없다. 보스에 피해 multiplier 0, resistance 255, 스크립트 취소를 모두 걸어도 `self_destruct` 피해로는 죽을 수 있다.
+- 근접 공격만 막고 투사체는 허용하려면 투사체 트리거를 앞에 따로 두고 다음 트리거를 쓴다.
+
+```json
+{ "on_damage": { "filters": { "test": "is_family", "subject": "other", "value": "player" } }, "deals_damage": "no" }
+```
+
+- 진영 간 투사체 통과: `cause: "projectile"` + `on_damage.filters`(`is_family` 또는 `is_owner`, subject `other`) + `"deals_damage": "no"`.
+- 태그별 PvP 차단은 subject self/damager 태그를 `all_of`로 묶는다. 폭발 피해 차단은 `cause: entity_explosion`과 `block_explosion`에 deals_damage no를 건다.
+- 마그마 블록은 `has_damage` 값 `contact`가 동작했지만 열매 덤불 피해도 같이 막았다.
+- `knockback_filters`/`damage_filters`는 `none_of`/`all_of` 목록을 받으며 배열로 여러 개 가능하다.
+- 여러 damage sensor를 동시에 쓰면 간섭한다(그룹의 `hurt`와 `hurt_2` 트리거가 서로 덮어씀). 출력이 두 개 필요하면 스크립트로 감지한다.
+- damage sensor가 피해 취소에 가장 안정적이다. 스크립트로 hurt를 취소해도 몹의 어그로나 피격 효과는 취소되지 않는다. 추락 피해 제거도 `minecraft:damage_sensor`로 한다.
+- 피해 원인(damage cause) 목록은 MS Learn의 addonentitydamagesources 레퍼런스에 있다(출처: ms-learn).
+
+### /kill, 최소 체력, 폭발
+
+- `/kill` `{충돌}`: `/kill`은 피해가 아니라 damage_sensor로 막을 수 없다는 답이 있고, damage_sensor `cause: all` + `deals_damage: false`로 막았다는 보고도 있다. `minecraft:health`에서 `"value":1,"max":1,"min":1`처럼 min을 value/max와 같게 두는 방법은 /kill도 막지만 "died" 메시지는 나온다는 보고가 있다(출처: bedrock-wiki entities/invulnerable-entities). 한 사용자는 min이 동작하지 않았고, 다른 사람은 공식 문서에 `min`이 없다고 했으며, 2026-10-27에는 `health`의 최솟값은 정의하라고 만든 것이 아니라는 답이 나왔다. 대안은 사망 시 복제본을 스폰하는 것이다.
+- `health.min`은 죽지 않게 하지만 디스폰도 하지 않으므로 despawn 컴포넌트가 필요하다. 대안은 resistance 255다. `health.min`에 닿으면 이후 피해를 전혀 받지 않는 버그가 있고(회복하거나 다시 추가해도 영구 무적), 2020년쯤부터 알려졌다는 말이 여러 번 나왔다(한 명은 재현하지 못함). 스크립트 KO 메커니즘: `world.beforeEvents.entityHurt`에서 치명타를 취소하고 `system.run` 안에서 `health.setCurrentValue(1)`, 필터 `{entityFilter: {families: ['dynamic_npc']}}`(families는 배열, `type`은 문자열 하나).
+- 스크립트 `entity.remove()`에 면역인 엔티티는 만들 수 없다.
+- 불사 엔티티가 TNT/폭발에 죽는 문제는 지면 1000블록 위로 옮겨 우회한 사례가 있다. `{단일 보고}`
+- `minecraft:explode`는 `"breaks_blocks": false`면 피해만 주고 블록은 부수지 않는다. `power: 0`이면 효과가 없다. 화염병처럼 불을 퍼뜨리려면 `breaks_blocks: true`가 필요하다.
+- 번개에 아이템이 사라지는 것은 fire_immune로도, damage_sensor로도 막지 못했다.
+
+### 최대 체력, 넉백, 사망 연출
+
+- 최대 체력은 엔티티 JSON에서만 설정한다. 스크립트 setter는 UI를 갱신하지 않는다는 보고가 있다. 플레이어는 `player.json` 그룹에서 `minecraft:health`의 `value`와 `max`를 둘 다 설정(예: 22/22)하고 `player.triggerEvent('evt')`로 발동한다. 이 방식은 `player.json`을 수정하는 다른 애드온과 호환되지 않는다. 아주 높은 체력으로 스폰하면 즉시 죽으니 damage_sensor로 피해를 반감하거나 resistance를 쓴다.
+- 넉백: `knockback_resistance` value 1이면 넉백이 없다. 윈드 차지도 넉백이므로 같은 값으로 막고 `is_pushable:false`로는 막지 못한다. 플레이어에게는 동작하지 않는다는 보고가 있다. 질주 넉백은 따로 적용된다(해결 없음). 공격 넉백을 끄는 컴포넌트는 없으니 `entityHurt` beforeEvent를 취소하고 `applyDamage`를 쓰거나 다음 틱에 속도를 지운다.
+- 무적 프레임 중 피해는 스크립트로 체력을 설정하는 것이 유일한 우회법이다. beforeEvent에서 치명적이지 않은 hurt를 취소하고 체력을 직접 설정하되 치명타는 통과시켜 사망 메시지가 나오게 한다. 피격/사망 소리는 스크립트에 노출되지 않는다.
+- 바닐라 사망 애니메이션 취소: damage_sensor `has_damage fatal`, `deals_damage:false`, 이벤트를 쓰거나 스크립트로 취소한 뒤 `entity.remove()`한다. 몹이 죽을 때 기우는 연출은 쉽게 제거할 수 없다.
+- 경험치 드롭: `"minecraft:experience_reward": {"on_death": "query.last_hit_by_player?5:0"}`. xp_orb를 많이 스폰하기보다 속성에서 경험치를 읽는 엔티티를 스폰해 죽이는 편이 쉽다.
+- 효과 면역은 `minecraft:mob_effect_immunity` `{"mob_effects":["poison"]}`(nautilus 참고)로 한다. 공격으로 거는 효과의 증폭은 JSON으로 설정할 수 없어 스크립트를 쓴다.
+- 플레이어를 해치지 않되 수동적이지 않은 몹은 damage 0도 타격이 들어가므로 강한 Weakness나 creeper처럼 reach multiplier 0을 쓴다.
+- 전투 참고: 치명타는 1.5배이고 `arthropod` family에는 살충 인챈트가 적용된다. `minecraft:cannot_be_attacked`는 1.21.50.25에 추가됐다. 낮 화상은 화염 저항 효과나 유리 투구로 막힌다. 체력이 80을 넘는 탈것의 하트는 멀티플레이어에서 4줄에서 잘리고 흡수 하트는 8칸이 상한이라는 보고가 있다. `{단일 보고}`
+
+## 5. AI, 타기팅, 전투
+
+### 공격 요건
+
+- 공격하는 몹에는 내비게이션(`navigation.walk`), `movement`/`movement.basic`, `follow_range`, 타기팅 goal(`nearest_attackable_target`, `hurt_by_target`), 공격 behavior(`melee_attack`, `melee_box_attack`, `ranged_attack`, `delayed_attack`), `minecraft:attack`이 모두 있어야 한다. 공격 behavior는 대상으로 이동하는 동작을 포함한다. `behavior.move_towards_target`만 있으면 다가갔다가 흥미를 잃는다. 제자리에 서 있는 공격자에도 내비게이션과 길찾기가 필요하다. `{커뮤니티 확인}`
+- 모든 `minecraft:behavior.*`에 `priority`가 필요하며 낮을수록 우선(0이 최고)이다. 낮은 priority의 `look_at_player`는 공격을 멈추게 할 수 있다. 앉은 엔티티가 미끄러지면 sit priority를 follow/interact보다 높인다. `look_at_player`의 `probability` 0.05는 틱마다 평가되므로 눈에 띄게 하려면 0.5로 올린다.
+- 흔한 원인은 Peaceful 난이도, 타깃 필터에 `is_family` 대신 `is_player`를 쓴 경우다.
+- `nearest_attackable_target`에 `entity_types`가 없으면 히트박스에 닿는 모든 것을 공격한다. 도발당하지 않으면 플레이어를 공격하지 않게 하려면 entity_types에서 player를 빼고 `hurt_by_target`을 남긴다. 필터는 `is_family`, `subject: other`, `operator` `!=`로 포함/제외한다.
+- 벽 너머 타기팅은 `"must_see": false`와 큰 `max_dist`, 계속 쫓게 하려면 `must_reach`도 설정한다. 범위는 `minecraft:follow_range`로 제한된다(기본 16, 바닐라 좀비는 16~48 무작위가 하드코딩). `within_radius`는 시뮬레이션 거리를 따라야 하고, `must_see_forget_duration`이 너무 크면 타기팅이 깨질 수 있다. 10~12블록 밖을 못 보면 `follow_range`와 `move_towards_target`을 추가한다.
+- 속도는 `minecraft:movement`(값이 곱해짐)와 melee_attack의 `speed_multiplier`로 정한다. `nearest_attackable_target` 안의 speed multiplier는 효과가 없다.
+- 태그 기반 타기팅의 필터는 하드코딩된 태그 값만 받는다. 속성을 바꿔 제외할 수 없으니 `has_tag` 필터, 스크립트, `hurt_on_condition`을 쓴다. 네이티브 팀 타깃 지원은 없다.
+- 아군끼리 공격 방지는 `behavior.hurt_by_target` 필터에 `is_family` + `not`을 쓴다. 무리 어그로(좀비 피글린식)는 `minecraft:angry`(`broadcast_anger`)다. format 1.26.20에서는 `broadcast_anger`/`broadcast_range`/`broadcast_targets`가 동작하지 않았다는 보고가 있다.
+- `target_distance` 필터는 타깃이 이미 있어야 평가되므로 `nearest_attackable_target`의 선택 범위를 줄이는 데 쓸 수 없다. 같은 종류는 자동으로 제외되지 않고, 빈 `filters`는 모든 것을 노리며, 공격만 준 주민끼리는 서로 싸운다. 약탈 몹이 아군을 노리지 않게 하려면 필터에서 제외한다.
+- 태그가 있는 플레이어를 무시하려면 `has_tag` + `"operator": "!="` 필터를 타기팅에 두고, 같은 필터를 `behavior.stop_attacking_if_target_invalid`(subject target)에도 둔다. `area_attack`도 같은 방식이다. 마스크를 써도 이미 노리던 몹은 계속 공격하고, 방어구에 따라 어그로 거리를 바꾸려 `entity_types` 항목을 두 개 둔 구성은 결과가 불안정했다.
+- 무리 분노를 자기 종류로 제한하려면 `"broadcast_targets": ["family"]`를 쓴다. `minecraft:angry`에도 priority와 필터가 필요하다.
+- `owner_hurt_target`에도 공격 컴포넌트가 필요하다. `hurt_by_target`은 첫 공격자에 고정된다. 투명/웅크린 플레이어를 무시하는 정도는 타기팅 컴포넌트의 multiplier가 정한다.
+- 명령으로 어그로 강제: `damage @s 0 entity_attack entity <target>`(근거리만). 플레이어 family를 커스텀 엔티티에 주면 낙타에 끌려가는 버그가 있다. 플레이어 어그로를 줄이려면(투명화처럼) `player.json`에서 플레이어 family를 바꾸거나 방어구 렌더 트릭을 쓴다.
+
+### 공격 모드와 특수 공격
+
+- 근접/원거리 모드 전환은 `minecraft:target_nearby_sensor`(`inside_range`, `outside_range`, `on_inside_range`/`on_outside_range` 이벤트)로 `melee_mode`/`ranged_mode` 그룹을 바꾼다(blaze, breeze, drowned 참고). 공격 도중 바뀌지 않도록 가드를 둔다.
+- 대상과 거리를 유지하는 전용 컴포넌트는 없다. 같은 `minecraft:target_nearby_sensor`와 컴포넌트 그룹 교체로 이동 값을 바꾼다. 플레이어에게 너무 붙어 공격이 빗나가는 몹은 스크립트가 대상 거리와 시야를 확인해 범위 안이면 작은 넉백이나 `applyImpulse`로 밀어내서 고쳤다. `{단일 보고}`
+- 공격 여러 개는 공격마다 그룹 하나를 두고 전환 시 다른 그룹을 제거한다. `randomize`로 고르고 순찰 모드 전환에 `entity_sensor`를 반복해서 쓰지 않는다(다른 모드가 초기화됨).
+- `delayed_attack`와 `melee_attack`을 한 몹에 같이 쓰지 않는다. `behavior.delayed_attack`의 `on_attack` 이벤트는 발동하지 않는다(버그)이니 타이머 컴포넌트를 쓴다.
+- 시야 없이 쏘기(Breeze식)는 `behavior.ranged_attack` 대신 `behavior.fire_at_target`(`pre_shoot_delay`, `post_shoot_delay`, `attack_cooldown`, `attack_range`, `projectile_def`, `owner_anchor`/`owner_offset`, `target_anchor`/`target_offset`, `ranged_fov`)을 쓴다. `burst_shots`가 없으니 `minecraft:timer`와 그룹 추가 이벤트로 연사한다. wither의 사격은 하드코딩이다.
+- `behavior.ranged_attack`에는 `burst_shots`, `burst_interval`, `charge_charged_trigger`/`charge_shoot_trigger` 같은 연사·충전 설정이 있다. 조준 상태는 `query.facing_target_to_range_attack`으로 읽는다. `ranged_attack`과 `fire_at_target` 모두 약 16블록 밖에서는 쏘지 않았다. `attack_cooldown`은 새 타깃 선택만 막는다. 대상 종류마다 투사체를 바꾸려면 environment_sensor로 다른 shooter 그룹을 추가한다.
+- 대포는 `minecraft:shooter`(`def`, `power`) + `behavior.ranged_attack`이다. `move_around_target`을 같이 쓰면 떨리므로 `target_distance` 필터를 제거한다.
+- 도약은 `behavior.jump_around_target`(`jump_angles`, `prepare_jump_duration`, `jump_cooldown_duration`, `filters` `has_target`, 애니메이션 쿼리 `query.is_jump_goal_jumping`), `behavior.leap_at_target`을 쓴다. `stalk_and_pounce_on_target`은 제한적이다. 스크립트 도약의 `applyImpulse`는 거칠어 텔레포트 기반이 더 부드럽다. `applyImpulse`/`applyKnockback`은 크리에이티브 플레이어에게도 걸리니 게임모드로 거른다.
+- `behavior.sonic_boom`은 warden이 아닌 몹에서 계속 발동하니 priority와 cooldown을 조정하거나 그룹에 넣는다. 창 사용은 `behavior.use_kinetic_weapon`(zombie)이다. 바닐라에는 방패를 쓰는 몹이 없으니 스크립트와 컴포넌트로 만든다.
+- 레이저는 투사체 렉을 피하려고 작은 투명 피해 엔티티를 `summon <entity> ^^^N`으로 줄지어 놓는다.
+- 소리 사냥(warden식)은 warden 런타임 ID로 킁킁대기는 생기지만 `vibration_listener`가 반응하지 않았다(해결 없음).
+- 포탑 시야 원뿔은 시선 벡터와 머리에서 대상까지 벡터의 각 `acos(dot/(|a||b|))`를 FOV의 절반(79/2)과 비교한다. 벡터는 정규화한다. 공격 사거리는 대상 중심이 아니라 히트박스까지 잰다.
+
+### 회피, 시선, 기타 goal
+
+- `behavior.avoid_mob_type`: `target_distance` 필터는 몹에 타깃이 있을 때만 동작하고 회피는 약 3블록 안에서만 일어나는 것 같다. `max_flee`는 동작하지 않는다는 보고가 있다.
+- `behavior.look_at_entity`의 `filters`는 무시된다(가장 가까운 엔티티를 본다). 우회법은 family 필터를 건 nearest_attackable_target + look_at_target이다.
+- 알려진 behavior 버그(2026-08): `move_to_land`는 커스텀 엔티티를 무시하고, `random_look_around_and_sit`는 look time을 무시하며, 수영 내비게이션이 켜져 있으면 `avoid_water`를 무시하고, `behavior.tempt`의 on_start/on_end가 발동하지 않는다. `behavior.lay_egg`는 알 블록이 아이템으로 대체되면 크래시한다. `circle_around_anchor`는 비행 몹에서만 동작한다. `stomp_turtle_egg`는 거북 알에 하드코딩돼 있다.
+- 특정 몹 전용이거나 조건이 있는 behavior: `run_around_like_crazy`는 말 전용, `swell`은 creeper 전용, `dash_action`은 땅에 있어야 하고, `break_blocks`는 mobGriefing이 필요하다. `move_towards_target`은 speed 값을 무시하고, `play_dead`에는 `force_below_health`가 있다. 따라가기는 `follow_mob`/`follow_parent`/`follow_caravan`, 탈것 찾기는 `find_mount`다. 몹이 보는 방향은 이동 방향을 따른다.
+- `spawn_category` 컴포넌트는 쓰이지 않는다(철 골렘은 family `monster`로 노린다). (speculative)
+- 약탈 몹 순찰은 스폰 규칙(대장 다음 추종자)이다. 커스텀 순찰은 `minecraft:patrol_follower` 그룹, `behavior.follow_target_captain`(priority 5, speed_multiplier 0.6, within_radius 64, follow_distance 5), components의 `minecraft:is_illager_captain`으로 만든다. 스폰은 `summon custom:mob ~~~ minecraft:promote_to_illager_captain`과 `minecraft:spawn_as_patrol_follower`다. 습격은 `minecraft:can_join_raid` 컴포넌트가 있고 스폰 규칙에 `mobevent_filter`가 있다.
+- 소환 몹의 타깃 공유: 옛 `vex_copy_target`은 폐기됐다. 땅파기(sniffer식)는 `behavior.random_search_and_dig`(`target_blocks`, `item_table`, `on_*` 이벤트)다.
+- 주민 직업 `{충돌}`: 직업은 하드코딩이라 새 직업을 추가할 수 없다는 보고와, 작업대 지정은 주민 BP에 있다는 2026-11 답이 있다. 주민 번식 음식은 하드코딩이고 커스텀 `behavior.sleep`은 바닐라 침대를 무시한다. 거래 무작위성은 wandering trader 파일을 참고한다.
+- 커스텀 주민 직업 블록은 네이티브 방법이 없다. `move_to_block` + 직업 그룹 이벤트를 쓰고 블록 위치는 스크립트로 저장한다. 거래표를 갱신하려면 디스폰 후 재스폰해야 한다. `minecraft:dweller`로 주민이 침대와 작업대를 차지한다. 거래표는 쉼표 하나만 빠져도 파일 전체가 깨진다(`Failed to load trade table`). 지도 거래는 `exploration_map` 함수의 `destination`(예: `village_taiga`)을 쓴다.
+- mob griefing이 꺼지면 몹이 아이템을 줍지 않는다(1.21.44에서 동작 변경).
+- 박쥐처럼 천장에 매달려 쉬는 동작을 runtime identifier 없이 만드는 방법: 개구리의 `minecraft:behavior.croak`을 필터와 함께 재사용한다(예: `duration` 4.5초, `interval` 10~20초, `filters`의 `all_of`에 `in_water` false와 `is_underground` true). BP 애니메이션이나 애니메이션 컨트롤러가 `query.is_croaking`을 보고 명령(예: levitation)으로 몹을 제자리에 붙잡고 쉬는 애니메이션을 재생한다. 천장에서는 동작하고, 벽 중간에서 쉬게 하려면 스크립트 레이캐스트가 필요하다. `{단일 보고}`
+
+## 6. 이동, 내비게이션, 길찾기, 물리
+
+### 턱 오르기와 점프
+
+- `minecraft:variable_max_auto_step`은 Java의 stepHeight에 해당한다. 아래처럼 쓰며 0.5625는 반 블록, 1.0은 한 블록이다. 1.2 정도면 탈것도 블록을 오른다. `minecraft:is_stackable`은 오르기를 막는다. 1.20부터 있는 컴포넌트이며, 탄 상태에서 오르려면 세 값을 모두 설정해야 한다. 1.6을 넘기면 울타리를 넘고 camel은 1.5625를 쓴다. `{커뮤니티 확인}`
+
+```json
+"minecraft:variable_max_auto_step": { "base_value": 1.5625, "controlled_value": 1.5625, "jump_prevented_value": 0.5625 }
+```
+
+- `can_climb`은 그냥 쓰면 자동 점프도 벽 오르기도 주지 않는다. 벽 오르기에는 `navigation.climb` + `can_climb`이 필요하고 spider 런타임 ID는 충돌 박스도 바꾼다.
+- `jump.static` `{충돌}`: `navigation.walk` `can_jump: true`인데 1블록 턱에 오르지 않는 몹에는 `minecraft:jump.static`이 필요하다는 보고가 있고, 2026-04에 `jump.static`을 쓰던 엔티티가 오르기를 멈춰 `"minecraft:variable_max_auto_step": {}`로 고쳤다는 보고도 있다. `minecraft:jump.dynamic`은 동작하지 않았다. 빠르게 길을 찾는 몹의 떨림이 `jump.static`을 다시 넣자 멈췄다는 보고도 있다. `{단일 보고}`
+- 탈것이 반 블록에 오르려면 horse.json을 복사할 때 `minecraft:horse.jump_strength`(그리고 `input_ground_controlled` + rideable)가 필요하다. follow_owner 엔티티가 1블록 턱 앞에서 제자리 점프하면 owner 필터를 건 `follow_mob`이나 `variable_max_auto_step`을 쓴다. 크게 키운 네발 짐승은 기준 피벗이 너무 높으면 근접 공격이 빗나가고 블록을 잘 오르지 못한다.
+
+### 길찾기
+
+- 바닐라 길찾기 범위는 약 16블록이다. 먼 경로는 단계별로 옮기는 타깃이나 체크포인트를 둔다. `follow_range`로는 늘지 않는다.
+- 목적지로 걷게 하려면 목적지에 투명 타깃 엔티티를 스폰하고 몹이 그것을 노리게 한다. 스크립트에는 길찾기 API가 없다. 대신 `if block ^ ^ ^0.25 air`로 장애물을 확인하며 facing 텔레포트로 조종하거나 경로를 따라 `applyKnockback`/`applyImpulse`를 준다.
+- `behavior.move_to_block`은 권장되는 경로/웨이포인트 도구다. 블록을 웨이포인트로 놓고 `on_reach`에서 그룹을 바꿔 다음 블록 종류를 노리게 하며, 최우선순위로 두어 떨림을 막는다. 제한은 다음과 같다.
+  - 약 20블록 안만 감지한다(64는 너무 큼). 목록이 크거나 주변 블록이 많으면 아주 느리다(동굴에서 30~60초). 21개 목록은 실패했다.
+  - 충돌 박스가 `goal_radius`보다 크면 바로 앞에서 멈춘다. 충돌 박스를 줄이고 `custom_hit_test`를 쓰거나 도착 시 컴포넌트를 제거한다.
+  - flower_pot, cauldron, hopper, brewing_stand, cake는 대상이 되지 않았다. 블록 아이템이 없는 커스텀 블록도 실패할 수 있다.
+  - 아이템과 ID를 공유하는 블록은 `tile.` 접두사(`tile.ns:block`)로 잡히지만 `replace_block_item`을 쓰는 블록은 엔티티가 무시한다(`behavior.avoid_block`도).
+  - 태그 형식 `"tags": "q.any_tag('x')"`는 move_to_block에서 문서화되어 있지 않다(`behavior.tempt`의 `items`에서는 최신 버전에서 동작).
+  - 수중 엔티티는 y 거리를 키워도 위아래로 잘 움직이지 못한다(육상 몹과 `minecraft:flocking` 물고기는 동작). 임시책은 `goal_radius`를 키우는 것이다. 내비게이션의 breaching이 원인으로 의심돼 껐고(끄면 돌고래가 망가진다는 보고), 드라운드도 물속에서 위로 가는 길찾기에 비슷한 문제가 있다. `{단일 보고}`
+  - 문 열기는 `move_to_block` + `on_reach`, 벌처럼 끌리게 하려면 `move_to_block` + 스폰 시 설정하는 `minecraft:home`을 쓴다.
+- `minecraft:preferred_path`: `default_block_cost`, `jump_cost`(높을수록 덜 선택되고 1이 가장 선호), `preferred_path_blocks:[{blocks,cost}]`, `max_fall_blocks`. iron golem이 쓴다. 이 컴포넌트를 가진 몹은 공격 중에도 비용이 낮은 블록을 벗어나지 않았다는 보고가 두 건 있다.
+- 길찾기 버그와 제한: 1.21.114에서 커스텀 문을 통과하는 길찾기가 실패했고, 흙길 위 길찾기 문제는 MCPE-160960이다. 큰 히트박스 몹이 벽을 따라 움직이는 문제는 해결되지 않았다. 불을 피하게 하려면 내비게이션의 `avoid_damage_blocks`를 쓴다.
+- `navigation.walk.blocks_to_avoid`는 `[{"tags": "query.any_tag('trapdoors')"}]`로 태그 기준 회피가 된다. 블록을 통과하게 하는 것은 불가능하다. `behavior.mount_pathing`은 탄 상태에서도 길을 찾지만 플레이어가 조종하지 않을 때만이다.
+
+### 물, 비행, 수영
+
+- 가라앉아 익사하게 하려면 `behavior.float`를 제거하거나 `navigation.*`에 `can_sink: true`를 준다. 블록을 뚫는 수중 몹에는 `underwater_movement` + `breathes_water`/`breathes_air`, `minecraft:physics` `has_gravity: true`(오징어/물고기 참고)가 필요하다.
+- 물에 갇힌 비행 엔티티는 `minecraft:underwater_movement`(value 0.5, max 0.5), `minecraft:floats_in_liquid`, `minecraft:water_movement`(drag_factor 0.8)로 푼다.
+- 비행 + 수영(parrot 기반)은 `minecraft:environment_sensor`로 비행 그룹과 수중 이동 그룹을 바꾼다. 걷기 + 비행은 parrot 복사가 템플릿이다. 커스텀 비행 몹은 phantom 행동을 복사하거나 틱마다 `entity.tryTeleport`로 움직인다. 비행 속도 API는 없고 speed 효과는 듣지 않으며 반복 `applyImpulse`/`applyKnockback`은 동작한다.
+- 떠 있는 말: `behavior.float`(priority 0), `navigation.walk`(`can_path_over_water`, `avoid_water`, `avoid_damage_blocks`), `minecraft:physics`. `minecraft:buoyant`는 배 같은 액체 위 부유용이다.
+- 수영 상태 쿼리: 육지는 `!query.is_in_water && query.is_on_ground`, 수영은 `query.is_in_water && !query.is_on_ground`. 돌고래처럼 수영하며 방향을 맞추는 것은 컴포넌트가 아니라 애니메이션 수학이다(bedrock-samples의 dolphin.animation.json).
+- 비행 방식은 바닐라 조합을 복사한다: parrot(날기), ghast(떠다니기), bee/allay(호버링), phantom(활공). 그 밖의 이동 참고: 수면 위로 뛰어오르기는 돌고래의 `behavior.random_breach`, 용암 걷기는 strider식 구성, 헤엄은 drowned 복사, 부유는 levitation 효과 트릭이다. 어른 몹의 `move_to_water`는 수정이 필요했다.
+- 중력이 없는 몹에서 `query.is_on_ground`가 참으로 나오는 버그 보고가 있다. `{단일 보고}`
+- Happy Ghast 업데이트 이후 떠다니는 몹이 진행 방향을 보지 않으면 `minecraft:body_rotation_always_follows_head`를 시도한다. 돌고래의 은총에 해당하는 컴포넌트는 없다.
+
+### 밀림, 물리
+
+- 피스톤이 미는 블록 위에 선 엔티티는 pushable 컴포넌트 없이도 움직인다. `minecraft:pushable`은 1.26.10부터 파싱되지 않는다. 우회: `world.afterEvents.pistonActivate`, `piston.getAttachedBlocksLocations()`, 다이나믹 프로퍼티에 저장한 위치로 되돌리는 텔레포트.
+- 물 흐름은 pushable false로 막지 못하고 `has_gravity false`면 떠내려간다. 틱마다 텔레포트하는 것이 유일한 해결책이다.
+- 드리프트는 수직 관성 때문이다. `minecraft:friction_modifier`와 `uses_uniform_air_drag`는 있지만 액체 drag 컴포넌트와 XZ 감속 컴포넌트는 없다.
+- 공 물리(1.26.30): `minecraft:bounciness`, `friction_modifier`, `air_drag_modifier`, `buoyant`(movement_type "bobbing"), `pushable_by_entity` 프리셋(`push_mode: "ball"`, 차기 속도 필드). 문서가 늦다.
+- 이동 정지는 movement 값 0이다(0이면 몹이 씰룩거린다). 스크립트는 `Entity.clearVelocity()`다.
+- 블록처럼 행동(회전/배치)은 `minecraft:body_rotation_blocked`와 `minecraft:rotation_axis_aligned`로 한다. `rotation_axis_aligned`는 90도 단위로 고정되고 움직이는 몹에서는 이동을 깨뜨리니, 그때는 `-q.body_y_rotation` 애니메이션으로 시각적으로만 고정한다. facing 텔레포트로 즉시 회전시킬 수 있지만 개구리 회전은 tp로 고정되지 않았고(북쪽 yaw 180), `max_turn`은 효과가 없었다. 텔레포트 보간은 끌 수 없고 애니메이션으로 보정할 뿐이다.
+- `rail_movement` 엔티티는 레일 위로 들리므로 keep-velocity 옵션을 준 `tryTeleport`로 맞춘다. 포털 차단용 `minecraft:dimension_bound`는 양쪽 차원 모두에 영향을 준다.
+- brittle ice 위를 깨뜨리지 않고 걷게 하려면 커스텀 엔티티에 `minecraft:can_stand_on_brittle_ice`를 준다는 답이 있다. bedrock-samples 엔티티 파일에는 아직 나오지 않는다. `{단일 보고}`
+
+## 7. 탑승(rideable)과 좌석
+
+- 지면 조종은 `minecraft:input_ground_controlled`이고 `seat_count`와 `seats[].position`(0,0,0은 바닥)을 쓴다. 좌석 추가는 Blockbench가 아니라 JSON에서 한다. `min_rider_count/max_rider_count`, `family_types`로 탈 수 있는 대상을 정한다(제거하지 않으면 좀비가 말을 탄다). `getRiders` 순서는 좌석 순서와 같다.
+- 몹을 말에 태우려면 말의 `family_types`에 맞는 family가 있어야 하며, 없으면 "riders that did not meet ride conditions"가 난다. hoglin 좌석 위치 참고값은 `[0, 1.35, -0.2]`다.
+- 이벤트로 하차시킬 수는 없으니 `/ride ... stop_riding`을 쓴다. 붙잡기는 `/ride ... start_riding ... teleport_rider`로 한다. 보트에 타지 못하게 하려면 컨트롤러로 탑승을 감지해 텔레포트한다. 광산 수레 끌어당김에는 필터가 없으니 `passenger_max_width`로 넓은 몹을 막는다.
+- `on_rider_enter_event`/`on_rider_exit_event`는 `seats` 항목 안이 아니라 `minecraft:rideable` 컴포넌트 자체에 둔다(약 1.21.100 필요).
+- 좌석의 `third_person_camera_radius`(1 이상 64 이하, 3인칭 카메라 거리)와 `camera_relax_distance_smoothing`은 Windows 1.26.65.1에서 동작을 확인했다. 범위 밖 값은 format 1.26.60에서 엔티티를 거부하고 1.26.50에서는 조용히 무시된다([17절](./scripts-and-validation.mdx#새-멤버)) `{실측}`.
+- 여러 좌석 탈것이 움직이지 않으면 `minecraft:rideable`에 `controlling_seat`를 설정한다(먼저 앉은 사람이 운전자가 된다).
+- 탑승자가 탈것을 조종하게 하려면 Chicken Jockey 코드를 복사하고 탑승자 회전을 잠근다. `body_rotation_always_follows_head`로 탈것이 탑승자 시선을 따라 돈다. 비 플레이어 탑승자의 조종은 해결되지 않았다.
+- 커스텀 탈것이 일정 각도를 넘으면 회전이 튄다(`lock_rider_rotation`/`minecraft:rotation_locked_to_vehicle`도 튀거나 느림). 해결책을 찾지 못했다.
+- `rider_can_select_entity`는 탈것을 때릴 수 있게 하므로 damage sensor로 취소한다. 키 큰 탑승 엔티티에는 `rider_can_interact`, `custom_hit_test`를 쓴다. 생존 모드에서는 약 6블록 높이 이상 타격이 등록되지 않는다.
+- 물에 들어가면 하차하는 문제는 좌석을 높여야 했다. 월드를 다시 불러오면 하차할 수 있으니 센서로 감지해 더미를 재스폰하고 다시 태운다.
+- 좌석이 원점에서 약 5.8블록 넘게 멀면 엔티티 인벤토리가 즉시 닫힌다(거리 검사, 해결책 없음). 탑승자의 `is_collidable`이 탈것을 밀어내는 문제도 `minecraft:physics`로 끄지 못했다.
+- 고정 좌석 여러 개는 좌석을 가진 본체와 미리 스폰한 탑승 엔티티를 쓴다. 회전 포탑은 자식 엔티티를 본체의 탑승자로 두고 플레이어를 포탑에 태운다.
+- 플레이어에게 엔티티를 태우려면 `/ride`와 parrot 계열 family(`parrot_tame`)를 쓰거나 `player.json` rideable을 수정한다. 위치와 회전은 `player.json` rideable이 정한다. 물고기 몹은 다른 엔티티를 탈 수 없다(하드코딩). 탄 엔티티는 공격, 인계철선, 피스톤, 압력판, 흐르는 물에 취약하다. 탑승자는 밀리지 않고 1인칭에서 렌더링되지 않는다. 2026-11-15에도 parrot식 좌석 엔티티는 `player.entity.json`과 렌더 컨트롤러를 고쳐도 1인칭에서 보이지 않았고, 제안된 대안은 어태처블(아이템이 있어야 함)이었다.
+- 몹을 한자리에 붙잡아 두려면 보이지 않는 좌석 엔티티에 태우고 좌석을 주기적으로(1초마다) 제자리로 옮긴다. 허스크, 여우, NPC, 주민, 알레이가 이렇게 앉은 채 돌아다니지 않았다. `{실측}`(2026-11-17, 출처: repo-guide)
+- 좀비 기수: `/ride ... start_riding ... teleport_rider`는 어른 좀비에게 실패하고 아기 좀비만 된다. 아기 피글린만 호글린을 탄다. Camel husk(1.21.130)는 `/summon minecraft:camel_husk ~ ~ ~ ~ ~ minecraft:spawn_with_rider`로 소환한다.
+- 말 체력 바 숨기기는 `/hud @s hide horse_health`(되돌리기 `/hud @s reset horse_health`) 또는 체력 value=max=min=1이다. 바닐라 말/낙타/돼지 좌석 위치는 행동 파일에서만 바뀐다. 리드 위치는 모델에 `lead` 로케이터를 추가한다.
+- 배/광산 수레가 엔티티를 태우지 않게 하려면 warden 런타임 ID를 쓰거나 폭을 1.375보다 크게 한다.
+- 광산 수레식 탈것은 `runtime_identifier: minecraft:minecart` + `minecraft:rail_movement`다. 곡선에서는 애니메이션으로 `q.body_y_rotation`(+90/180/270 오프셋)에 맞춰 루트 뼈를 돌린다. 큰 기차는 스크립트 + 베지어 스플라인을 권한다.
+- 비행 탈것 WASD 조종은 `minecraft:free_camera_controlled` + 애니메이션 쿼리(해결 안 됨), 탑승자 시선을 따라 시각적으로 돌리기는 `q.rider_head_x_rotation(0)`(좌석 인덱스 인자)을 쓴다. 조종 가능한 거미 탈것의 오르기는 불가능하다. 2026-11에 공유된 비행 탈것 패턴은 탄 동안 땅 이동 모드로 두고 시선 pitch에 따라 levitation이나 slow falling 효과를 주는 것이다.
+- `can_power_jump` `{충돌}`: 점프할 때 하차를 일으켰다는 보고와 이것으로 만든 탱크가 동작했다는 보고가 있다.
+- 커스텀 안장 아이템 표시는 재접속하면 사라지고 `minecraft:saddle`만 유지된다. 안장이 보이지 않으면 BP의 `minecraft:is_saddled`를 확인한다.
+- 소유자만 탈 수 있는 테이밍 탈것은 "탑승자가 주인" JSON 필터가 없으니 스크립트를 쓴다. Happy ghast/ghastling은 서서 탈 수 있는 이동 플랫폼이고 `"minecraft:is_collidable": {}`로 위에 설 수 있다.
+
+## 8. 투사체
+
+### 컴포넌트와 runtime_identifier
+
+- 기본 피해:
+
+```json
+"minecraft:projectile": {
+  "on_hit": { "impact_damage": { "damage": 6, "knockback": true, "destroy_on_hit": true }, "stick_in_ground": {} },
+  "power": 6.7
+}
+```
+
+  줍지 못하는 화살은 `remove_on_hit`/stick-in-ground를 쓴다.
+- 바닐라 arrow.json의 `damage`는 0이고 실제 피해는 `power_multiplier`가 곱해져 나온다. 투사체도 엔티티라 모델은 geometry만 있으면 되지만, 메시(평면 텍스처) 모델은 엔티티에서 지원되지 않는다.
+- 바닐라 fireball은 `is_summonable`이 false라 `/summon`할 수 없다. 투사체 `shoot_sound`는 동작하지 않는 것으로 보이고 `hit_sound`/`hit_ground_sound`는 동작한다. 아이템으로 쏘는 투사체는 아이템 정의와 스크립트 중 한 곳에서만 만든다(양쪽에서 만들면 두 개 스폰된다).
+- 충돌 박스 없는 투사체도 피해를 준다. 크기 0인 박스로 취급되며 맞힘 여유가 틱당 0.05씩 최대 0.3블록까지 커진다. `on_hit`은 충돌 박스 없이도 발생한다. 반대로 `collision_box`를 1블록 넘게 키워도 맞힘 범위는 커지지 않는다.
+- runtime_identifier 영향:
+  - `minecraft:arrow`는 중력 0이 제대로 동작하는 유일한 경우다. owner가 존중되고 방향도 맞다.
+  - `minecraft:snowball`은 블록 배치 방해와 포물선 문제를 고치지만 다른 컴포넌트를 깨뜨린다. 스크립트에서 owner를 무시한다(damagingEntity가 투사체가 됨). 몹이 사수에게만 어그로를 갖는 데는 snowball이 필요했다는 보고도 있다. `{충돌}`
+  - 바닐라 fireball 복제는 `"runtime_identifier":"arrow"`를 포함한 fireball.json과 클라이언트 엔티티를 복사한다. 스폰하자마자 터지는 커스텀 드래곤 화염구는 `"runtime_identifier": "minecraft:dragon_fireball"`로 고쳐졌다.
+  - 투사체 `isolated_physics`는 바닐라 투사체 런타임 ID와 함께 쓰면 효과가 없다(프리뷰 content 오류).
+- 런타임 ID가 필요한 컴포넌트가 따로 있으나 목록은 알려지지 않았다. 가능하면 runtime_identifier를 피한다.
+- 직선 비행은 중력 0 + `inertia`, 물속 감속은 `liquid_inertia`다. homing 플래그는 동작하지 않았다.
+- `ignored_entities` `{충돌}`: 바닐라 ID에는 동작하지만 커스텀 ID에는 불안정했다(실험적). 확실한 우회법은 방패 엔티티에 바닐라 `runtime_identifier`를 주고 그 바닐라 ID를 넣는 것이다. 다른 사용자는 format 1.21.40/1.26.0에서 커스텀 ID도 동작했다고 했다.
+- 방패를 통과할 때 일찍 터지는 문제는 터지지 않는 투사체 그룹으로 시작해(`minecraft:entity_spawned`에서 0.1~0.3초 타이머) 터지는 그룹으로 바꾼다.
+- 명중 시 폭발은 그룹 안의 `minecraft:explode`로 하되 흑요석과 기반암 파괴는 막을 수 없었다. `minecraft:shooter` `power` 0.2는 "즉시 제거" 버그를 냈다. `impact_damage.catch_fire`는 화염 면역 몹이 피해를 받지 않게 한다.
+- 반사: `minecraft:reflect_projectiles`(`azimuth_angle`, `reflection_scale`)는 커스텀 투사체를 반사하지 않았다. 투사체 `reflect_on_hurt`도 있다.
+- `definition_event` on_hit은 엔티티 명중에서 발동하지 않을 수 있으니 스크립트 투사체 명중 이벤트를 쓴다. 투사체 충돌은 RP에서 감지할 수 없으니 스크립트로 속성을 설정한다.
+- 2026년 8월쯤 정식 패치부터 투사체 피해가 속도에 비례한다(power 50 넘는 투사체가 약 6에서 100 이상으로 뛰었다). 스크립트로 고정 피해를 준다. 연사 총은 피해 면역 틱 때문에 맞힘을 잃으므로 면역을 무시하는 override 피해를 쓴다.
+- 화살 넉백은 커스텀 투사체나 명중 시 스크립트로 준다. 태그가 있는 플레이어를 통과시키려면 `player.json` damage_sensor에 `has_tag` 필터를 쓴다. `skin_id` 변형 투사체를 쏘려면 엔티티 파일을 따로 만든다. 투사체는 시각적으로 완벽히 동기화되지 않아 닿지 않은 것처럼 보이는 대상에 "맞고" 사라질 수 있다.
+- `minecraft:projectile`의 `offset`/`anchor`는 업데이트 후 동작이 바뀌었다는 보고가 있다. 그룹 안의 `offset`은 원거리 공격 몹이 공중에서 떨어지고 충돌을 잃게 한 원인이었다. `minecraft:shooter`의 커스텀 소리는 버그가 있다.
+
+### 방향
+
+- 진행 방향을 보게 하려면 arrow처럼 애니메이션이 필요하다. 뼈 `body` 회전 `["variable.shake_power - query.target_x_rotation","-query.target_y_rotation",0]` 또는 `["query.target_x_rotation","query.target_y_rotation",0]`, 클라이언트 엔티티 `animations`에 `anim.arrow.target_rotation`을 둔다. arrow.animation.json을 복사한다. `body_x_rotation`이 아니라 `target_x/y_rotation`을 쓴다. 수직 사격에서 `target_y_rotation`이 동작하지 않았다는 보고가 있다. 아래로 쏠 때 x 회전 부호가 뒤집히는 문제는 MS Learn이 설명하는 격리 투사체 물리 방식으로 해결했다는 보고가 있다. 2D 스프라이트를 화면에 평면으로 고정하는 것은 파티클로만 된다.
+- 스크립트로 스폰한 투사체는 `shoot()` 전에 `projectile.setRotation({x: player.getRotation().x, y: player.getRotation().y})`를 한다. 런타임 ID가 필요하고 착지 후 초기화된다.
+
+### 스크립트 발사
+
+```javascript
+const proj = entity.getComponent('projectile');
+proj.owner = player;
+proj.shoot({ x: v.x * 1.5, y: v.y * 1.5, z: v.z * 1.5 });
+```
+
+- 방향은 `player.getHeadLocation()`/`getViewDirection()`에서 계산한다. owner를 설정하면 사수가 맞지 않고 몹이 owner에게 어그로를 갖는다. `applyImpulse`보다 `shoot`을 쓴다. 변환된 투사체가 운동량을 잃으면 속도를 저장했다가 `projectile.shoot()`한다.
+- 커스텀 투사체의 `iconcrack` 명중 파티클은 아틀라스 텍스처가 잘못 나온다(해결 안 됨).
+- 창 같은 투사체(재블린)는 snowball 런타임 ID가 삼지창처럼 지속되지 않고 trident 런타임 ID는 다른 동작을 깨뜨린다. 땅에 박혀 있는 동안 약 30초마다 죽이고 다시 스폰하는 타이머로 우회한다.

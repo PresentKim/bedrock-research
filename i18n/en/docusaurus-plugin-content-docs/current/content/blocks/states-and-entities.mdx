@@ -1,0 +1,135 @@
+---
+title: "Blocks: states, multi-block, block entities"
+description: Block states, traits and permutation rules, multi-block structures spanning several cells, and storing data with block entities, containers and dynamic properties.
+sidebar_position: 2
+sources:
+  - private-research
+  - bedrock-wiki
+  - ms-learn
+  - bedrock-samples
+  - repo-guide
+---
+
+# Blocks: states, multi-block, block entities
+
+Sections 4–6 of [Blocks](./index.mdx). The key summary and the other sections are listed in that page's map.
+
+## 4. States, traits, permutations
+
+### States
+
+States are defined in `description.states` and read with `q.block_state('ns:name')`.
+
+```json
+"description": {
+  "identifier": "wiki:crop",
+  "states": {
+    "wiki:growth": { "values": { "min": 0, "max": 7 } },
+    "wiki:kind": [ "a", "b" ]
+  }
+},
+"permutations": [
+  { "condition": "q.block_state('wiki:growth') < 7",
+    "components": { "minecraft:tick": { "interval_range": [ 20, 40 ] } } }
+]
+```
+
+- State names need a namespace (`gen:type`). Without it, `Identifier must have a namespace / Failed to create Block State Description` appears. At most 16 values per state, and if you need more, use two states.
+- Bitmask: to attach 6 faces like moss/sculk vines, set faces to 1,2,4,8,16,32 and use sums 1-63.
+- A block always creates every permutation of its states. You cannot reuse vanilla states that have fewer values. A changed state in an existing world updates only when it ticks.
+- Block components are not saved. Components are derived from the permutation (identifier + state values), and the only thing saved is the queued tick of `minecraft:tick`. There is no `block.setTexture`. To change geometry with scripts, tie permutations to a state and use `block.setPermutation`.
+- Script API: many state values are strings (`turtle_egg_count: "one_egg"`). `BlockStates.get(name).validValues` gives `[]` for flattened legacy types (`stone_type`, `sand_type` and so on). `BlockPermutation.getAllStates()` gives only current values. Deprecated states (`color`, `old_log_type`) are also exposed for compatibility.
+- States are local to the block type. Generating every combination creates permutations that do not exist, so try `BlockPermutation#withState` and skip failures. Internal blocks that are in the palette but not in the metadata: chalkboard, client_request_placeholder_block, deprecated_anvil, deprecated_purpur_block_1/2, end_gateway, glowingobsidian, info_update, info_update2, invisible_bedrock, moving_block, netherreactor, reserved6, stonecutter.
+- Item data values work in `testfor`/`give` but block data values do not. Block aux IDs are fixed and item numeric IDs are assigned at runtime. Command autocomplete renumbers numeric state values from 0 (MCPE-236301).
+
+### Permutation rules and limits
+
+- Components may overlap between permutations or with the base, but do not repeat the same condition. Permutations can be separate by feature (rotation 4 + texture 2) and need not be a Cartesian product. Conditions can use `&&`, `||` and parentheses, and can see only their own states (not neighbors).
+- Limits: at most 65,536 permutations per block type (there is also a separate second limit, and vanilla is about 16,000). One add-on can register up to 32,767 blocks including vanilla. There is also a world-wide permutation warning (one add-on 40k, about 93,220). Connecting texture blocks exceed the limit, so map one numeric state to an X,Y grid or use entities.
+- States vs separate blocks: one opinion is that there is no performance difference, and another is that separate blocks are better for redstone and lighting. Decide by whether each variant needs its own item. Traits probably count toward the permutation count like states.
+
+### Direction traits
+
+```json
+"traits": {
+  "minecraft:placement_direction": { "enabled_states": [ "minecraft:cardinal_direction" ], "y_rotation_offset": 180 },
+  "minecraft:placement_position": { "enabled_states": [ "minecraft:block_face" ] }
+}
+```
+
+Using `q.block_state('minecraft:block_face')` without the trait gives `making use of non-registered block state`.
+
+- `placement_direction` (`minecraft:cardinal_direction` N/E/S/W or `minecraft:facing_direction`) follows the direction the player looks, furnace style. `placement_position` (`minecraft:block_face`, `minecraft:vertical_half`) follows the clicked face, log/pillar style. Make the model front face north and give `y_rotation_offset: 180`. `y_rotation_offset` is supported only for some hardcoded `enabled_states`. With corner+cardinal it fails if cardinal is not included (MCPE-240709).
+- For pillar rotation permutations, depending on `q.block_state('minecraft:block_face')`, give `minecraft:transformation` rotation west/east `[0,0,90]`, north/south `[90,0,0]`, up/down `[0,0,0]`.
+- Placing a `block_face` trait block with `/setblock` gives the default `down` (the vanilla item frame is the same). A cardinal block also faces differently than when placed by hand, so specify the state explicitly. The `cardinal_direction` order (NWSE) differs from expectations, so west is not -90/270.
+- 16-way rotation `minecraft:sixteen_way_rotation` / `n_way_visual_rotation` was confirmed in the 2026-08-04 stable release. It cannot be used inside permutations, and a permutation that overrides geometry removes it. It does not work with hardcoded full-block models. The bug where the rotation was not visible to remote players/BDS/Realms (MCPE-241952) was reportedly fixed in 26.60.28/29, but reports that it does not work on Realms remain. It does not follow structure rotation (MCPE-243539).
+- Random rotation: a lily pad style texture gets position-based random rotation with the material instance `"isotropic": true`. To randomize per placement, use `e.permutationToPlace = e.permutationToPlace.withState("minecraft:cardinal_direction", directions[Math.floor(Math.random()*4)])` in `beforeOnPlayerPlace`.
+- Custom directional blocks with state-based rotation rotate wrongly when saved in a structure and rotated. Pipe/connection blocks placed by scripts need their connection state recomputed after loading a structure (unresolved).
+
+### Connection and stair traits
+
+- `minecraft:connection` trait: `enabled_states: ["minecraft:cardinal_connections"]` adds the automatically managed `minecraft:connection_north/south/east/west` states. It can be used in `bone_visibility` or permutations without scripts and is reflected faster than the script method. There are no up/down connections, and it cannot be limited to similar blocks or tags. It connects to vanilla full blocks, custom blocks without `connection_rule`, and blocks with the `minecraft:has_fence_connections` tag under a rule other than "none". Using `y_rotation_offset` breaks connections with blocks that have no offset. Putting a connection trait or the `has_fence_connections` tag in a permutation crashes the game (MCPE-236302).
+
+```json
+"minecraft:geometry": {
+  "identifier": "geometry.fence",
+  "bone_visibility": { "north": "q.block_state('minecraft:connection_north')", "centre": "true" }
+}
+```
+
+- `minecraft:corner_and_cardinal_direction` is used as an enabled state of `placement_direction`, with 4 directions x 5 corners (none, inner_left, outer_left, inner_right, outer_right) = 20 permutations, and adds a `minecraft:corner` state. For `blocks_to_corner_with` give a list of block IDs or `{"tags":"q.any_tag('mytag')"}`. There is no `minecraft:cornerable_block` tag, so use a custom tag or your own ID. Connecting with vanilla stairs needed the Beta APIs experiment in 26.0, and a non-connecting bug remained in 2026-04. The bug where corner became none next to an inner piece (MCPE-232019) was fixed in 26.10.
+- `minecraft:vertical_half` is a `placement_position` enabled state that decides top/bottom of a slab.
+
+## 5. Multi-block
+
+```json
+"traits": { "minecraft:multi_block": { "enabled_states": [ "minecraft:multi_block_part" ], "parts": 2, "direction": "up" } }
+```
+
+(Source: ms-learn multi-blocks, bedrock-wiki multi-blocks)
+
+- Stabilization history (some `{conflict}`): vertical multi-block was due to be stable in 1.26.40 but was dropped, and Mojang said it is stable in the 1.26.50 release. Horizontal multi-block (beds) went through the 1.26.40 Preview experiment and became stable in 26.50. The final stable release is taken to be 26.50.
+- Requirements and limits: `minecraft:movable` must be defined (immovable or popped, piston movement is not supported). `placement_filter`, `replaceable`, `random_offset`, `movable`, `precipitation_interactions` and `minecraft:block_entity` are root only (putting them in a permutation gives `Component ... is not valid in multi block permutations`). block_entity became valid again around 1.26.50 and one is attached per part. Putting `precipitation_interactions` in a permutation makes the whole block fail to load from 26.30.25. For direction traits only `cardinal_direction` works (connection, placement_position and n-way are not supported).
+- Direction: if `placement_direction` turns on `cardinal_direction`, the trait's `direction` is ignored and it follows the placement direction (including `y_rotation_offset`). Only one axis is supported, so make 3D/multi-axis with scripts.
+- Behavior: placing the base part places the rest. Placing a non-base part with `setblock`/`fill` fails (fixed 2026-03-11). Breaking any part breaks them all, and only the loot of the part broken first drops. To make loot differ per part, put the loot in a permutation conditioned on `q.block_state('minecraft:multi_block_part')`. `onBreak` fires once and `onPlayerBreak` does not fire. Non-base parts skip the entity collision check on placement. Each part counts as one pending tick.
+- State changes: from 2026-05 (around 1.26.20), the states of all parts must be changed in the same tick, and changing only part 0 breaks the block. Mojang said that setting one part at a time with scripts/commands was blocked on purpose. `permutationToPlace` in `beforeOnPlayerPlace` updates all parts.
+- Scripts: `block.setType(typeId)` places the default permutation (the first part) and creates the whole thing. `setPermutation()` places only one part, and writing to part 0 creates only a ghost part on the client. To change states, set each part with `block.getParts()` (order guaranteed).
+
+```javascript
+part.setPermutation(BlockPermutation.resolve(part.typeId, {
+  ...states,
+  "minecraft:multi_block_part": part.permutation.getState("minecraft:multi_block_part"),
+}));
+```
+
+  `getParts()` returned part 0, then part 1, and this code changed the state of both parts together. Writing `part.getState(...)` gives `TypeError: not a function` because `Block` has no `getState` `{measured}` ([record](../../design/content-rendering-claims.mdx#11-wiki-example-measurements)).
+
+  In a random tick, read `minecraft:multi_block_part` and skip if it is not 0. The vanilla door is a legacy method that changes only the upper state.
+- Block entities and inventory: each part gets a separate block entity and they are not synced (the vanilla double chest is also 2 linked entities). There is no way to detect inventory changes, so there is a duplication risk when two players use different parts.
+- Other bugs: a part with its selection box turned off is treated as 16x16x16 in outline calculation. Running `fill ... replace bed[...]` in chat with a custom multi-block can crash. A multi-block that defines geometry/materials only in permutations gives an error if the root has `minecraft:flower_pottable` (MCPE-237910). Mojang said it intends multi-block + voxel shape to be used for outlines beyond block bounds.
+
+## 6. Block entities, containers, dynamic properties
+
+- `minecraft:block_entity` arrived in Preview 26.30.28. Experimental in 26.40, and in 26.50 the block entity itself (dynamic property storage) is no longer experimental while `container {slot_count}` is still experimental in 2026-11 (it needs Upcoming Creator Features and format 1.26.20 or higher, and in a world created without the toggle it disappears from creative). The UI is barrel style only (modifiable with JSON UI), with no chest rendering and no hopper suction. The container title is `title` inside container (a localization key or a plain string for testing).
+- What cannot be done: falling blocks (the hardcoded `minecraft:falling_block` entity) and animations. A chest opening animation is imitated by changing geometry in steps with states and permutations. A multi-block sharing one block entity also does not work yet.
+- Bugs: changing container items with scripts after a redstone update closes the open UI (26.50). A snowlogged container block entity drops its items.
+- Giving `dynamic_properties:true` to the loot function `carry_over_block_entity_data` passes block dynamic properties to the item (26.40).
+- Storage methods before block entities: keep per-block data in world or entity dynamic properties. Entity-based storage lags with many blocks and disappears with `/kill @e`.
+
+### container measurements (Windows 1.26.65)
+
+Tested on a format 1.26.20 block with `minecraft:geometry.full_block`, `minecraft:block_entity` `{ "dynamic_properties": true, "container": { "slot_count": 3 } }` and one custom component, in a world with Upcoming Creator Features on. `{measured}` (Source: repo-guide)
+
+| What | Result |
+| --- | --- |
+| Using the block | A container UI opens. 3 slots, no title (no `title` was given) |
+| Custom component `onPlayerInteract` on the same use | Did not fire (1 trial) |
+| `/replaceitem block <position> slot.container <slot> <item>` | Works |
+| Script `minecraft:inventory` component | Sees the slots (`size 3`, the inserted items and counts) |
+| Are inserted items drawn on the block | No. The block looks the same |
+| Breaking the block (`/setblock ... air destroy`) | The contents and the block item drop |
+
+### Custom blocks like item frames and shelves
+
+- Item frames and shelves hold the item in their own block entity, and a dedicated renderer tied in engine code to that block entity type draws it. The fields of `minecraft:block_entity` are only `dynamic_properties` and `container` (`slot_count`), and no field chooses the block entity type or renderer. `container` has an experiment check and cannot be used together with `minecraft:crafting_table`. `{code}` (Android 1.26.52.3 binary)
+- So up to 1.26.6x a custom block cannot be made to draw the items inside it like an item frame or shelf with JSON alone. `container` only stores items and opens a UI (as measured above). The ways left are using the vanilla item frames (`minecraft:frame`, `glow_frame`) and shelves as they are (the frame shape cannot be changed), or having an invisible entity inside the block hold the item (the display entity in [Attachables and item rendering](../../rendering/attachables-and-items.mdx)).

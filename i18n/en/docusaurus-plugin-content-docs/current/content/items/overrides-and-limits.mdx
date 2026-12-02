@@ -1,0 +1,72 @@
+---
+title: "Items: vanilla overrides, limits, version changes"
+description: How far vanilla item JSON can be overridden and aux IDs, known limits of custom items with workarounds, and changes by version.
+sidebar_position: 4
+sources:
+  - private-research
+  - bedrock-wiki
+  - ms-learn
+  - bedrock-samples
+  - repo-guide
+---
+
+# Items: vanilla overrides, limits, version changes
+
+Sections 13–15 of [Items](./index.mdx). The key summary and the other sections are listed in that page's map.
+
+## 13. Vanilla item overrides and aux IDs
+
+- Most vanilla items cannot be modified. The full vanilla behavior pack has only about 77 data-driven items and the rest have no JSON. What is data-driven (spear cooldown) works and what is not (netherite knockback) does not. Redefining a non-data-driven vanilla identifier (for example the mace) gives a game error. There was no answer on how to change only the name/texture of a vanilla item without replacing it.
+- The aux value is the same as the `data` value of the give command. Item aux values still work, but block aux values were replaced by block states.
+- Overriding with an old format: a format `1.10` file can override old-format components of almost every vanilla item (for example `minecraft:max_durability`, a case that gave durability to an ender pearl). Format `>1.16.100` overrides only a few. Components that did not exist in 1.10 cannot be overridden, and custom components cannot be used in 1.10. In one test the 1.10 durability change was visually reset. `minecraft:explodable` was removed. `minecraft:foil` (glint), `minecraft:max_damage` (adds a `durability` component), `minecraft:block` (the held model becomes that block) and `minecraft:camera` (right-click places a tripod camera) appear only in vanilla 1.10 files and not in the reference; they worked when overriding a vanilla item with 1.10 and had no effect on custom items `{measured}` ([record](../../design/content-rendering-claims.mdx#12-block-and-item-components-found-only-in-vanilla-packs)). Vanilla item icon override example:
+
+```json
+{
+  "format_version": "1.10.0",
+  "minecraft:item": {
+    "description": { "identifier": "minecraft:waxed_copper_door" },
+    "components": { "minecraft:icon": "waxed_copper_door" }
+  }
+}
+```
+
+  A matching entry is needed in `item_texture.json`.
+- aux ID calculation (v26.0): custom block aux IDs start at -9745 (= -10000+255) and decrease per block. Custom item aux IDs start at 257 (256 is reserved/no item) and increase, wedging in the middle and pushing vanilla item IDs. The order is by file name, not identifier, with subfolders first in alphabetical order and then root files, and blocks are in reverse. It is consistent on PC but can break on Android and breaks on iOS. The wiki says custom blocks start at -1039 and are not rendered by aux ID. `{conflict}`
+- bedrock-auxgen is a Go CLI (`go install github.com/DreamlandMC/bedrock-auxgen/cmd/bedrock-auxgen@latest`, the repository moved to wan-adrian/bedrock-auxgen) that makes JSON such as `"minecraft:acacia_boat": 26935296` from bedrock-samples. `--rp <path>` reads `textures/item_texture.json` for custom items and uses `--custom-start` (default 257). v1.0.4 integrated bedrock-jsonfix to handle comments and trailing commas. Old BDS gives wrong IDs.
+
+## 14. Known limits and workarounds
+
+| Limit | Workaround |
+|---|---|
+| Item events removed | Script custom components |
+| `can_always_eat: false` ignored (MCPE-178647) | Format 1.20.40 food (give up custom components) |
+| No durability loss when mining with digger | Scripts/DurabilityManager.js (exact copy impossible) |
+| No custom armor toughness/knockback resistance | Script `applyKnockback` |
+| Item textures cannot change by data | Swap several items with scripts |
+| Items cannot be animated with flipbook | Attachable frame groups/render controller, an animated block that cannot be placed |
+| `item_display_transforms`, locators, `uv_anim` and `ignore_lighting` have no effect on attachables | Position/scale by animation, per-frame groups, material swap, script particles |
+| `/playanimation` does not work on attachables | player property + `c.owning_entity -> q.property(...)`, a dummy animation that sets a variable |
+| Worn armor not visible in first person | Modify the player render controller (reduces compatibility) |
+| Crossbow first-person draw is hardcoded to the identifier `crossbow` | Per-crossbow namespace, script animation |
+| 1.26.40 smithing base limit (MCPE-242206) | `durability` 0 + `wearable slot.armor.body` |
+| Hiding in creative (reports disagree) | Try `menu_category` category `none` |
+| Item NBT (shulker contents and so on) not exposed to scripts | Place as a block and read the inventory |
+| No crafting table dyeing (a Java feature) | `minecraft:dyeable` uses the cauldron; fixed color variants need one recipe per color |
+| Bundle `storage_weight_modifier` ignored | Script container (nesting lags) |
+| No custom enchantments | An item such as an offhand book + scripts, `minecraft:glint` |
+| No Molang query for item components | Give the item `minecraft:tags` (for example `custom:comp`) and use `query.equipped_item_any_tag('slot.weapon.mainhand', 'custom:comp')` |
+
+## 15. Changes by version
+
+- 1.20.0: item `minecraft:knockback_resistance` removed. 1.20.30: digger `use_efficiency`. 1.20.40: food format for the `can_always_eat` workaround. 1.20.50: minimum format for item tags (`1.20.5` is not valid).
+- 1.21.90: item custom components V2 (`"ns:comp": {}`), `minecraft:custom_components` dropped, `description.category` removed (use `menu_category` instead).
+- 1.21.60: the `minecraft:` group form of `menu_category`. 1.21.100: the format needed for `kinetic_weapon`.
+- 1.21.110: the format the DurabilityManager template requires, and a report that `fire_resistant` works. 1.21.120: `fire_resistant`, `enchantable` (`/enchant`), the recommended format for custom components, the lava item loss fix, `type` attack cooldown allowed. 1.21.12x: `minecraft:copper_horse_armor`.
+- 1.21.130: spear cooldown/reach, the `shield_patterns` first-person bug.
+- 1.21.130 (2025-12, spears/Mounts of Mayhem): spear variables and controllers were added to `player.entity.json` so old copies broke, and bedrock-samples lagged behind for a while.
+- 26.0 / 1.26.0 (around 2026-02): the problem of item textures larger than 16x16 was solved, the `minecraft:damage` display bug was solved (needs the new format), a report that hiding with `menu_category` `none` worked, and the aux ID calculation rules.
+- 1.26.10: the custom shield template became official with @minecraft/server 2.6.0, confirmation that HCF food `on_consume` is invalid, item catalog format 1.26.10. 1.26.13: a `saturation_modifier` string gives `invalid numeric value`.
+- 2026-04-24: shooter bugs MCPE-228333/228332 fixed. 2026-05-02: `slot.armor.body` of `wearable` stopped working (MCPE-238263). 2026-05-07: the wearable stack size bug (MCPE-236344) fixed.
+- 1.26.30: from 26.30.28 `record` custom sounds (Beta APIs, `format_version: "beta"`), the `interact_button` onUse bug persists. 1.26.40: the `recipe_smithing_transform` base must be equipment and needs `durability` (MCPE-242206). 1.26.50: `{"tag": ...}` for smithing `addition` still does not work (disagrees with the report that tag addition works from 26.40).
+- 2026-01: translucent attachable pixel bug. 2026-02-11: `can_always_eat` fix report `{conflict}`. 26.50: the tooltip lang key `tile.` prefix.
+- 2026-10~11: a remark that item mesh support ended, attachable locators still impossible, the bundle weight bug persists.

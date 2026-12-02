@@ -1,0 +1,57 @@
+---
+title: "Blocks: patterns, limits, case study"
+description: Patterns built with blocks, what blocks cannot do and entity alternatives, and a server case study of a block texture that moves only while active.
+sidebar_position: 5
+sources:
+  - private-research
+  - bedrock-wiki
+  - ms-learn
+  - bedrock-samples
+  - repo-guide
+---
+
+# Blocks: patterns, limits, case study
+
+Sections 15–17 of [Blocks](./index.mdx). The key summary and the other sections are listed in that page's map.
+
+## 15. Patterns made with blocks
+
+- Doors: in `onPlayerInteract(event, definition)` toggle a boolean state with `permutation.withState` and play the sound with `dimension.playSound(sound, block.center())`. A parameter example is `"ns:door": {"block_state":"ns:open_bit","enable_sound":"open.wooden_door","disable_sound":"close.wooden_door"}`. Open/hinge are handled with `bone_visibility` Molang (`"door_open": "q.block_state('ns:open_bit') && !q.block_state('ns:door_hinge_bit')"`). A 2-tall door uses multi-block. Define the geometry once in the base. Combine block and item with `block_placer` + `replace_block_item` and use the `minecraft:is_axe_item_destructible` tag.
+- A trapdoor does `block.permutation.withState("ns:open", !isOpen)` in `onPlayerInteract({block, dimension})` and plays `open.wooden_trapdoor`/`close.wooden_trapdoor` at `block.center()`. A pressure plate toggles a boolean with `onStepOn`/`onStepOff`, but a thin plate is hard because of the height constraint.
+- A slab switches one full-block geometry with two bones using `vertical_half` and adds a double state. To replicate vanilla slab behavior use `minecraft:support {shape:"stair"}` + `minecraft:vertical_half` (without cardinal/facing traits). support cannot be in permutations, so keep the double slab as a separate block file. Stacking needs scripts. Method 1: check `minecraft:vertical_half`, `blockFace` and the held item in the `ns:is_double_slab` state and `beforeEvents.playerInteractWithBlock`, then after `event.cancel = true` do `withState(state, true)` in `system.run`. Method 2: make the item not place itself with `"minecraft:block_placer": {"aligned_placement": true, "block": "...", "replace_block_item": true, "use_on": [{"tags": "q.any_tag('this_tag_should_not_be_used_on_any_block')"}]}` and let an item custom component handle placement and merging. Method 3: in the item component `onUseOn`, look at `usedOnBlockPermutation`, `blockFace` and `faceLocation.y` and place a half in the adjacent cell (`faceLocation.y` is flipped when y is 0 or below, so MCPE-236442 needs correction). After 26.20 a ghost block shows when placing a double slab.
+- Stairs: the 26.0 stable traits (`placement_direction` + `vertical_half` + `corner_and_cardinal_direction`) combine into 40 permutations. UV lock changes only the UV mapping and does not work properly on rotated stairs. Collision uses two multi boxes and the selection box stays a full cube. The stair self-cornering bug is MCPE-234801.
+- Fences: a collision width of exactly 16 gives a water glitch, so use 15.999. A fence gate needs a custom component, and fences also connect to the front and back of the gate. In the wall template `sticky:"same"` blocks piston movement so use "none", and panes must be treated as attachable to walls. The upper part of a wall depends on the connections and the wall above, so 6 boolean states are needed. A custom pane was not possible natively on stable releases before 1.26 and needs scripts (100-300 lines). Vanilla wall states (165 wall shapes) are not exposed.
+- Crops and vines: grow with `minecraft:tick` (or the cheaper `onRandomTick`) + `permutation.withState(state, value+1)`, and handle the fully grown stage with a permutation condition component. If farmland is below, give slow_falling to prevent trampling. For vines, `onRandomTick` turns the tip into a body and places a new tip below. Bone meal does `cancel = true` in `playerInteractWithBlock` and is handled with `system.run`, and survival consumption does `stack.amount--; slot.setItem(stack)` with `getEquipmentSlot(EquipmentSlot.Mainhand)` and skips in `GameMode.Creative`. Vanilla plants cannot be placed on custom blocks, and sugar cane style support did not work with the sand tag.
+- Saplings: features are placed on top of saplings, so the sapling must be in the feature's `may_replace` or erased first. Use `dimension.placeFeature`.
+- Stripping logs: if there is an axe in the main hand, do `block.setType(stripped)` in `onPlayerInteract`, and reduce durability with `item.getComponent("minecraft:durability").damage++` and then `slot.setItem(item)`. Replacing a block after a delay uses `system.runTimeout`, and a 2-tall block places the upper block with `permutationToPlace` in `beforeOnPlayerPlace` and copies `minecraft:cardinal_direction`.
+- A bouncy block does `applyImpulse` from the `onEntityFallOn` fall distance, and fall damage is canceled in before entity hurt by checking the cause fall and the block below. Cactus damage uses `system.runInterval` instead of per-block ticks. Fire detection is done with a tick component that checks for `minecraft:fire` nearby. A portal is made as a normal block with custom geometry, collision, an animated texture and an axis state.
+- Structure void style blocks (a transparent block visible only when held): `minecraft:geometry.full_block`, `minecraft:collision_box: false`, `"*": {texture:"invisible", render_method:"blend"}`, `minecraft:selection_box: true`, `minecraft:tick` interval [1,1], and an onTick that emits `minecraft:shulker_bullet` particles when the player holds the item (format 1.21.90). With `player.spawnParticle` only that player sees it. Barrier visibility is hardcoded.
+- Summoning entities from blocks: have a `complete` boolean state, and the tick of the complete=false permutation summons the entity and then changes complete to true. Dynamic lighting all places or moves a `light_block` at the player position.
+- Updating multi-block structures: walk the neighbors with a BFS queue and a visited Set keyed by `x,y,z`, comparing typeId and `minecraft:cardinal_direction` (recursion without visited loops forever). A `Block` object is created anew on every access, so using position + permutation can be faster. To break blocks from scripts use `/setblock ... destroy` with runCommand.
+- The template collection Kaioga's Block Templates is about 80 vanilla block recreations (BP+RP pairs and .mcaddon, with comments and no experimental toggles) and was updated to 1.26.50. It includes cactus, cake, vines, ladder, walls, snow layers, ore, doors and slime blocks.
+
+## 16. What blocks cannot do and entity alternatives
+
+- Impossible (replace with entities or scripts): falling/gravity blocks (a custom falling entity with the same texture), animation controllers and continuous animation, chests/containers (before 26.50 block_entity), signs/text, custom fluids, barrier visibility, end gateway effect, blocks visible through walls, non-solid blocks that cannot be attached, blocking mob pathing (decided by the entity-side `behavior.avoid_block`), setting vanilla map colors, modifying/replacing vanilla blocks, dispenser detection, XP drops from blocks (scripts needed), neighbor change events (`onNeighbourUpdate`).
+- Entity alternative patterns: interactive furniture, item displays, storage drawers and pedestals are made with invisible entities (summoned on placement, removed on destruction, collision from entity components). Inventory block = inventory entity, and `player.openInventory` does not exist. An entity chest can despawn on close and save its inventory with scripts, but many entities cause lag. To protect against `/kill @e`, give minimum health 1. Needing one more click on a furniture entity is because the hitbox is small, so enlarge the hitbox. The detailed entity-side rules are in section 16 of [Entities](../entities/index.mdx).
+- Custom heads are 16-direction and wearable. The charged creeper drop is hardcoded, and only the wither skeleton loot is data-driven. Block geometry has no Molang, so there are only 4 head bones.
+- What custom wood sets lack (2026-02): sign text, double slab pick block, shelf item display/comparator, block sounds for sound blocks, lava flammability (added later in 1.26.20).
+
+## 17. Case study: a block texture that moves only while active (a Dragonfly-based server)
+
+A way to show a moving texture only while a machine is running (Source: private research). Block texture animation is done with `textures/flipbook_textures.json` of the resource pack. The image is a vertical strip of width 16 and height 16 x the number of frames, and one entry animates one atlas tile (a key of `terrain_texture.json`).
+
+```json
+[
+  {
+    "flipbook_texture": "textures/blocks/harvester_side_on",
+    "atlas_tile": "custom_harvester_side_on",
+    "ticks_per_frame": 2,
+    "blend_frames": false
+  }
+]
+```
+
+- `ticks_per_frame` is ticks per frame (20 ticks = 1 second), and `frames` (an array of frame order) can give the order and repetition directly. `blend_frames` mixes between frames to smooth it (on by default, `false` for a pixel look). There are also `atlas_index`, `atlas_tile_variant` and `replicate`. A custom block moves as it is if the texture name in `material_instances` is that atlas tile. `terrain_texture.json` and `flipbook_textures.json` are merged across packs.
+- A flipbook is always run by the client, so turning it on and off is done by changing the texture with a block state (permutation). The off state uses a still texture, and the on state uses the moving tile (`..._on`). The server does `SetBlock` only when the machine starts or stops work. A Dragonfly-based server uses the block state `custom:active` (`off`/`on`) and keeps it on for 40 ticks after the last work to prevent flicker.
+- Constraints: every block moves on the same beat (it does not start from frame 0 the moment it turns on), and a progress picture matched to a server value is not possible (use per-state textures/models). Only the texture moves, so if you need to show parts turning, you must float entities over it, which is much heavier. In item icons a flipbook does not work depending on the version, so leave a still image. If it does not move under an `alpha_test` material or the transition is late, try changing `blend_frames` and the render method.
