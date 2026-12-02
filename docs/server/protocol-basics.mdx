@@ -11,7 +11,7 @@ sources:
 
 ## 개념: 계층
 
-Bedrock 클라이언트와 서버는 **전송 계층 위에 게임 패킷**을 주고받는다. 전송은 오랫동안 RakNet(UDP 기반의 신뢰 전송)이었고, 26.50부터 WebRTC 기반 **NetherNet**이 생겼다. 그 위에서 패킷은 배치로 묶여 압축(zlib 또는 snappy, 임계값 이상일 때)되고, 인증이 끝나면 암호화된다. 게임 패킷마다 번호(ID)가 있고 필드 스키마는 릴리스마다 조금씩 바뀐다. raw UDP 소켓으로는 읽을 수 없고(RakNet 위에 Bedrock 프로토콜이 얹혀 있다), PrismarineJS bedrock-protocol이나 gophertunnel 같은 라이브러리가 필요하다.
+Bedrock 클라이언트와 서버는 **전송 계층 위에 게임 패킷**을 주고받는다. 전송은 오랫동안 RakNet(UDP 기반의 신뢰 전송)이었다. WebRTC 기반 **NetherNet**은 그 전부터 Realm과 월드 초대 같은 Xbox Live 경로에 쓰였고(2025-12의 Realm NetherNet 오류 보고가 있다), BDS에는 26.50에 `transport` 설정으로 들어왔다. BDS 1.26.66.1 Linux 배포본의 `server.properties`는 `transport=nethernet`이 기본이고 허용 값은 `raknet`, `nethernet`이다 `{설치본}`(2026-12-02). 그 위에서 패킷은 배치로 묶여 압축(알고리즘 0은 zlib 헤더가 없는 raw DEFLATE, 1은 Snappy, 임계값 이상일 때)되고, 인증이 끝나면 암호화된다. 게임 패킷마다 번호(ID)가 있고 필드 스키마는 릴리스마다 조금씩 바뀐다. raw UDP 소켓으로는 읽을 수 없고(RakNet 위에 Bedrock 프로토콜이 얹혀 있다), PrismarineJS bedrock-protocol이나 gophertunnel 같은 라이브러리가 필요하다.
 
 Mojang은 패킷·타입·열거형의 스키마를 `Mojang/bedrock-protocol-docs` 저장소(JSON)와 그것으로 만든 사이트(mojang.github.io/bedrock-protocol-docs, 2026-08 개편)에 공개한다. 이 저장소는 모든 권리 보유이므로 이 위키는 사실만 다시 적었다. 사이트에는 xref 표, 가이드, 버전별 페이지(예: `/1.26.50-preview.26/search/`), 고급 검색이 있고, 정확히 일치하는 결과가 아래로 밀리거나 검색이 때때로 대소문자를 구분하는 문제가 있다. 커뮤니티 채널은 2026-09-27에 닫혔고 피드백은 GitHub으로 한다. (출처: protocol-docs-repo, private-research)
 
@@ -82,7 +82,7 @@ for {
 - **최신 프로토콜 지원의 부담**: NetherNet 변경과 프로토콜 업그레이드 때문에 일부 서버는 일부러 옛 버전을 겨냥한다. 프로토콜은 릴리스마다 조금씩 바뀐다.
 - **실제 클라이언트 버전 분포**: 한 한국 서버(2026-09)에는 1.20.80, 1.21.40, 1.21.50, 1.21.114, 1.21.132, 1.26.3 클라이언트가 접속했다. 외국 플레이어는 다운그레이드한 버전을 쓰고 한국 플레이어는 최신을 유지해서 다중 버전 지원을 한다.
 - **다중 버전 라이브러리**: go-multiversion(`https://github.com/shawtymarco/go-multiversion`)은 gophertunnel/Dragonfly용 다중 프로토콜 라이브러리다(1.16과 1.18 지원이라는 기록) `{미검증}`.
-- **NetworkSettings(0x8F) 구조**: `compressionThreshold` uint16 LE, `compressionAlgorithm` uint16 LE(Zlib=0, Snappy=1, None=0xFFFF), `clientThrottleEnabled` u8, `clientThrottleThreshold` u8, `clientThrottleScalar` float32 LE. 이 뒤의 배치는 압축된 바이트로 처리한다. 0x00FF는 유효한 알고리즘 값이 아니다.
+- **NetworkSettings(0x8F) 구조**: `compressionThreshold` uint16 LE, `compressionAlgorithm` uint16 LE(Zlib=0(실제로는 zlib 헤더 없는 raw DEFLATE. bedrock-protocol도 `inflateRawSync`를 쓴다 `{코드}`), Snappy=1, None=0xFFFF), `clientThrottleEnabled` u8, `clientThrottleThreshold` u8, `clientThrottleScalar` float32 LE. 이 뒤의 배치는 압축된 바이트로 처리한다. 0x00FF는 유효한 알고리즘 값이 아니다.
 - **커스텀 서버에서 이동 구현(Pumpkin, 1.21.130)**: 이동 속도는 SetActorMotion이나 속성(`minecraft:movement` 0.1, `minecraft:underwater_movement` 0.02)으로 준다. 청크가 로드돼야 움직이고, abilities, actor data, attributes를 모두 보내야 한다. 공기 방울이 보이면 actor data 플래그가 틀린 것이다. 중력은 actor data로 정해진다는 추정이 있다 `{미검증}`. `NetworkChunkPublisherUpdate` 반복 전송을 멈추면 끊김이 고쳐진다는 AI 제안은 반박됐다.
 
 ## NetherNet
@@ -191,7 +191,7 @@ server-authoritative-block-breaking-pick-range-scalar=1.5
 
 1.18부터 월드 높이가 -64~319가 되어 열 전체를 보내면 네트워크가 거의 두 배가 된다. 그래서 서버는 **뼈대 LevelChunk**를 보낸다. LevelChunkPacket의 서브청크 수를 `0xffffffff`(uint32 최댓값)로 두면 클라이언트가 해당 청크의 서브청크를 요청하는 모드가 켜진다. 이때 블록 엔티티는 LevelChunk에 넣지 않고 서브청크 안에 넣는다.
 
-- 클라이언트는 ① 틱 영역(대략 4청크 안 전부)과 ② 보이는 서브청크를 점진적으로 `SubChunkRequestPacket`(차원 ID와 서브청크 위치. Y는 절대 서브청크 번호로, -64~319면 -4~20)으로 요청한다. 요청은 구속력이 없어 서버가 무시하고 자기 순서로 보내도 된다.
+- 클라이언트는 ① 틱 영역(대략 4청크 안 전부)과 ② 보이는 서브청크를 점진적으로 `SubChunkRequestPacket`(차원 ID와 서브청크 위치. Y는 절대 서브청크 번호로, -64~319면 -4~19, 24개)으로 요청한다. 요청은 구속력이 없어 서버가 무시하고 자기 순서로 보내도 된다.
 - 응답을 받기 전 위치에는 보이지 않는 막힌 자리 블록이 놓인다. 응답은 `SubChunkPacket`: 차원 ID, 위치, 직렬화 서브청크(블록 엔티티 포함. 데이터가 없으면 빈 문자열), 결과(0 정의 없음, 1 성공, 2 청크 없음, 3 다른 차원, 4 플레이어 없음, 5 인덱스 범위 밖), 높이맵, blob 캐시 여부와 ID다. 3rd party 서버는 보통 성공(1)만 쓰면 된다.
 - 클라이언트는 `NeedsRequest` 표시가 있는 서브청크의 응답만 받고, 성공 처리 뒤에는 청크 전체가 다시 요청 모드로 표시되기 전까지 같은 서브청크의 패킷을 무시한다. 이후 변경은 일반 블록 갱신으로 보낸다.
 - 높이맵은 서브청크마다 상태 바이트(1이면 16x16 높이값 배열이 뒤따름)로 조금씩 알려 조명과 비·눈 처리를 유지한다. 이 문서는 서브청크의 blob 캐시 ID를 서브청크와 블록 엔티티를 합친 덩어리 기준이라 설명하고, 그래서 일반 LevelChunk의 ID와 다르다고 한다. Dragonfly 구현은 블록 데이터만 blob으로 만들고 블록 엔티티 NBT는 캐시 밖에서 매번 보낸다(아래 "클라이언트 blob 캐시").

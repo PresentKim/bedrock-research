@@ -189,7 +189,7 @@ world.beforeEvents.itemUse.subscribe((event) => {
   - `node_runner_override`(예: `regolith config node_runner_override *:bun`, `my_filter:node`). Node 필터만 override할 수 있다. 비공식 비교에서는 Node가 가장 빨랐고 Deno는 CommonJS에서 느려질 수 있었다 `{단일 보고}`.
   - `--unsafe`(편집된 export 파일 추적, 즉 삭제 안전 검사를 건너뛴다. 벤치마크 7.34s, 6.64s(새 safe), 6.35s(unsafe) 순)
   - 디렉터리 동기화 병렬화, 다중 export target
-  - `size_time_check`는 기본값이 되었고 `symlink_export`도 experiment에서 졸업했다.
+  - `size_time_check`는 기본값이 되었고(끄려면 `--disable-size-time-check`) `symlink_export`도 experiment에서 졸업해 `run`·`watch`의 선택 플래그 `--symlink-export`가 되었다 `{코드}`(main 0e9bf6f, 2026-11-28).
   - `regolith init`이 통합 `$schema`를 쓴다.
   - 문서: `https://regolith-docs.readthedocs.io/en/1.8.0/using-regolith/performance-tips/` , `https://regolith-docs.readthedocs.io/en/stable/using-regolith/user-configuration/` (GitHub 태그 `1.8.0`은 2026-06경이라는 기록도 있다)
 - **1.9.0 (2026-11-28)**
@@ -197,8 +197,9 @@ world.beforeEvents.itemUse.subscribe((event) => {
   - NPM 레지스트리 필터(PR #365).
   - Homebrew 설치(PR #362).
   - 릴리스: `https://github.com/Bedrock-OSS/regolith/releases/tag/1.9.0` , 문서: `https://regolith-docs.readthedocs.io/en/1.9.0/`
-- **experiment 설명**: `size_time_check`는 크기와 mtime으로 변경 없는 파일 복사를 건너뛴다. 거의 모두가 쓰고, 이론상 결함은 mtime을 조작하는 필터뿐이다. `symlink_export`(PR #328)는 아직 많은 필터를 깨뜨리고, 실행이 성공했는지 알기 전에 출력부터 지운다. 1.8.0 이전에는 `regolith run debug --experiments size_time_check`로 켰다. 필터가 `size_time_check` 사용 여부를 알 수 있게 환경변수를 노출하자는 제안이 있다(JSONTE 캐시용, 미구현).
-- **시험 중인 experiment (2026-12)**: 1.9.0 뒤에 실험 옵션 세 개가 Regolith 저장소에 올라왔고, 어느 릴리스에 들어갈지는 확인되지 않았다 `{단일 보고}`.
+- **experiment 설명**: `size_time_check`는 크기와 mtime으로 변경 없는 파일 복사를 건너뛴다. 거의 모두가 쓰고, 이론상 결함은 mtime을 조작하는 필터뿐이다. `symlink_export`(PR #328)는 experiment 시절에 많은 필터를 깨뜨리고 실행이 성공했는지 알기 전에 출력부터 지운다는 평가를 받았다. 졸업 뒤에도 기본값이 아니라 켜야 쓰는 플래그다. 1.8.0 이전에는 `regolith run debug --experiments size_time_check`로 켰다. 필터가 `size_time_check` 사용 여부를 알 수 있게 환경변수를 노출하자는 제안이 있다(JSONTE 캐시용, 미구현).
+- **시험 중인 experiment (2026-12)**: 1.9.0 뒤에 실험 옵션 세 개(`export_hash`, `no_sync`, `filter_cache`)가 Regolith 저장소의 `io-experiments` 브랜치에 올라왔다 `{코드}`(커밋 027cfdc, 2026-12-01의 `regolith/experiments.go`). 어느 릴리스에 들어갈지는 확인되지 않았다.
+  - `export_hash`: 수정 시각이 달라도 내용이 지난 실행의 export와 같은 파일은 내보내지 않는다. `run`과 `watch`에 적용된다.
   - `no_sync`: 파일 flush를 건너뛴다. 바꾼 코드가 적은데도 속도 이득이 크다. 위험은 전원이 꺼질 때 파일이 깨지는 것뿐이고, Regolith가 비정상 종료하면 lockfile이 캐시를 무효화해 이를 막는다.
   - `filter_cache`: 필터 결과를 캐시한다. 단순한 필터에 맞고, 입력과 출력을 동적으로 정하는 필터(ModularMC, jsonte)는 입출력을 정확히 추적하기 어렵다. 해시로 변경을 판단하는 방식은 예전에 시도했지만 오히려 느려졌다.
 - **`tmp_dir`과 RAM 드라이브**: `regolith config tmp_dir <path>`로 지정하고 `-d`로 초기화한다. RAM 드라이브(Windows ImDisk, Linux tmpfs)를 가리키게 하면 빨라진다. 사용자 수준 설정이라 regolith 인스턴스는 한 번에 하나다. Bun은 필터 스크립트와 작업 디렉터리가 다른 Windows 드라이브에 있으면 실패하므로, RAM 드라이브 + bun 조합은 동작하지 않는다.
