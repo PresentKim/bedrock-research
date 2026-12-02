@@ -196,7 +196,7 @@ system.beforeEvents.startup.subscribe(({ itemComponentRegistry }) => {
 `saturation_modifier`는 숫자여야 한다(문자열은 옛 format에서만 되고 1.26.13에서는 `invalid numeric value`). 그 숫자는 바닐라의 saturation과 같다. `cooldown_type`/`cooldown_time`은 food의 멤버가 아니다(MS 문서가 틀림). 마시는 소리는 `use_animation: "drink"`로 낸다.
 
 - 음식 효과: 옛 방식은 format 1.10의 `minecraft:food.effects` 배열(name/chance/duration/amplifier)이며 스크립트 없이 아직 동작한다(바닐라 황금 사과 복사). 현대 방식은 format 1.21.90 이상 + `onConsume`에서 `player.addEffect(effect, durationTicks, {amplifier})`를 호출하는 커스텀 컴포넌트다. 초는 `*20`으로 틱으로 바꾸고 컴포넌트 하나를 여러 아이템에 재사용한다. 무작위 효과는 효과 배열에서 무작위 개수만큼 돈다. 새 format에는 food effects가 없다. 바닐라 음식을 먹을 때 효과를 주려면 `itemCompleteUse` 이벤트를 쓴다(2026-10 기준 답).
-- `can_always_eat: false`가 무시된다. 배가 불러도 먹을 수 있는 게임 버그다(MCPE-178647) `{커뮤니티 확인}`. 2026-02-11에 고쳐졌다는 보고와 2026-05-25에도 여전히 안 된다는 보고가 엇갈렸다. 1.26.65에서 format 1.26.30 아이템은 허기 20/20에서도 먹혔다 `{실측}`([기록](../design/content-rendering-claims.mdx#13-하드코딩이라-애드온으로는-불가능-주장)). 유일한 우회법은 format `1.20.40` 아이템에 `minecraft:food`(`can_always_eat:false`, `nutrition`, `saturation_modifier`) + `minecraft:use_duration` + `minecraft:use_animation: "eat"`을 쓰는 것인데 커스텀 컴포넌트와 퇴비화가 꺼진다(퇴비화는 스크립트로).
+- `can_always_eat: false`가 무시된다. 배가 불러도 먹을 수 있는 게임 버그다(MCPE-178647) `{커뮤니티 확인}`. 2026-02-11에 고쳐졌다는 보고와 2026-05-25에도 여전히 안 된다는 보고가 엇갈렸다. 1.26.65에서 format 1.26.30 아이템은 허기 20/20에서도 먹혔다 `{실측}`([기록](../design/content-rendering-claims.mdx#13-하드코딩이라-애드온으로는-불가능-주장)). 27.0.20 프리뷰에서는 `minecraft:use_modifiers`를 함께 가진 음식도 `can_always_eat: false`를 지켜 배가 부르면 먹을 수 없다(MCPE-188410, 변경 기록과 커뮤니티 시험) `{커뮤니티 확인}`. 유일한 우회법은 format `1.20.40` 아이템에 `minecraft:food`(`can_always_eat:false`, `nutrition`, `saturation_modifier`) + `minecraft:use_duration` + `minecraft:use_animation: "eat"`을 쓰는 것인데 커스텀 컴포넌트와 퇴비화가 꺼진다(퇴비화는 스크립트로).
 - 트림 소리는 끌 수 없다(씹기/마시기 소리는 `minecraft:use_animation`이 정한다). block_placer와 `minecraft:food`를 한 아이템에 넣으면 텍스처가 보이지 않았다(답 없음).
 
 ### 쿨다운
@@ -316,7 +316,7 @@ system.beforeEvents.startup.subscribe(({ itemComponentRegistry }) => {
 
 - 아이템으로 쏘는 커스텀 투사체 총은 아이템에 `use_modifiers`를 두고 스크립트가 엔티티를 스폰해 `applyImpulse`한다(`throwable`/`projectile`은 뺀다).
 - 투척 아이템은 `minecraft:throwable`과 `minecraft:projectile`이 둘 다 필요하다. 투사체 엔티티를 쓰며 두 엔티티 파일 모두 식별자 외에는 네임스페이스를 피한다. 충전 중 파티클 방출은 커스텀 컴포넌트를 쓰거나 플레이어 RP 애니메이션을 수정한다(호환성 위험).
-- 도끼형 커스텀 도구가 블록을 변환할 때 타격 애니메이션이 없으면 `minecraft:use_animation`을 넣으라는 제안이 있었다. `minecraft:is_hoe`/`is_axe` 태그 아이템은 벗기기/갈기는 하지만 커스텀 컴포넌트 `onUseOn`을 발동하지 않는다(`is_shovel`은 발동). 소리와 파티클은 나지만 내구도 감소와 애니메이션이 없으니 스크립트가 필요하고 태그를 빼면 `onUseOn`이 돌아온다.
+- 도끼형 커스텀 도구가 블록을 변환할 때 타격 애니메이션이 없으면 `minecraft:use_animation`을 넣으라는 제안이 있었다. `minecraft:is_hoe`/`is_axe` 태그 아이템은 벗기기/갈기는 하지만 커스텀 컴포넌트 `onUseOn`을 발동하지 않는다(`is_shovel`은 발동). 소리와 파티클은 나지만 내구도 감소와 애니메이션이 없으니 스크립트가 필요하고 태그를 빼면 `onUseOn`이 돌아온다. 27.0.20 프리뷰에서는 괭이나 도끼 태그를 단 커스텀 아이템이 갈기와 벗기기 때 사용 소리와 휘두르기 애니메이션을 낸다(변경 기록).
 - 괭이식 사용 애니메이션은 `minecraft:use_animation`과 태그 `minecraft:is_hoe`, `minecraft:is_tool`을 두고, 어태처블 `animations`에 hold/swing 키가 실제로 있어야 한다(없으면 `can't find animation hold`). 커스텀 괭이에서는 경작지 소리가 나지 않는다.
 - 타격 소리: 면역 엔티티를 때리면 `game.player.attack.nodamage`, 강한 타격은 `game.player.attack.strong`이 재생된다. sound_definitions에서 볼륨 0으로 끌 수 있지만 마켓 팩에서는 허용되지 않고 `/stopsound`도 쓸 수 있다.
 - 넉백과 피해 무효화는 `entityHitEntity` + `applyKnockback`, before-hurt 이벤트에서 피해 취소로 한다. 위로 띄우기는 `entity.applyImpulse({x:0,y:0.8,z:0})`다.
