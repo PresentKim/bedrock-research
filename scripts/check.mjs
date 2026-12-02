@@ -68,7 +68,8 @@ for (const a of args) {
       for (const h of inlineSourceHits(text, fmSources, sources)) report('inline-source', at(h), h.msg);
       for (const h of countClaimHits(text)) report('count-claim', at(h), h.msg);
     }
-    for (const h of jsonFenceHits(text)) report('json-fence', at(h), h.msg);
+    // content/reference holds verbatim MS Learn excerpts; their JSON is quoted as published, so it is not checked.
+    if (!/(^|\/)content\/reference\//.test(rel)) for (const h of jsonFenceHits(text)) report('json-fence', at(h), h.msg);
   }
 }
 if (full) {

@@ -39,12 +39,12 @@ There are five components.
 
 This is the minimal setup to make one new screen element and attach it to the vanilla HUD. It takes three files.
 
-```jsonc
+```jsonc c
 // RP/ui/_ui_defs.json  : register only new files
 { "ui_defs": [ "ui/my_addon/badge.json" ] }
 ```
 
-```jsonc
+```jsonc c
 // RP/ui/my_addon/badge.json : one namespace, several definitions
 {
   "namespace": "my_addon",
@@ -63,7 +63,7 @@ This is the minimal setup to make one new screen element and attach it to the va
 }
 ```
 
-```jsonc
+```jsonc c
 // RP/ui/hud_screen.json : the same path as vanilla. Not registered.
 // Splice it in front of root_panel with modifications (detailed rules are on the modifying vanilla screens page)
 {
@@ -128,7 +128,7 @@ Evidence from Cinnabar (`CN`, Rust code that reconstructs the JSON UI parser of 
 - **[FILE-30]** UI files are read with jsoncpp rules. Comments and leading zeros are fine, but **trailing commas and unquoted keys are errors.** When an error occurs, only the definitions read up to that point are loaded and the rest silently drop out. If the first file at the same path fails, overrides from later packs are not accepted either. Measured on Windows 1.26.65.1, a trailing comma in a definition in the middle of a file let the definitions before the error and the erroring definition load, and the definition after it dropped out. It did not drop silently: the log showed `UI control reference not found: 'b'`. When the middle definition had an unknown type (`no_such_type`), the definitions before and after both loaded and the log showed `Type 'no_such_type' not ...` ([claim measurements](../design/json-ui-claims.mdx)). `{code (source), measured}` ([Source](../reference/source-abbreviations.mdx): CN, 2026-11-18 Windows 1.26.65.1)
 - **[FILE-31]** The paths in `_ui_defs.json` are read once each in sorted order. If several files redefine the same definition, the last by path name wins. `{code (source)}` ([Source](../reference/source-abbreviations.mdx): CN)
 
-```jsonc
+```jsonc c
 // ui/_ui_defs.json
 { "ui_defs": [ "ui/my_addon/screen.json", "ui/my_addon/toast.json" ] }
 ```
@@ -153,7 +153,7 @@ Evidence from Cinnabar (`CN`, Rust code that reconstructs the JSON UI parser of 
 - **[FILE-14]** A control array can also be passed as a variable: `"controls": "$target_control"`. It is a way to make a "child slot" in a template. `{vanilla, working pack}` ([Source](../reference/source-abbreviations.mdx): VN 14 uses, for example persona_cast_character_screen.json:14, AP 4.2, BW-intro)
 - **[FILE-15]** With `"child@$variable"` you can mount the definition the variable points to. Vanilla also uses it 413 times with a variable passed from the reference point (for example `content@$button_content`). But there is a measurement that nothing was drawn in one setup of the bedrock-core chest router (referencing a host that declares `$gate|default` twice with different `$gate`). If mounting fails, write the definition name directly. `{vanilla, working pack, conflict}` ([Source](../reference/source-abbreviations.mdx): VN 413 uses, AP 4.8, BC-facts, conflict C-03, BW-intro)
 
-```jsonc
+```jsonc c
 "my_button@common_buttons.light_text_button": {
   "$pressed_button_name": "button.form_button_click",   // Specify template variables at the reference point
   "$button_text": "#form_button_text"
@@ -178,7 +178,7 @@ FILE-44~FILE-47 were measured on Windows 1.26.65.1 on 2026-11-19~2026-11-20. The
 - **[FILE-18]** `ignored` can also be attached to an **array element**, like one item of `button_mappings`. `{vanilla, working pack}` ([Source](../reference/source-abbreviations.mdx): VN gameplay_common.json:272, AP 4.3)
 - **[FILE-19]** In the variable expressions of `ignored`/`requires`, `$v > 'a'` was used to tell whether it is a string. `$v > 0` does not tell whether it is a number: a `>` with a string on only one side is true when the left reads as true and the right reads as false, so a non-empty string is also true (on Windows 1.26.65.1 `'abc' > 0` was true). So the `item_icon` of the AP original below is created even when `$icon` is a texture path. Filter the number-side cell when `($icon > 'a')` is true (code). `ignored` cannot see its own `$` declarations and values received at the reference point (FILE-34), so attach it to a **child** of the control that receives the variable. The example below is the form of the AP original. `{working pack, code (source), measured}` ([Source](../reference/source-abbreviations.mdx): AP 4.7, CN, AP-samples _screen.r4ui:321, 2026-11-20 Windows 1.26.65.1)
 
-```jsonc
+```jsonc c
 // Reference point: { "icon@my_ns.icon_slot": { "$icon": "textures/items/stick" } }
 "icon_slot": { "type": "panel", "size": [ 16, 16 ],
   "controls": [

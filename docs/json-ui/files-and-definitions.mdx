@@ -39,12 +39,12 @@ JSON UI는 게임의 화면을 데이터로 기술하는 방식이다. 바닐라
 
 새 화면 요소를 하나 만들어 바닐라 HUD에 붙이는 최소 구성이다. 파일 세 개로 끝난다.
 
-```jsonc
+```jsonc c
 // RP/ui/_ui_defs.json  : 새 파일만 등록한다
 { "ui_defs": [ "ui/my_addon/badge.json" ] }
 ```
 
-```jsonc
+```jsonc c
 // RP/ui/my_addon/badge.json : namespace 하나, 정의 여러 개
 {
   "namespace": "my_addon",
@@ -63,7 +63,7 @@ JSON UI는 게임의 화면을 데이터로 기술하는 방식이다. 바닐라
 }
 ```
 
-```jsonc
+```jsonc c
 // RP/ui/hud_screen.json : 바닐라와 같은 경로. 등록하지 않는다.
 // modifications로 root_panel 앞에 끼운다(자세한 규칙은 바닐라 화면 수정 페이지)
 {
@@ -128,7 +128,7 @@ JSON UI는 리소스팩 `ui/` 폴더의 JSON 파일들로 이루어진다. 파�
 - **[FILE-30]** UI 파일은 jsoncpp 규칙으로 읽는다. 주석과 앞자리 0은 되지만 **뒤따르는 쉼표와 따옴표 없는 키는 오류**다. 오류가 나면 그 앞까지 읽은 정의만 로드되고 뒤는 조용히 빠진다. 같은 경로의 첫 파일이 실패하면 뒤 팩의 덮어쓰기도 받지 않는다. Windows 1.26.65.1 실측에서 파일 중간 정의에 뒤따르는 쉼표를 넣자 오류 앞 정의와 오류가 난 정의는 만들어졌고 뒤 정의는 빠졌다. 조용히 빠지지는 않고 로그에 `UI control reference not found: 'b'`가 남았다. 중간 정의의 타입이 없는 타입(`no_such_type`)이면 앞뒤 정의가 모두 로드되고 로그에 `Type 'no_such_type' not ...`가 남았다([주장 실측](../design/json-ui-claims.mdx)). `{코드(소스), 실측}` ([출처](../reference/source-abbreviations.mdx): CN, 2026-11-18 Windows 1.26.65.1)
 - **[FILE-31]** `_ui_defs.json`의 경로는 정렬된 순서로 한 번씩 읽힌다. 여러 파일이 같은 정의를 재정의하면 경로 이름순으로 마지막이 이긴다. `{코드(소스)}` ([출처](../reference/source-abbreviations.mdx): CN)
 
-```jsonc
+```jsonc c
 // ui/_ui_defs.json
 { "ui_defs": [ "ui/my_addon/screen.json", "ui/my_addon/toast.json" ] }
 ```
@@ -153,7 +153,7 @@ JSON UI는 리소스팩 `ui/` 폴더의 JSON 파일들로 이루어진다. 파�
 - **[FILE-14]** 컨트롤 배열도 변수로 넘길 수 있다: `"controls": "$target_control"`. 템플릿에 "자식 슬롯"을 만드는 방법이다. `{바닐라, 작동팩}` ([출처](../reference/source-abbreviations.mdx): VN 14회 예 persona_cast_character_screen.json:14, AP 4.2, BW-intro)
 - **[FILE-15]** `"자식@$변수"`로 변수가 가리키는 정의를 마운트할 수 있다. 바닐라는 참조 지점에서 넘긴 변수로도 413회 쓴다(예: `content@$button_content`). 단 bedrock-core 상자 라우터의 한 구성(`$gate|default`를 선언한 호스트를 다른 `$gate`로 두 번 참조)에서는 아무것도 안 그려진 실측이 있다. 마운트가 안 되면 정의 이름을 직접 쓴다. `{바닐라, 작동팩, 충돌}` ([출처](../reference/source-abbreviations.mdx): VN 413회, AP 4.8, BC-facts, 충돌 C-03, BW-intro)
 
-```jsonc
+```jsonc c
 "my_button@common_buttons.light_text_button": {
   "$pressed_button_name": "button.form_button_click",   // 참조 지점에서 템플릿 변수 지정
   "$button_text": "#form_button_text"
@@ -178,7 +178,7 @@ FILE-44~FILE-47은 Windows 1.26.65.1에서 2026-11-19~2026-11-20에 실측한 �
 - **[FILE-18]** `button_mappings`의 항목 하나처럼 **배열 원소**에도 `ignored`를 붙일 수 있다. `{바닐라, 작동팩}` ([출처](../reference/source-abbreviations.mdx): VN gameplay_common.json:272, AP 4.3)
 - **[FILE-19]** `ignored`/`requires`의 변수 식에서 `$v > 'a'`는 문자열인지 판별하는 데 쓰였다. `$v > 0`은 숫자를 판별하지 못한다: 한쪽만 문자열인 `>`는 왼쪽이 참으로 읽히고 오른쪽이 거짓으로 읽히면 참이라, 비어 있지 않은 문자열도 참이다(Windows 1.26.65.1에서 `'abc' > 0`이 참). 그래서 아래 AP 원본의 `item_icon`은 `$icon`이 텍스처 경로여도 만들어진다. 숫자 쪽 칸은 `($icon > 'a')`가 참일 때 거른다(코드). `ignored`는 자기 `$` 선언과 참조 지점에서 받은 값을 보지 못하므로(FILE-34), 변수를 받는 컨트롤의 **자식**에 단다. 아래 예시가 AP 원본의 형태다. `{작동팩, 코드(소스), 실측}` ([출처](../reference/source-abbreviations.mdx): AP 4.7, CN, AP-samples _screen.r4ui:321, 2026-11-20 Windows 1.26.65.1)
 
-```jsonc
+```jsonc c
 // 참조 지점: { "icon@my_ns.icon_slot": { "$icon": "textures/items/stick" } }
 "icon_slot": { "type": "panel", "size": [ 16, 16 ],
   "controls": [

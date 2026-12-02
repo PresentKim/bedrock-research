@@ -305,9 +305,9 @@ const parses = (s) => {
     return e.message;
   }
 };
-const jsonOrFragment = (s) => (parses(s) === null || parses(`{${s}}`) === null ? null : parses(s));
+const jsonOrFragment = (s) => (parses(s) === null || parses(`{${s}}`) === null || parses(`[${s}]`) === null ? null : parses(s));
 
-// ```json must be strict JSON or a key-value fragment valid inside `{ }`; ```jsonc may also have comments.
+// ```json must be strict JSON, a key-value fragment valid inside `{ }` or a list of items valid inside `[ ]`; ```jsonc may also have comments.
 export function jsonFenceHits(text) {
   const hits = [];
   for (const f of fencesOf(text)) {
