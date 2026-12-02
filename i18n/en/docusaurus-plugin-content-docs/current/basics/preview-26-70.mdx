@@ -1,0 +1,116 @@
+---
+title: "26.70 preview"
+description: "UI and script changes in the 26.70 (Deep Freeze) preview: VirtualContainer, the data-driven container screen, the new DDUI layout format and useNewUI, and Mojang's DDUI plans"
+sidebar_position: 2.5
+sources:
+  - minecraft-feedback-mojira
+  - bds-docs
+  - ms-learn
+  - private-research
+---
+
+26.70 is the Bedrock side of Deep Freeze, the fourth game drop of 2026. This page collects the 26.70 preview changes that affect UI work. The release is not out yet, so names and formats can still change. The baseline is preview 26.70.26 (2026-11-17).
+
+## Release timing and installation
+
+- Mojang has not announced an exact release date for 26.70. Community wikis list December 2026. `{unverified}`
+- Preview builds: 26.70.20 (2026-10-13), 26.70.21, 26.70.22 (10-28), 26.70.23 (11-03), 26.70.24, 26.70.26 (11-17). `{docs}` (Source: minecraft-feedback-mojira)
+- The Windows preview is a separate app from the release game. Its package name is `Microsoft.MinecraftWindowsBeta` (`1.26.7026.0` for 26.70.26), it installs to `C:\XboxGames\Minecraft Preview for Windows\Content`, and its user data lives in `%APPDATA%\Minecraft Bedrock Preview`. `{installed}`
+- In one case the Microsoft Store product page (`9P5X4QVLC2XR`) showed "This product is currently unavailable" and would not install. Picking "Latest Preview" in the Bedrock Edition version list of the Minecraft Launcher installed it. `{record}`
+- The preview BDS comes from the `serverBedrockPreviewWindows` link of the minecraft.net download API (`bedrock-server-1.26.70.26.zip`). `{verified}`
+
+## `VirtualContainer` (26.70.24)
+
+This API creates a container that exists only in memory, with no block or entity, and shows it to a player as a chest screen. It is in `@minecraft/server` 2.13.0-beta, so Beta APIs must be on. `{docs}` (Source: minecraft-feedback-mojira, bds-docs)
+
+| Name | What it does |
+| --- | --- |
+| `world.virtualContainerManager.create({ size, title? })` | Creates a virtual container. `VirtualContainer` extends `Container` |
+| `VirtualContainer.open(player)` | Opens the screen. Throws `VirtualContainerOpenError` when it cannot |
+| `VirtualContainer.close(player?)` | Closes it. Without a player it closes for everyone, and returns how many it closed |
+| `VirtualContainer.getViewers()`, `title` | Players viewing it now, and its title |
+| `world.afterEvents.virtualContainerItemChange` | After a slot changes, gives `slot`, `beforeItemStack`, `itemStack`, `player` |
+| `world.afterEvents.virtualContainerClose` | After it closes, gives `items`, `player`, `reason` |
+
+- Both events accept a `{ containers: [...] }` option to listen to specific containers only.
+- Open failure reasons (`VirtualContainerOpenErrorReason`): `ContainerScreenOpen`, `PlayerDead`, `PlayerNotReady`, `PlayerSleeping`, `PlayerSpectating`, `PreviousScreenClosing`.
+- Close reasons (`VirtualContainerCloseReason`): `PlayerClosed`, `PlayerDied`, `PlayerLeft`, `PlayerSpectating`, `ServerClosed`, `UserBusy`.
+- Both events are after events, so they cannot block a slot change. A menu built on this has to put changed slots back from script. `{inferred}`
+
+### The screen is JSON UI
+
+The virtual container screen is not Ore UI. It is the vanilla resource pack JSON UI file `ui/virtual_container_screen.json` (namespace `virtual_container`). `{installed}`
+
+- The root control is `virtual_container_screen@common.inventory_screen_common`.
+- The slot grid uses the collection `virtual_container_items`, `$container_size` items, and the template `virtual_container.grid_item@common.container_item`.
+- The title comes from `$container_title` and the height from the variables `$container_rows_1` to `$container_rows_6`. The screen height is one of those six steps. `{installed}`
+- So a resource pack should be able to restyle it like the existing chest screens. This was not tested in game. `{needs measurement}`
+- The allowed range of `size` (only multiples of 9, and whether 54 is the maximum) was not checked. `{needs measurement}`
+
+## Data-driven container screen
+
+- In 26.70.23 the `container` field of a custom block's `minecraft:block_entity` (`slot_count` 1 to 54, `title`, `show_ui_on_interaction`) no longer needs an experiment (format_version 1.26.20 or later). `{docs}`
+- With `show_ui_on_interaction: false` (added in 26.70.20) the built-in container screen does not open, and interaction events such as `onPlayerInteract` run instead. `{docs}`
+- This screen is `ui/data_driven_container_screen.json` (namespace `data_driven_container`, collection `container_items`). Its structure matches the virtual container screen. `{installed}`
+- Mojang's 26.70.23 changelog asks creators not to modify this file or the `data_driven_container` namespace, because it has no backwards compatibility guarantee and may get breaking changes. `{docs}` (Source: minecraft-feedback-mojira)
+
+## DDUI
+
+### Script API
+
+- `CustomForm.multiButtonRow`, `ButtonData` and `MultiButtonRowOptions` became stable in `@minecraft/server-ui` 2.4.0, and 2.5.0-beta was added (26.70.21). `{docs}`
+- `CustomFormOptions.topCloseButtonVisible` was added to beta (26.70.20). `{docs}`
+- A "Close Creator Screens" keybinding lets the player force close custom DDUI screens (26.70.22). `{docs}`
+
+### New layout format
+
+The schema for resource pack DDUI layouts (`ddui/root/*.json` = `minecraft:ui-root`) changed twice in 26.70. The format_version stays `1.21.130`. `{docs}` (Source: bds-docs)
+
+- 26.70.20: component ids became namespaced (`Form.Button` became `minecraft:form_button`, and so on).
+- 26.70.23: a new dotted family appeared: `minecraft:form.panel` (`style_id`, `children`), `form.text`, `form.textfield` (`value`, `label`, `max_length`), `form.spacing`, `form.close_button`, plus `minecraft:primitive_checkbox` (`checked`). The root `layout` became a plain array instead of `{ "markup": [...] }`.
+- Since 26.60.21 a style schema `minecraft:ui-style` sits under `beta/`. It sets style values such as panel images and text field images and colors.
+
+Every layout in the preview install is inside a built-in pack. `{installed}`
+
+| Pack | Layouts |
+| --- | --- |
+| `script_ui` ("DDUI Built-in Pack") | `minecraft:custom_form`, `minecraft:mc_custom_form`, `minecraft:message_box` |
+| `vanilla_1.21.130` | `barrel_screen`, `chest_screen`, `copper_chest_screen`, `default_chest_screen`, `ender_chest_screen`, `shulker_box_screen` |
+
+### `useNewUI` and `minecraft:mc_custom_form`
+
+- `CustomFormOptions.useNewUI?: boolean` appeared in 26.70.23. It exists only in `server-ui-bindings` 3.0.0-alpha and 2.5.0-internal, not in 2.5.0-beta, so ordinary creators cannot use it. No changelog mentions it. `{docs}` (Source: bds-docs)
+- Preview BDS 1.26.70.26 sends the screen id `minecraft:mc_custom_form` when three bytes of the form options all match (+0x60 non-zero, +0x61 equal to 1, +0x68 equal to 1), and `minecraft:custom_form` otherwise (function 0x1459c07b0). The first two look like the value and the has-value flag of `useNewUI`; +0x68 was not identified. `{code (binary)}`
+- `mc_custom_form.json` is a fixed sample written in the new `form.*` format: the title "Data Driven UI Sample", two checkboxes and one text field, with no script data bindings. The current `custom_form.json` still uses the older format (`minecraft:form_panel` with `$relativePath` bindings). `{installed}`
+- So `useNewUI` looks like an internal switch for Mojang to try the new layout format. Turning it on would likely open the sample screen whatever the form contains. `{inferred}`
+
+### Layouts from user packs
+
+Resource packs still cannot supply DDUI layouts. The engine reads `ddui/root` and `ddui/composition` only from packs flagged as built-in (NB-19 in [Ore UI engine findings](../internals/ore-ui-engine-findings.mdx), ALT-16 in [Options outside JSON UI](../json-ui/alternatives.mdx)). Whether 26.70 lifts this was not checked. `{needs measurement}`
+
+## Mojang's stated DDUI plans
+
+Official docs and changelogs say little: "the first step in our UI journey for creators, stay tuned" (26.10.21, the MS Learn DDUI intro) and "more controls and form types" (MS Learn 1.26.10 and 1.26.20 update notes). Resource pack layouts, Ore UI modding and a JSON UI deprecation schedule do not appear in official docs. `{docs}` (Source: ms-learn, minecraft-feedback-mojira)
+
+The plan is known only from what Mojang staff said on community servers. `{community confirmed}` (Source: private research)
+
+| Date | Who | What was said |
+| --- | --- | --- |
+| 2026-01-28 | darknavi | Custom DDUI layouts stay gated to internal packs until work is further along. Step 1 is simple modal forms, step 2 is full layouts |
+| 2026-02-03 | kaylasara | DDUI starts with general modals; block, container, entity, inventory and HUD UI come later. JSON UI was left undocumented on purpose for five years, and the transition has been discussed openly |
+| 2026-02-04 | darknavi | The plan is to expose layout files to creators. Styling and layout are separate files, so a texture pack could ship only styles and images. A chest-like container is meant to become a component usable on custom screens |
+| 2026-03-11 | darknavi | The goal is resource packs shipping layouts, styles and images, with script opening the screen through data bindings. Building generic forms from script is not the end state |
+| 2026-03-12 | kaylasara | UI that works from a resource pack alone, with no behavior pack, is not planned. The focus stays on script and server driven UI for now |
+| 2026-03-17 | darknavi | Modal forms get stabilized first, then work moves to the next DDUI features |
+
+- No date, version or phase schedule has been given. No staff statement on this topic was found after 2026-03.
+- The 26.70 style schema (`minecraft:ui-style`) and the `style_id` of `form.panel` match the "separate style files" remark. `{inferred}`
+- The community summary is in the DDUI roadmap section of [Community reports and comparison](../json-ui/community-reports.mdx).
+
+## Other UI changes
+
+- Malformed JSON UI (unresolved control names, invalid anchors, unknown control types, unsolvable layouts, malformed binding expressions, view binding loops) is reported as a content log error (26.70.20). `{docs}`
+- Ore UI screens draw the existing custom Minecraft emoji code points (26.70.23). `{docs}`
+- An eye button in the inventory shows or hides equipped armor (26.70.24). `{docs}`
+- On controller, the left face button swaps items instead of opening the inventory (26.70.26). `{docs}`
+- The 26.64 block on resource packs replacing Ore UI files is assumed to hold in 26.70 but was not checked ([Ore UI overview](../ore-ui/overview.mdx)). `{needs measurement}`

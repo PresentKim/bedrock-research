@@ -1,0 +1,116 @@
+---
+title: "26.70 프리뷰"
+description: "26.70(Deep Freeze) 프리뷰의 UI와 스크립트 변경: 가상 창고 VirtualContainer, 데이터 기반 컨테이너 화면, DDUI 새 레이아웃 형식과 useNewUI, Mojang의 DDUI 계획"
+sidebar_position: 2.5
+sources:
+  - minecraft-feedback-mojira
+  - bds-docs
+  - ms-learn
+  - private-research
+---
+
+26.70은 2026년 네 번째 게임 드롭 Deep Freeze의 배드락판이다. 이 페이지는 26.70 프리뷰에서 UI 제작에 영향을 주는 변경을 모은다. 정식 출시 전이라 이름과 형식이 바뀔 수 있다. 기준은 프리뷰 26.70.26(2026-11-17)이다.
+
+## 출시 시기와 설치
+
+- Mojang은 26.70의 정확한 출시일을 발표하지 않았다. 커뮤니티 위키는 2026년 12월로 적는다. `{미검증}`
+- 프리뷰 빌드: 26.70.20(2026-10-13), 26.70.21, 26.70.22(10-28), 26.70.23(11-03), 26.70.24, 26.70.26(11-17). `{문서}` (출처: minecraft-feedback-mojira)
+- Windows 프리뷰는 정식판과 따로 설치되는 앱이다. 패키지 이름은 `Microsoft.MinecraftWindowsBeta`(26.70.26은 `1.26.7026.0`)이고, 설치 폴더는 `C:\XboxGames\Minecraft Preview for Windows\Content`, 사용자 데이터는 `%APPDATA%\Minecraft Bedrock Preview`다. `{설치본}`
+- Microsoft Store 상품 페이지(`9P5X4QVLC2XR`)에서는 "이 제품은 현재 사용할 수 없습니다"가 나오며 설치가 막힌 사례가 있다. 이때 Minecraft Launcher의 Bedrock Edition 버전 목록에서 "Latest Preview"를 골라 설치할 수 있다. `{기록}`
+- 프리뷰 BDS는 minecraft.net 다운로드 API의 `serverBedrockPreviewWindows` 링크로 받는다(`bedrock-server-1.26.70.26.zip`). `{확인}`
+
+## 가상 창고 `VirtualContainer` (26.70.24)
+
+블록이나 엔티티 없이 메모리에만 있는 상자를 스크립트로 만들어 플레이어에게 상자 화면으로 보여 주는 API다. `@minecraft/server` 2.13.0-beta에 들어 있어 베타 API를 켜야 한다. `{문서}` (출처: minecraft-feedback-mojira, bds-docs)
+
+| 이름 | 내용 |
+| --- | --- |
+| `world.virtualContainerManager.create({ size, title? })` | 가상 창고를 만든다. `VirtualContainer`는 `Container`를 상속한다 |
+| `VirtualContainer.open(player)` | 화면을 연다. 열 수 없으면 `VirtualContainerOpenError`를 던진다 |
+| `VirtualContainer.close(player?)` | 닫는다. 플레이어를 빼면 모두 닫고, 닫은 수를 돌려준다 |
+| `VirtualContainer.getViewers()`, `title` | 지금 보고 있는 플레이어, 제목 |
+| `world.afterEvents.virtualContainerItemChange` | 칸이 바뀐 뒤 `slot`, `beforeItemStack`, `itemStack`, `player`를 준다 |
+| `world.afterEvents.virtualContainerClose` | 닫힌 뒤 `items`, `player`, `reason`을 준다 |
+
+- 두 이벤트는 `{ containers: [...] }` 옵션으로 특정 창고만 구독할 수 있다.
+- 열기 실패 이유(`VirtualContainerOpenErrorReason`): `ContainerScreenOpen`, `PlayerDead`, `PlayerNotReady`, `PlayerSleeping`, `PlayerSpectating`, `PreviousScreenClosing`.
+- 닫힘 이유(`VirtualContainerCloseReason`): `PlayerClosed`, `PlayerDied`, `PlayerLeft`, `PlayerSpectating`, `ServerClosed`, `UserBusy`.
+- 이벤트는 모두 after 이벤트라 칸 변경을 막을 수 없다. 메뉴용으로 쓰려면 바뀐 칸을 스크립트가 되돌려야 한다. `{추론}`
+
+### 화면은 JSON UI다
+
+가상 창고 화면은 Ore UI가 아니라 바닐라 리소스팩의 JSON UI 파일 `ui/virtual_container_screen.json`(이름공간 `virtual_container`)이다. `{설치본}`
+
+- 루트 컨트롤은 `virtual_container_screen@common.inventory_screen_common`이다.
+- 칸 격자의 컬렉션 이름은 `virtual_container_items`이고, 칸 수는 `$container_size`, 템플릿은 `virtual_container.grid_item@common.container_item`이다.
+- 제목은 `$container_title`, 높이는 `$container_rows_1`~`$container_rows_6` 변수로 정해진다. 화면 높이는 이 여섯 단계 가운데 하나다. `{설치본}`
+- 그러므로 기존 상자 화면처럼 리소스팩으로 모양을 바꿀 수 있을 것이다. 게임에서 시험하지는 않았다. `{실측 필요}`
+- `size`의 허용 범위(9의 배수만 되는지, 54가 최대인지)는 확인하지 않았다. `{실측 필요}`
+
+## 데이터 기반 컨테이너 화면
+
+- 26.70.23에서 커스텀 블록 `minecraft:block_entity`의 `container` 필드(`slot_count` 1~54, `title`, `show_ui_on_interaction`)가 실험 토글 없이 쓸 수 있게 됐다(format_version 1.26.20 이상). `{문서}`
+- `show_ui_on_interaction: false`(26.70.20 추가)면 내장 상자 화면을 열지 않고 `onPlayerInteract` 같은 상호작용 이벤트가 돈다. `{문서}`
+- 이 화면은 `ui/data_driven_container_screen.json`(이름공간 `data_driven_container`, 컬렉션 `container_items`)이다. 구조는 가상 창고 화면과 같다. `{설치본}`
+- Mojang은 26.70.23 변경 기록에서 이 파일과 `data_driven_container` 이름공간을 고치지 말라고 적었다. 하위 호환을 보장하지 않고 앞으로 깨지는 변경이 있을 수 있다는 이유다. `{문서}` (출처: minecraft-feedback-mojira)
+
+## DDUI
+
+### 스크립트 API
+
+- `CustomForm.multiButtonRow`, `ButtonData`, `MultiButtonRowOptions`가 `@minecraft/server-ui` 2.4.0 정식으로 나왔고 2.5.0-beta가 추가됐다(26.70.21). `{문서}`
+- `CustomFormOptions.topCloseButtonVisible`이 베타에 추가됐다(26.70.20). `{문서}`
+- 사용자가 커스텀 DDUI 화면을 강제로 닫는 키 "Close Creator Screens"가 추가됐다(26.70.22). `{문서}`
+
+### 새 레이아웃 형식
+
+리소스팩 DDUI 레이아웃(`ddui/root/*.json` = `minecraft:ui-root`)의 스키마는 26.70에서 두 번 바뀌었다. format_version은 계속 `1.21.130`이다. `{문서}` (출처: bds-docs)
+
+- 26.70.20: 컴포넌트 이름에 이름공간이 붙었다(`Form.Button`이 `minecraft:form_button`이 되는 식).
+- 26.70.23: 점으로 나눈 새 컴포넌트 계열 `minecraft:form.panel`(`style_id`, `children`), `form.text`, `form.textfield`(`value`, `label`, `max_length`), `form.spacing`, `form.close_button`과 `minecraft:primitive_checkbox`(`checked`)가 생겼다. 루트의 `layout`이 `{ "markup": [...] }`가 아니라 배열 그대로가 됐다.
+- 26.60.21부터 `beta/` 아래에 스타일 스키마 `minecraft:ui-style`이 있다. 패널 이미지, 입력칸 이미지와 색 같은 스타일 값을 정한다.
+
+프리뷰 설치본의 레이아웃은 모두 내장 팩 안에 있다. `{설치본}`
+
+| 팩 | 레이아웃 |
+| --- | --- |
+| `script_ui`("DDUI Built-in Pack") | `minecraft:custom_form`, `minecraft:mc_custom_form`, `minecraft:message_box` |
+| `vanilla_1.21.130` | `barrel_screen`, `chest_screen`, `copper_chest_screen`, `default_chest_screen`, `ender_chest_screen`, `shulker_box_screen` |
+
+### `useNewUI`와 `minecraft:mc_custom_form`
+
+- `CustomFormOptions.useNewUI?: boolean`이 26.70.23에 생겼다. `server-ui-bindings` 3.0.0-alpha와 2.5.0-internal에만 있고 2.5.0-beta에는 없어서, 일반 제작자는 쓸 수 없다. 변경 기록에도 없다. `{문서}` (출처: bds-docs)
+- 프리뷰 BDS 1.26.70.26은 폼 옵션의 바이트 세 개(+0x60이 0이 아님, +0x61이 1, +0x68이 1)가 모두 맞으면 화면 id로 `minecraft:mc_custom_form`을, 아니면 `minecraft:custom_form`을 보낸다(함수 0x1459c07b0). 앞의 둘은 `useNewUI`의 값과 설정 여부로 보이고, +0x68은 무엇인지 확인하지 못했다. `{코드(바이너리)}`
+- `mc_custom_form.json`은 새 `form.*` 형식으로 쓴 고정 샘플이다. 제목 "Data Driven UI Sample", 체크박스 두 개, 글 입력칸 하나가 있고 스크립트 데이터 바인딩이 없다. 지금의 `custom_form.json`은 예전 형식(`minecraft:form_panel`과 `$relativePath` 바인딩)이다. `{설치본}`
+- 그래서 `useNewUI`는 Mojang이 새 레이아웃 형식을 시험하는 내부 스위치로 보인다. 켜면 폼 내용과 상관없이 샘플 화면이 열릴 것이다. `{추론}`
+
+### 사용자 팩의 레이아웃
+
+리소스팩이 DDUI 레이아웃을 직접 싣는 길은 아직 닫혀 있다. 엔진은 내장 팩 표시가 있는 팩에서만 `ddui/root`와 `ddui/composition`을 읽는다([Ore UI 엔진 발견](../internals/ore-ui-engine-findings.mdx)의 NB-19, [JSON UI 밖의 선택지](../json-ui/alternatives.mdx)의 ALT-16). 26.70에서 이 제한이 풀렸는지는 확인하지 않았다. `{실측 필요}`
+
+## Mojang이 밝힌 DDUI 계획
+
+공식 문서와 변경 기록에는 "제작자를 위한 UI 여정의 첫 단계, 계속 지켜봐 달라"(26.10.21, MS Learn DDUI 소개)와 "더 많은 컨트롤과 폼 종류"(MS Learn 1.26.10, 1.26.20 업데이트 노트) 정도만 있다. 리소스팩 레이아웃, Ore UI 수정, JSON UI 폐기 일정은 공식 문서에 없다. `{문서}` (출처: ms-learn, minecraft-feedback-mojira)
+
+계획은 커뮤니티 서버에서 Mojang 직원이 한 말로만 알려져 있다. `{커뮤니티 확인}` (출처: 비공개 조사)
+
+| 날짜 | 누가 | 내용 |
+| --- | --- | --- |
+| 2026-01-28 | darknavi | 커스텀 DDUI 레이아웃은 조금 더 진행될 때까지 내부 팩으로 막아 둔다. 1단계는 간단한 모달 폼, 2단계는 전체 레이아웃이다 |
+| 2026-02-03 | kaylasara | DDUI는 일반 모달부터 시작하고 블록, 컨테이너, 엔티티, 인벤토리, HUD UI는 나중에 온다. JSON UI는 5년 동안 일부러 문서화하지 않았고 이 전환은 공개적으로 말해 왔다 |
+| 2026-02-04 | darknavi | 레이아웃 파일을 제작자에게 열 계획이다. 스타일과 레이아웃은 따로 된 파일이라 텍스처팩이 스타일과 이미지만 실을 수 있다. 상자 같은 컨테이너를 커스텀 화면의 컴포넌트로 쓰게 할 생각이다 |
+| 2026-03-11 | darknavi | 목표는 리소스팩이 레이아웃, 스타일, 이미지를 싣고 스크립트가 데이터 바인딩으로 화면을 띄우는 것이다. 스크립트로 일반 폼을 짜는 것은 목표가 아니다 |
+| 2026-03-12 | kaylasara | 행동팩 없이 리소스팩만으로 동작하는 UI는 계획에 없다. 당분간 스크립트와 서버가 이끄는 UI에 집중한다 |
+| 2026-03-17 | darknavi | 모달 폼을 먼저 안정화하고 다음 DDUI 기능으로 넘어간다 |
+
+- 날짜, 버전, 단계별 일정은 나온 적이 없다. 2026-03 이후로는 이 주제에 대한 직원 발언을 찾지 못했다.
+- 26.70의 스타일 스키마(`minecraft:ui-style`)와 `form.panel`의 `style_id`는 "스타일 파일 분리" 발언과 맞는다. `{추론}`
+- 커뮤니티 정리는 [커뮤니티 보고와 대조](../json-ui/community-reports.mdx)의 DDUI 로드맵 절에 있다.
+
+## 그 밖의 UI 변경
+
+- 잘못된 JSON UI(풀리지 않는 컨트롤 이름, 잘못된 앵커, 모르는 컨트롤 타입, 풀 수 없는 레이아웃, 잘못된 바인딩 식, 뷰 바인딩 반복)를 콘텐츠 로그 오류로 알린다(26.70.20). `{문서}`
+- Ore UI 화면에서 기존 커스텀 Minecraft 이모지 코드 포인트를 그린다(26.70.23). `{문서}`
+- 인벤토리의 눈 버튼으로 착용한 갑옷을 보이거나 숨긴다(26.70.24). `{문서}`
+- 컨트롤러에서 왼쪽 면 버튼이 인벤토리를 여는 대신 아이템을 맞바꾼다(26.70.26). `{문서}`
+- 26.64에서 리소스팩이 Ore UI 파일을 바꾸는 길이 막힌 것은 26.70에서도 같다고 보지만 확인하지 않았다([Ore UI 개요](../ore-ui/overview.mdx)). `{실측 필요}`
