@@ -65,7 +65,7 @@
 
 ## 블록과 아이템 컴포넌트
 
-짝: `docs/content/blocks.mdx`의 "format_version"과 "충돌/선택 박스", `docs/content/items.mdx`의 "개념".
+짝: `docs/content/blocks/basics.mdx`의 "format_version"과 `docs/content/blocks/geometry-and-rendering.mdx`의 "충돌/선택 박스", `docs/content/items/basics.mdx`의 "개념".
 
 - 블록 컴포넌트 스키마(`BlockDefinition::BlockComponents`) 함수 `0x149515ae0`(55766바이트). 새 이름 세 개의 위치: `minecraft:enchantment_power_transmitter` 제목 `0x1486e2000`, `minecraft:neighbor_change` 스키마 `0x1486e3d50`과 방향 열거형 `0x1486e25a0`. `vibration_properties`와 비슷한 이름 `can_dampen_vibrations`, `can_occlude_vibrations`는 별개 키로 `internal_vanilla_data`(`0x149934300`, `0x1431b9450`)에서 읽는다. 스크립트 쪽 `BlockVibrationPropertiesComponent` 이름 문자열은 `0x14c8541d0`에 있다. "experimental creator features" 게이트는 `0x14328a950` 계열이다.
 - 조합 제약 구조체 형식 정보 함수 7개: `0x14952f7a0`, `0x14952fd20`, `0x149530200`, `0x149530730`, `0x149530af0`, `0x149530ef0`, `0x149532e10`. 검사 문장 위치: `NoRandomOffsetIfUnitBlock` `0x14f535603`(사용 `0x1431cb720`), `NoRedstoneConsumerIfProducer` `0x14f545f2a`, `NoCollisionSnowLog` `0x14f5b3929`와 `0x14f5f9d9f`(사용 `0x14952fdc0`, `0x14996a030`), `CrossComponentsConstraint` `0x14f541a11`(사용 `0x1431e7a60`), `RandomOffsetInBound` `0x14f50fc0c`에서 `0x14f50fdbf`(사용 `0x14952ebb0`), `MultipleBoundingBox` `0x14f50ff9a`와 `0x14f50fff2`(사용 `0x14994bac0`, `0x14996ffb0`, `0x14994b3b0`, `0x14994b910`). 충돌 상자의 범위 상수는 `0x14f3b2a20`에 있고 상한은 (16, 24, 16)이다(아래 "충돌/선택 박스 검사" 참고). `min`/`max` 형태의 실험 문구는 같은 함수군의 문자열이다.
@@ -95,7 +95,7 @@
 
 ## 충돌/선택 박스 검사
 
-짝: `docs/content/blocks.mdx`의 "충돌/선택 박스".
+짝: `docs/content/blocks/geometry-and-rendering.mdx`의 "충돌/선택 박스".
 
 - 충돌 박스 검사: 배열용 `0x149bc6230`, 객체 하나용 `0x149bc57b0`. 개수 17 이상 처리 `0x149bc6050`(문장 `0x14f50fbdd`). 범위 오류 문장 `0x14f830320`. 변환 `0x143192df0`(`min`/`max`를 원점 = (min.x - 8, min.y, min.z - 8), 크기 = max - min으로 바꿈). 범위 상수 `0x14f3b2a20`. 실험 게이트 문장 `0x14f568e43`과 제약 검사 `0x14328abc0`.
 - 선택 박스 검사 `0x147aabaa0`(문장 `0x14f830256`, `0x14f8302b3`). 높이 상한 16.
@@ -136,7 +136,7 @@
 
 ## 엔티티 컴포넌트 멤버와 description 검증
 
-짝: `docs/content/entities.mdx`의 17절.
+짝: `docs/content/entities/scripts-and-validation.mdx`의 17절.
 
 - 컴포넌트 구조체는 구조체 이름의 FNV-1a 32 해시를 즉시값으로 가진 함수에서 찾고, 멤버 이름 문자열을 LEA하는 작은 함수가 멤버 정의 함수다. 같은 이름을 LEA하는 큰 함수가 스키마 문서 생성 함수이고 숫자와 불리언 기본값을 읽을 수 있다. 이름이 8바이트 이하면 즉시값으로 쪼개져 문자열 검색에 안 잡힌다.
 - 버전별 컴포넌트 등록 함수: 1.21.100 `0x145f5b310`, 1.21.110 `0x148d6fe40`, 1.21.120 `0x14915bdd0`, 1.26.0 `0x149edf260`, 1.26.10 `0x14963cea0`, 1.26.20 `0x14ad87240`, 1.26.30 `0x14ae7e3a0`, 1.26.40 `0x149726cb0`, 1.26.50 `0x148e09f00`, 1.26.60 `0x148fe3810`, 구버전 `0x141dc6ac0`. 버전은 구조체 이름 투표로 정한 추정이다.
