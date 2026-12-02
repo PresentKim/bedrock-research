@@ -29,7 +29,7 @@ world.beforeEvents.playerBreakBlock.subscribe((eventData) => {
   const { block, player } = eventData;
   const blockId = block.typeId;
   const { x, y, z } = block.location;
-  if (block.hasTag("custom:slab") && player.getGameMode() === GameMode.Survival) {
+  if (blockId === "custom:slab" && player.getGameMode() === GameMode.Survival) {
     system.run(() => {
       player.dimension.spawnItem(new ItemStack(blockId, 1), { x, y, z });
     });
@@ -40,6 +40,8 @@ world.beforeEvents.playerBreakBlock.subscribe((eventData) => {
 A callback receives one event object. Always write `cancel` as `event.cancel = true` and do not receive it by destructuring. The official example of canceling chat is as follows (a beta-only event), and it blocks if the message contains `cancel`.
 
 ```javascript
+import { world } from "@minecraft/server";
+
 world.beforeEvents.chatSend.subscribe((eventData) => {
   if (eventData.message.includes("cancel")) eventData.cancel = true;
 });
@@ -50,6 +52,8 @@ world.beforeEvents.chatSend.subscribe((eventData) => {
 You can give a server-side filter as the second argument, which is efficient.
 
 ```javascript
+import { world } from "@minecraft/server";
+
 world.afterEvents.entityHurt.subscribe(
   (e) => world.sendMessage(`${e.hurtEntity.typeId} damage ${e.damage}`),
   { entityFilter: { type: "minecraft:wolf" }, allowedDamageCauses: ["entityAttack"] }  // filter option example
@@ -64,6 +68,8 @@ world.afterEvents.playerSpawn.unsubscribe(handler);  // the same reference is ne
 `playerJoin` has no Player object, only an id and a name. For first-join handling, use `playerSpawn` and `initialSpawn`.
 
 ```javascript
+import { world, system } from "@minecraft/server";
+
 world.afterEvents.playerSpawn.subscribe(({ player, initialSpawn }) => {
   if (!initialSpawn) return;                       // skip respawns
   system.runTimeout(() => {
@@ -77,6 +83,8 @@ world.afterEvents.playerSpawn.subscribe(({ player, initialSpawn }) => {
 `system.afterEvents.scriptEventReceive` reacts to the `/scriptevent <messageId> <message>` command and `system.sendScriptEvent(id, message)`. Players, other scripts, NPCs and command blocks can all send it, so it is used for messages between add-ons. The properties of the event object are `id`, `message`, `initiator` (the entity that opened the NPC dialogue), `sourceBlock` (command block), `sourceEntity` (NPC) and `sourceType` (`Block`, `Entity`, `NPCDialogue`, `Server`). `Server` is the case from the server console or the `runCommand` API (Source: ms-learn, `events.md`).
 
 ```javascript
+import { world, system } from "@minecraft/server";
+
 system.afterEvents.scriptEventReceive.subscribe((ev) => {
   if (ev.id !== "my:ping") return;
   world.sendMessage(`ping: ${ev.message} (${ev.sourceType})`);

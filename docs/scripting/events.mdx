@@ -29,7 +29,7 @@ world.beforeEvents.playerBreakBlock.subscribe((eventData) => {
   const { block, player } = eventData;
   const blockId = block.typeId;
   const { x, y, z } = block.location;
-  if (block.hasTag("custom:slab") && player.getGameMode() === GameMode.Survival) {
+  if (blockId === "custom:slab" && player.getGameMode() === GameMode.Survival) {
     system.run(() => {
       player.dimension.spawnItem(new ItemStack(blockId, 1), { x, y, z });
     });
@@ -40,6 +40,8 @@ world.beforeEvents.playerBreakBlock.subscribe((eventData) => {
 콜백은 이벤트 객체 하나를 받는다. `cancel`은 반드시 `event.cancel = true`로 쓰고 구조분해로 받지 않는다. 채팅 취소의 공식 예는 다음과 같으며(beta 전용 이벤트), 메시지에 `cancel`이 있으면 막는다.
 
 ```javascript
+import { world } from "@minecraft/server";
+
 world.beforeEvents.chatSend.subscribe((eventData) => {
   if (eventData.message.includes("cancel")) eventData.cancel = true;
 });
@@ -50,6 +52,8 @@ world.beforeEvents.chatSend.subscribe((eventData) => {
 두 번째 인자로 서버 측 필터를 줄 수 있어 효율적이다.
 
 ```javascript
+import { world } from "@minecraft/server";
+
 world.afterEvents.entityHurt.subscribe(
   (e) => world.sendMessage(`${e.hurtEntity.typeId} 피해 ${e.damage}`),
   { entityFilter: { type: "minecraft:wolf" }, allowedDamageCauses: ["entityAttack"] }  // 필터 옵션 예시
@@ -64,6 +68,8 @@ world.afterEvents.playerSpawn.unsubscribe(handler);  // 같은 참조가 필요�
 `playerJoin`에는 Player 객체가 없고 id와 이름뿐이다. 첫 입장 처리는 `playerSpawn`과 `initialSpawn`을 쓴다.
 
 ```javascript
+import { world, system } from "@minecraft/server";
+
 world.afterEvents.playerSpawn.subscribe(({ player, initialSpawn }) => {
   if (!initialSpawn) return;                       // 리스폰은 건너뛴다
   system.runTimeout(() => {
@@ -77,6 +83,8 @@ world.afterEvents.playerSpawn.subscribe(({ player, initialSpawn }) => {
 `system.afterEvents.scriptEventReceive`는 `/scriptevent <messageId> <message>` 명령과 `system.sendScriptEvent(id, message)`에 반응한다. 플레이어, 다른 스크립트, NPC, 명령 블록이 모두 보낼 수 있어 애드온 간 메시지에 쓴다. 이벤트 객체의 속성은 `id`, `message`, `initiator`(NPC 대화를 연 엔티티), `sourceBlock`(명령 블록), `sourceEntity`(NPC), `sourceType`(`Block`, `Entity`, `NPCDialogue`, `Server`)이다. `Server`는 서버 콘솔이나 `runCommand` API에서 온 경우다(출처: ms-learn, `events.md`).
 
 ```javascript
+import { world, system } from "@minecraft/server";
+
 system.afterEvents.scriptEventReceive.subscribe((ev) => {
   if (ev.id !== "my:ping") return;
   world.sendMessage(`ping: ${ev.message} (${ev.sourceType})`);
