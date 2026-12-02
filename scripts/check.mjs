@@ -7,7 +7,7 @@ import { loadRuleData, validateRuleData, plan, stale, REPO } from './gen-rules.m
 import { loadRules } from './rules.mjs';
 import matter from 'gray-matter';
 import { markerErrors, anchorErrors, unknownIdErrors, parityErrors, integerDivisions, parseLegend, markerLegendHits, bracketMarkerHits, inlineSourceHits, countClaimHits, jsonFenceHits } from './page-checks.mjs';
-import { sidebarCollisions, orphanPages, communityDateHits } from './site-checks.mjs';
+import { sidebarCollisions, orphanPages, communityDateHits, staleEnglishHits } from './site-checks.mjs';
 
 // Severity of the newer checks. 'warn' prints WARN lines and does not fail; 'error' prints ERR and fails.
 // Promote a check to 'error' once the docs are clean for it.
@@ -20,6 +20,7 @@ const SEVERITY = {
   'count-claim': 'warn', // "(N개)" heading or "세 가지다." line disagrees with the list/table below
   'community-date': 'warn', // index 기준 "커뮤니티 조사" end date is older than dates in community pages
   'json-fence': 'warn', // ```json / ```jsonc fence that does not parse
+  'stale-english': 'warn', // the Korean page has a later commit than its English twin
 };
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -77,6 +78,7 @@ if (full) {
   for (const h of sidebarCollisions(docs)) report('sidebar-position', relDocs(h), h.msg);
   for (const h of orphanPages(docs)) report('orphan-page', relDocs(h), h.msg);
   for (const h of communityDateHits(docs)) report('community-date', relDocs(h), h.msg);
+  for (const h of staleEnglishHits(path.resolve(here, '..'))) report('stale-english', relDocs(h), h.msg);
 }
 const jsonFiles = (p) => (fs.statSync(p).isFile() ? (p.endsWith('.json') ? [p] : []) : fs.readdirSync(p).sort().flatMap((x) => jsonFiles(path.join(p, x))));
 if (full) {

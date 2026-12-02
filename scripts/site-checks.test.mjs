@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { sidebarCollisions, orphanPages, communityDateHits, resolveDoc } from './site-checks.mjs';
+import { execFileSync } from 'node:child_process';
+import { sidebarCollisions, orphanPages, communityDateHits, resolveDoc, staleEnglishHits } from './site-checks.mjs';
 
 function tmp() { return fs.mkdtempSync(path.join(os.tmpdir(), 'sc-')); }
 function wr(dir, rel, body) {
@@ -57,4 +58,23 @@ test('community survey end date must cover community pages', () => {
   assert.deepEqual(communityDateHits(d), []);
   wr(d, 'json-ui/community-reports-x.mdx', 'a\n2026-11-25 보고\n');
   assert.deepEqual(communityDateHits(d).map((h) => h.msg), [`커뮤니티 조사 ends 2026-10-23 but ${path.join('json-ui', 'community-reports-x.mdx')}:2 mentions 2026-11-25`]);
+});
+
+test('stale English: a Korean page committed after its English twin is reported', () => {
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'stale-'));
+  const git = (...a) => execFileSync('git', a, { cwd: repo, env: { ...process.env, GIT_AUTHOR_DATE: process.env.D, GIT_COMMITTER_DATE: process.env.D } });
+  const en = 'i18n/en/docusaurus-plugin-content-docs/current';
+  fs.mkdirSync(path.join(repo, 'docs'), { recursive: true });
+  fs.mkdirSync(path.join(repo, en), { recursive: true });
+  git('init', '-q');
+  git('config', 'user.email', 't@t');
+  git('config', 'user.name', 't');
+  for (const [file, date] of [['docs/a.mdx', '2026-01-01T00:00:00Z'], [`${en}/a.mdx`, '2026-01-01T00:00:00Z'], ['docs/b.mdx', '2026-01-01T00:00:00Z'], [`${en}/b.mdx`, '2026-01-01T00:00:00Z'], ['docs/a.mdx', '2026-02-01T00:00:00Z']]) {
+    fs.appendFileSync(path.join(repo, file), 'x\n');
+    process.env.D = date;
+    git('add', '-A');
+    git('commit', '-qm', file);
+  }
+  delete process.env.D;
+  assert.deepEqual(staleEnglishHits(repo).map((h) => h.file), ['a.mdx']);
 });

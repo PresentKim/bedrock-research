@@ -1,6 +1,7 @@
 // Whole-site checks over docs/: sidebar position collisions, orphan pages, community survey date.
 // Each returns hits { file, line?, msg }.
 import fs from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import matter from 'gray-matter';
 import { walk } from './lib.mjs';
@@ -104,4 +105,29 @@ export function communityDateHits(docsDir) {
   }
   if (latest && latest.date > end) return [{ file: 'index.mdx', msg: `커뮤니티 조사 ends ${end} but ${latest.file}:${latest.line} mentions ${latest.date}` }];
   return [];
+}
+
+// English twin older than its Korean page: the Korean file has a later commit than the English one.
+// Uses git history only (uncommitted edits are ignored); returns [] outside a git checkout.
+export function staleEnglishHits(repo, enRel = 'i18n/en/docusaurus-plugin-content-docs/current') {
+  let log;
+  try {
+    log = execFileSync('git', ['log', '--format=@%ct', '--name-only', '--', 'docs', enRel], { cwd: repo, encoding: 'utf8', maxBuffer: 1 << 28 });
+  } catch {
+    return [];
+  }
+  const last = new Map();
+  let t = 0;
+  for (const line of log.split('\n')) {
+    if (line.startsWith('@')) t = Number(line.slice(1));
+    else if (line && !last.has(line)) last.set(line, t);
+  }
+  const hits = [];
+  for (const [file, kt] of last) {
+    if (!file.startsWith('docs/') || !/\.mdx?$/.test(file) || !fs.existsSync(path.join(repo, file))) continue;
+    const en = path.join(enRel, file.slice('docs/'.length));
+    const et = last.get(en);
+    if (et !== undefined && kt > et) hits.push({ file: file.slice('docs/'.length), msg: `English twin last changed ${new Date(et * 1000).toISOString().slice(0, 10)}, Korean page ${new Date(kt * 1000).toISOString().slice(0, 10)}` });
+  }
+  return hits;
 }
