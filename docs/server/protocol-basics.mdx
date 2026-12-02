@@ -13,7 +13,7 @@ sources:
 
 Bedrock 클라이언트와 서버는 **전송 계층 위에 게임 패킷**을 주고받는다. 전송은 오랫동안 RakNet(UDP 기반의 신뢰 전송)이었다. WebRTC 기반 **NetherNet**은 그 전부터 Realm과 월드 초대 같은 Xbox Live 경로에 쓰였고(2025-12의 Realm NetherNet 오류 보고가 있다), BDS에는 26.50에 `transport` 설정으로 들어왔다. BDS 1.26.66.1 Linux 배포본의 `server.properties`는 `transport=nethernet`이 기본이고 허용 값은 `raknet`, `nethernet`이다 `{설치본}`(2026-12-02). 그 위에서 패킷은 배치로 묶여 압축(알고리즘 0은 zlib 헤더가 없는 raw DEFLATE, 1은 Snappy, 임계값 이상일 때)되고, 인증이 끝나면 암호화된다. 게임 패킷마다 번호(ID)가 있고 필드 스키마는 릴리스마다 조금씩 바뀐다. raw UDP 소켓으로는 읽을 수 없고(RakNet 위에 Bedrock 프로토콜이 얹혀 있다), PrismarineJS bedrock-protocol이나 gophertunnel 같은 라이브러리가 필요하다.
 
-Mojang은 패킷·타입·열거형의 스키마를 `Mojang/bedrock-protocol-docs` 저장소(JSON)와 그것으로 만든 사이트(mojang.github.io/bedrock-protocol-docs, 2026-08 개편)에 공개한다. 이 저장소는 모든 권리 보유이므로 이 위키는 사실만 다시 적었다. 사이트에는 xref 표, 가이드, 버전별 페이지(예: `/1.26.50-preview.26/search/`), 고급 검색이 있고, 정확히 일치하는 결과가 아래로 밀리거나 검색이 때때로 대소문자를 구분하는 문제가 있다. 커뮤니티 채널은 2026-09-27에 닫혔고 피드백은 GitHub으로 한다. (출처: protocol-docs-repo, private-research)
+Mojang은 패킷·타입·열거형의 스키마를 `Mojang/bedrock-protocol-docs` 저장소(JSON)와 그것으로 만든 사이트(mojang.github.io/bedrock-protocol-docs, 2026-08 개편)에 공개한다. 이 저장소는 모든 권리 보유이므로 이 위키는 사실만 다시 적었다. 사이트에는 xref 표, 가이드, 버전별 페이지(예: `/1.26.50-preview.26/search/`), 고급 검색이 있고, 정확히 일치하는 결과가 아래로 밀리거나 검색이 때때로 대소문자를 구분하는 문제가 있다. 커뮤니티 채널은 2026-09-27에 닫혔고 피드백은 GitHub으로 한다. (출처: bedrock-protocol-docs, private-research)
 
 ## 접속 흐름 (RakNet, 커스텀 서버 구현 기록)
 
@@ -32,7 +32,7 @@ Mojang은 패킷·타입·열거형의 스키마를 `Mojang/bedrock-protocol-doc
 
 ### gophertunnel 서버 예 (MIT)
 
-gophertunnel(Go)은 Bedrock 프로토콜 라이브러리다. 한 번에 한 게임 버전만 지원하되(보통 최신 릴리스) API로 여러 프로토콜을 다룰 수 있다. 서버를 여는 최소 예제다. (출처: gophertunnel-repo, minecraft/example_listener_test.go)
+gophertunnel(Go)은 Bedrock 프로토콜 라이브러리다. 한 번에 한 게임 버전만 지원하되(보통 최신 릴리스) API로 여러 프로토콜을 다룰 수 있다. 서버를 여는 최소 예제다. (출처: gophertunnel, minecraft/example_listener_test.go)
 
 <Excerpt src="gophertunnel" title="ExampleListen" path="minecraft/example_listener_test.go">
 
@@ -89,7 +89,7 @@ for {
 
 ### Mojang 온보딩 가이드 요약
 
-(출처: protocol-docs-repo, additional_docs/NetherNetOnboardingGuide.md. 원문은 모든 권리 보유라 사실만 옮겼다.)
+(출처: bedrock-protocol-docs, additional_docs/NetherNetOnboardingGuide.md. 원문은 모든 권리 보유라 사실만 옮겼다.)
 
 NetherNet은 WebRTC 위에 만든 Minecraft의 전송 계층이다. 클라이언트와 서버가 WebRTC offer/answer 협상으로 **데이터 채널**을 연다. 서버가 구현할 것은 **HTTP 시그널링**이다.
 
@@ -166,7 +166,7 @@ gophertunnel은 `minecraft.ListenConfig.Listen("raknet", addr)`처럼 네트워�
 
 ## 서버 권위 이동과 반치트 (Mojang 문서 요약)
 
-(출처: protocol-docs-repo, additional_docs. 사실만 옮겼다.)
+(출처: bedrock-protocol-docs, additional_docs. 사실만 옮겼다.)
 
 - **이동 프로토콜 전환**: `StartGamePacket`(ID 11)의 `ServerAuthMovementMode`가 이동 모드를 정한다. 2024년 가을부터 서버 권위 이동으로 옮기는 프리뷰가 시작됐고, 완료 뒤 한 릴리스가 지나면 클라이언트 권위 경로를 지운다. `ServerAuthoritativeV3`를 지정하지 않은 서버는 결국 호환되지 않는다. 물리를 서버가 모두 구현할 필요는 없고, 예전 방식으로 하던 일은 V3에서도 가능하다.
 - **영향 패킷**: 11 StartGame(여기서 이동 프로토콜 지정), 18 MoveActorAbsolute(차량 이동 갱신, 폐기), 19 MovePlayer(클라이언트 이동 갱신, 폐기), 20 PassengerJump(말 점프 폐기), 36 PlayerAction(일부 타입 폐기), 44 AnimateActor(보트 노 입력 폐기), 57 PlayerInput(차량 입력 폐기), 144 PlayerAuthInput(주 입력 패킷), 161 CorrectPlayerMovePrediction(새 선택 보정 수단).
@@ -187,7 +187,7 @@ server-authoritative-block-breaking-pick-range-scalar=1.5
 
 ## SubChunk 요청 시스템 (1.18.10)
 
-(출처: protocol-docs-repo, SubChunk Request System v1.18.10)
+(출처: bedrock-protocol-docs, SubChunk Request System v1.18.10)
 
 1.18부터 월드 높이가 -64~319가 되어 열 전체를 보내면 네트워크가 거의 두 배가 된다. 그래서 서버는 **뼈대 LevelChunk**를 보낸다. LevelChunkPacket의 서브청크 수를 `0xffffffff`(uint32 최댓값)로 두면 클라이언트가 해당 청크의 서브청크를 요청하는 모드가 켜진다. 이때 블록 엔티티는 LevelChunk에 넣지 않고 서브청크 안에 넣는다.
 
