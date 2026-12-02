@@ -1,0 +1,138 @@
+---
+title: "첫 리소스 팩 만들기"
+description: "빈 폴더에서 시작해 내 리소스 팩이 게임에 보이기까지의 순서. 폴더, 최소 manifest, 팩 아이콘, 눈에 보이는 변화 하나, 개발 폴더 위치, 월드에서 켜기, 콘텐츠 로그 보기"
+sidebar_position: 3
+sources:
+  - bedrock-wiki
+  - ms-learn
+  - private-research
+  - repo-guide
+---
+
+# 첫 리소스 팩 만들기
+
+이 페이지는 빈 폴더에서 시작해 **게임에서 내 팩이 보이고 바뀐 것이 눈에 보이기까지**를 순서대로 따라 한다. 스크립트와 행동 팩은 쓰지 않는다. 리소스 팩(RP) 하나, 파일 서너 개로 끝난다. 각 단계의 자세한 규칙은 [팩 구조와 개발 환경](pack-structure.mdx)과 [manifest.json](manifest.mdx)에 있다.
+
+이 페이지의 팩 구성 전체를 그대로 게임에서 켜 본 기록은 아직 없다 `{실측 필요}`. 단계마다 근거 수준을 따로 적었다. 이미 동작이 확인된 예제를 먼저 켜 보고 싶다면 [HUD 빠른 시작 예제](../server-ui/hud-and-titles.mdx#10-예제-접두사가-맞을-때만-hud-라벨-보이기)의 애드온을 내려받는다.
+
+## 준비물
+
+- 텍스트 편집기. VS Code처럼 JSON 문법 오류를 표시해 주는 것이 좋다.
+- UUID를 만드는 수단. uuidgenerator.net, VS Code UUID Generator 확장, bridge. 같은 편집기가 v4 UUID를 만들어 준다([manifest.json](manifest.mdx#uuid)).
+
+## 1. 폴더 만들기
+
+팩 폴더 하나를 만든다. 이름은 자유지만 소문자와 밑줄만 쓰는 편이 안전하다([팩 구조](pack-structure.mdx)의 "폴더와 경로").
+
+```text
+my_first_rp/
+  manifest.json        ← 2단계
+  pack_icon.png        ← 3단계 (선택)
+  texts/
+    en_US.lang         ← 4단계
+    ko_KR.lang         ← 4단계
+```
+
+`manifest.json`은 **팩 폴더 바로 아래**에 있어야 한다. `my_first_rp/my_first_rp/manifest.json`처럼 한 겹 더 들어가면 게임이 팩을 찾지 못한다.
+
+## 2. 최소 manifest 쓰기
+
+`manifest.json`은 팩의 신분증이다. 리소스 팩에 필요한 최소 내용은 이름, UUID 두 개, 버전, 그리고 `resources` 모듈 하나다.
+
+:::warning[UUID는 새로 만든다]
+아래 예시의 UUID 값을 그대로 복사하지 않는다. `header.uuid`와 `modules`의 `uuid` 두 개를 새로 만들어 넣는다. 다른 팩과 UUID가 겹치면 "Duplicate pack detected"가 나거나 한쪽 팩이 조용히 교체된다([manifest.json](manifest.mdx#uuid)).
+:::
+
+```jsonc
+// my_first_rp/manifest.json
+{
+  "format_version": 2,
+  "header": {
+    "name": "My First RP",
+    "description": "내 첫 리소스 팩",
+    "uuid": "ffb816f5-9307-452a-8e1a-b9e0517bf41e",   // 새로 만든다. 예시 값을 복사하지 않는다
+    "version": [1, 0, 0],
+    "min_engine_version": [1, 21, 90]
+  },
+  "modules": [
+    {
+      "type": "resources",                              // 이 값이 "리소스 팩"이라는 뜻이다
+      "uuid": "01373505-0873-4791-be75-c8d0a0e2443d",   // 새로 만든다. header.uuid와도 달라야 한다
+      "version": [1, 0, 0]
+    }
+  ]
+}
+```
+
+- `format_version` 2는 버전을 `[1, 0, 0]`처럼 배열로 쓴다. 이 위키의 예제 애드온도 모두 2를 쓴다. 3으로 쓰려면 모든 버전을 `"1.0.0"` 같은 문자열로 바꾸고 `metadata.authors`를 넣는다([manifest.json](manifest.mdx#format_version-1-2-3)).
+- 팩 종류는 폴더 이름이 아니라 `modules`의 `type`이 정한다. `resources`면 리소스 팩이다.
+- 게임의 JSON 파서는 `//` 주석을 받아 주지만 편집기가 경고할 수 있다. 주석이 거슬리면 지운다([파일 형식](file-formats.mdx#json과-주석)). 끝에 남은 쉼표는 오류다.
+- 나중에 팩을 고쳐 다시 배포할 때는 UUID를 그대로 두고 `version`만 올린다.
+
+## 3. 팩 아이콘 (선택)
+
+팩 폴더 바로 아래에 `pack_icon.png`를 두면 팩 목록에 그 그림이 나온다([팩 구조](pack-structure.mdx)의 "팩 아이콘"). 정사각형 PNG면 된다. 없어도 팩은 로드되고 기본 그림이 보인다고 알려져 있으나 이 위키에서 재지는 않았다 `{실측 필요}`.
+
+## 4. 눈에 보이는 변화 하나
+
+팩이 켜졌는지 눈으로 알 수 있게 바닐라 글 하나를 바꾼다. 사과의 이름을 바꾸는 lang 파일 두 개를 `texts/`에 둔다. 게임 언어가 한국어면 `ko_KR.lang`, 영어면 `en_US.lang`이 쓰인다.
+
+```text
+## my_first_rp/texts/ko_KR.lang
+item.apple.name=내 첫 팩 사과
+```
+
+```text
+## my_first_rp/texts/en_US.lang
+item.apple.name=My First Pack Apple
+```
+
+- `.lang`은 `키=값` 한 줄 형식이고 `##`가 주석이다([파일 형식](file-formats.mdx#lang-현지화-파일)).
+- 게임 언어의 파일에 있는 키는 그 값이, 영어 파일에만 있는 키는 영어 값이 쓰였다 `{실측}`([콘텐츠와 렌더링 주장 실측](../design/content-rendering-claims.mdx#10-언어와-글꼴)의 10절). 그래서 두 파일에 모두 적는다.
+- 바닐라 키 `item.apple.name`을 팩에서 덮어써 이름이 바뀌는 것은 이 위키에서 재지 않았다 `{실측 필요}`. 같은 표에서 `chat.type.text`를 덮어쓴 시험은 채팅 모양을 바꾸지 못했으므로, 바닐라 키라고 모두 덮어써지는 것은 아니다.
+- 글 대신 그림을 바꾸고 싶다면 바닐라와 같은 경로에 PNG를 둔다(예: `textures/items/apple.png`). 같은 경로의 파일은 위에 쌓인 팩의 것이 쓰인다([팩 구조](pack-structure.mdx)의 "팩 우선순위와 덮어쓰기"). 이 구성도 이 위키에서 재지 않았다 `{실측 필요}`.
+
+## 5. 개발 폴더에 넣기
+
+만든 `my_first_rp` 폴더를 통째로 게임의 `development_resource_packs` 폴더에 넣는다. 개발 중에는 월드 안의 팩 사본이 아니라 이 폴더에서 고친다([팩 구조](pack-structure.mdx)의 "개발 폴더").
+
+| 플랫폼 | 넣는 곳 | 근거 |
+| --- | --- | --- |
+| Windows (1.21.120 이후 GDK판) | `%AppData%\Minecraft Bedrock\Users\Shared\games\com.mojang\development_resource_packs` | Windows 1.26.52에서 게임이 이 폴더를 읽었다 `{실측}`(DBG-18). 사용자별 폴더로 옮겨진 경우는 [팩 구조](pack-structure.mdx)의 "GDK 마이그레이션 함정" |
+| Android | `Android/data/com.mojang.minecraftpe` 아래의 `games/com.mojang/development_resource_packs` | Android 11 이후는 이 폴더에 접근이 막혀 별도 도구가 필요하다는 커뮤니티 보고가 있다([팩 구조](pack-structure.mdx)). 폴더의 정확한 경로는 `{실측 필요}` |
+| iOS | 파일 앱의 Minecraft 폴더 아래 `games/com.mojang/development_resource_packs` | 팩이 유효할 때만 목록에 나타난다는 커뮤니티 보고가 있다([팩 구조](pack-structure.mdx)). 폴더의 정확한 경로는 `{실측 필요}` |
+
+모바일에서 폴더를 직접 다루기 어려우면 팩 폴더의 **내용물**(`manifest.json`이 zip 맨 위에 오게)을 zip으로 묶고 확장자를 `.mcpack`으로 바꿔 파일을 연다. 게임이 팩을 가져온다([팩 구조](pack-structure.mdx)의 "임포트와 패키징"). 이렇게 가져온 팩은 개발 폴더가 아니라 일반 팩 폴더에 들어가므로, 고칠 때마다 `version`을 올려 다시 가져와야 한다.
+
+**팩을 처음 넣었으면 게임을 껐다 다시 켠다.** 게임은 개발 팩 폴더를 시작할 때 읽는다 `{실측}`(DBG-18).
+
+## 6. 월드에서 켜기
+
+1. 새 월드를 만든다(또는 기존 월드의 편집 화면을 연다).
+2. 월드 설정의 Resource Packs(리소스 팩) 항목에서 내 팩 `My First RP`를 찾아 활성화한다. 팩 이름 옆의 그림은 3단계의 아이콘이다. 메뉴의 한국어 이름은 이 위키에서 확인하지 않았다 `{실측 필요}`.
+3. 월드에 들어가 크리에이티브 인벤토리나 `/give @s apple`로 사과를 꺼내 이름을 본다.
+
+월드 편집 화면에서 켜는 것이 확실하다(DBG-18). 개발 폴더의 팩은 월드에 참조로 붙으므로 파일을 고친 뒤 월드를 다시 열면 바뀐 내용이 보인다. 리소스 팩은 `/reload`로 다시 읽히지 않는다([로드 실패 진단](loading-and-debugging.mdx)).
+
+## 7. 콘텐츠 로그 보기
+
+팩이 목록에 없거나 바뀐 것이 안 보이면 콘텐츠 로그(Content Log)를 켠다.
+
+1. 설정 > 크리에이터(Settings > Creator)에서 Content Log GUI와 Content Log File을 켠다.
+2. 월드를 다시 열면 화면에 오류가 뜬다. Ctrl+H로 기록을 다시 볼 수 있다는 커뮤니티 보고가 있다.
+3. Windows에서는 로그 파일이 `%APPDATA%/Minecraft Bedrock/logs/ContentLog<날짜>.txt`에 쌓였다 `{실측}`(DBG-33).
+
+로그에 아무것도 없는데 팩이 안 보일 때 흔한 원인은 다음과 같다.
+
+- `manifest.json`의 JSON 문법 오류(끝의 쉼표, 곡선 따옴표). iOS는 manifest가 틀리면 팩을 목록에서 조용히 숨긴다.
+- `manifest.json`이 한 겹 더 안쪽 폴더에 있다.
+- 다른 팩과 UUID가 겹친다(예시 UUID를 복사한 경우).
+- 팩을 넣은 뒤 게임을 다시 켜지 않았다.
+
+더 많은 원인과 점검 순서는 [로드 실패 진단](loading-and-debugging.mdx)에 있다.
+
+## 다음 단계
+
+- 행동 팩과 스크립트를 함께 쓰는 구성은 [manifest.json](manifest.mdx)의 큰 예제와 `dependencies`를 본다.
+- 화면(UI)을 바꾸고 싶다면 [HUD 빠른 시작 예제](../server-ui/hud-and-titles.mdx#10-예제-접두사가-맞을-때만-hud-라벨-보이기)와 [JSON UI 개요](../json-ui/index.mdx)로 간다.
+- 낯선 용어는 [용어집](glossary.mdx)에 있다.

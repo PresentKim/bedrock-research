@@ -1,0 +1,138 @@
+---
+title: "Your first resource pack"
+description: "The steps from an empty folder to seeing your own resource pack in game. Folder, minimal manifest, pack icon, one visible change, development folder location, turning it on in a world, reading the content log"
+sidebar_position: 3
+sources:
+  - bedrock-wiki
+  - ms-learn
+  - private-research
+  - repo-guide
+---
+
+# Your first resource pack
+
+This page walks you in order from an empty folder **to a game where your pack shows up and a change is visible**. It uses no scripts and no behavior pack. One resource pack (RP) and three or four files are enough. The detailed rules for each step are in [Pack structure and development environment](pack-structure.mdx) and [manifest.json](manifest.mdx).
+
+There is no record yet of turning on this page's whole pack exactly as written in game `{needs measurement}`. Each step states its own evidence level. If you want to try an example already confirmed to work first, download the add-on of the [HUD quick start example](../server-ui/hud-and-titles.mdx#10-example-showing-a-hud-label-only-when-the-prefix-matches).
+
+## What you need
+
+- A text editor. One that marks JSON syntax errors, like VS Code, is best.
+- A way to make UUIDs. uuidgenerator.net, the VS Code UUID Generator extension, and editors such as bridge. make v4 UUIDs ([manifest.json](manifest.mdx#uuid)).
+
+## 1. Make a folder
+
+Make one pack folder. The name is free, but lowercase letters and underscores are safest (see "Folders and paths" in [Pack structure](pack-structure.mdx)).
+
+```text
+my_first_rp/
+  manifest.json        ← step 2
+  pack_icon.png        ← step 3 (optional)
+  texts/
+    en_US.lang         ← step 4
+    ko_KR.lang         ← step 4
+```
+
+`manifest.json` must sit **directly in the pack folder**. If it is one level deeper, as in `my_first_rp/my_first_rp/manifest.json`, the game cannot find the pack.
+
+## 2. Write a minimal manifest
+
+`manifest.json` is the pack's ID card. The minimum a resource pack needs is a name, two UUIDs, a version, and one `resources` module.
+
+:::warning[Make new UUIDs]
+Do not copy the UUID values of the example below. Make two new ones for `header.uuid` and the `uuid` in `modules`. If a UUID collides with another pack, you get "Duplicate pack detected" or one pack silently replaces the other ([manifest.json](manifest.mdx#uuid)).
+:::
+
+```jsonc
+// my_first_rp/manifest.json
+{
+  "format_version": 2,
+  "header": {
+    "name": "My First RP",
+    "description": "My first resource pack",
+    "uuid": "ffb816f5-9307-452a-8e1a-b9e0517bf41e",   // make a new one. Do not copy the example value
+    "version": [1, 0, 0],
+    "min_engine_version": [1, 21, 90]
+  },
+  "modules": [
+    {
+      "type": "resources",                              // this value means "resource pack"
+      "uuid": "01373505-0873-4791-be75-c8d0a0e2443d",   // make a new one. It must also differ from header.uuid
+      "version": [1, 0, 0]
+    }
+  ]
+}
+```
+
+- `format_version` 2 writes versions as arrays like `[1, 0, 0]`. All of this wiki's example add-ons use 2 as well. To use 3, change every version to a string like `"1.0.0"` and add `metadata.authors` ([manifest.json](manifest.mdx#format_version-1-2-3)).
+- The pack type is set by the module `type`, not by the folder name. `resources` means a resource pack.
+- The game's JSON parser accepts `//` comments, but editors may warn. Delete them if they bother you ([File formats](file-formats.mdx#json-and-comments)). A trailing comma is an error.
+- When you later fix the pack and distribute it again, keep the UUIDs and raise only `version`.
+
+## 3. Pack icon (optional)
+
+Put `pack_icon.png` directly in the pack folder and the pack list shows that picture (see "Pack icon" in [Pack structure](pack-structure.mdx)). A square PNG is fine. Without it the pack is said to still load with a default picture, but this wiki has not measured it `{needs measurement}`.
+
+## 4. One visible change
+
+Change one vanilla text so you can see that the pack is on. Put two lang files that rename the apple in `texts/`. If the game language is Korean `ko_KR.lang` is used, if English `en_US.lang`.
+
+```text
+## my_first_rp/texts/ko_KR.lang
+item.apple.name=내 첫 팩 사과
+```
+
+```text
+## my_first_rp/texts/en_US.lang
+item.apple.name=My First Pack Apple
+```
+
+- `.lang` is one `key=value` per line and `##` is a comment ([File formats](file-formats.mdx#lang-localization-files)).
+- A key in the game language's file used that value, and a key only in the English file used the English value `{measured}` (section 10 of [Content and rendering claims measured](../design/content-rendering-claims.mdx#10-languages-and-fonts)). So write it in both files.
+- This wiki has not measured that overriding the vanilla key `item.apple.name` from a pack changes the name `{needs measurement}`. In the same table a test overriding `chat.type.text` did not change the chat format, so not every vanilla key can be overridden.
+- To change a picture instead of text, put a PNG at the same path as vanilla (for example `textures/items/apple.png`). For a file at the same path, the one from the pack higher in the stack is used (see "Pack priority and overrides" in [Pack structure](pack-structure.mdx)). This setup is not measured by this wiki either `{needs measurement}`.
+
+## 5. Put it in the development folder
+
+Put the whole `my_first_rp` folder into the game's `development_resource_packs` folder. During development, edit here, not the pack copy inside a world (see "Development folders" in [Pack structure](pack-structure.mdx)).
+
+| Platform | Where | Evidence |
+| --- | --- | --- |
+| Windows (GDK version, 1.21.120 and later) | `%AppData%\Minecraft Bedrock\Users\Shared\games\com.mojang\development_resource_packs` | On Windows 1.26.52 the game read this folder `{measured}` (DBG-18). If packs were moved to the per-user folder, see "GDK migration pitfall" in [Pack structure](pack-structure.mdx) |
+| Android | `games/com.mojang/development_resource_packs` under `Android/data/com.mojang.minecraftpe` | Community reports say access to this folder is blocked from Android 11 and needs separate tools ([Pack structure](pack-structure.mdx)). The exact folder path is `{needs measurement}` |
+| iOS | `games/com.mojang/development_resource_packs` under the Minecraft folder in the Files app | Community reports say a pack appears in the list only when it is valid ([Pack structure](pack-structure.mdx)). The exact folder path is `{needs measurement}` |
+
+If handling folders directly on mobile is hard, zip the **contents** of the pack folder (so `manifest.json` is at the top of the zip), change the extension to `.mcpack`, and open the file. The game imports the pack (see "Import and packaging" in [Pack structure](pack-structure.mdx)). A pack imported this way goes into the regular pack folder, not the development folder, so you must raise `version` and import again every time you change it.
+
+**After putting a pack in for the first time, quit and restart the game.** The game reads the development pack folders at startup `{measured}` (DBG-18).
+
+## 6. Turn it on in a world
+
+1. Create a new world (or open the edit screen of an existing world).
+2. In the world settings' Resource Packs entry, find your pack `My First RP` and activate it. The picture next to the pack name is the icon from step 3. The Korean names of the menus are not confirmed by this wiki `{needs measurement}`.
+3. Enter the world and take an apple from the creative inventory or with `/give @s apple`, and look at its name.
+
+Turning it on from the world edit screen is the sure way (DBG-18). A pack in the development folder is attached to the world by reference, so after editing the files, reopening the world shows the change. Resource packs are not reread by `/reload` ([Diagnosing load failures](loading-and-debugging.mdx)).
+
+## 7. Read the content log
+
+If the pack is not in the list or the change does not show, turn on the content log.
+
+1. In Settings > Creator, turn on Content Log GUI and Content Log File.
+2. Reopen the world and errors appear on screen. Community reports say Ctrl+H shows the history again.
+3. On Windows the log file accumulated at `%APPDATA%/Minecraft Bedrock/logs/ContentLog<date>.txt` `{measured}` (DBG-33).
+
+Common causes when the log is empty but the pack does not show:
+
+- A JSON syntax error in `manifest.json` (trailing comma, curly quotes). iOS silently hides a pack whose manifest is wrong.
+- `manifest.json` is one folder deeper.
+- The UUID collides with another pack (when the example UUID was copied).
+- The game was not restarted after the pack was put in.
+
+More causes and a check order are in [Diagnosing load failures](loading-and-debugging.mdx).
+
+## Next steps
+
+- For a setup that uses a behavior pack and scripts together, see the large example and `dependencies` in [manifest.json](manifest.mdx).
+- To change screens (UI), go to the [HUD quick start example](../server-ui/hud-and-titles.mdx#10-example-showing-a-hud-label-only-when-the-prefix-matches) and the [JSON UI overview](../json-ui/index.mdx).
+- Unfamiliar terms are in the [glossary](glossary.mdx).

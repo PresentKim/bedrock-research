@@ -7,12 +7,16 @@ sources: [ms-learn, bedrock-wiki, private-research]
 
 HUD는 게임 중 대부분의 시간 동안 보이는 화면이다. 서버 폼과 달리 플레이어가 응답하지 않고, 서버는 화면에 글만 흘려 보낸다. 그래서 HUD에 커스텀 요소(토스트, 바라보는 블록 정보 패널, 상태 줄)를 그리려면 서버가 **타이틀·부제목·액션바·스코어보드**라는 기존 글 채널에 데이터를 실어 보내고, 리소스팩의 `hud_screen.json`이 그 글을 읽어 그림으로 바꾼다. 이 페이지는 채널, 요소 추가법, 데이터 싣는 형식, 그리고 실제 사례를 정리한다.
 
+:::tip[빠른 시작]
+처음이라면 [10절 예제](#10-예제-접두사가-맞을-때만-hud-라벨-보이기)부터 켜 본다. 게임에서 동작이 확인된 리소스 팩 파일 네 개짜리 예제이고, 내려받아 켜는 애드온 `hud-quickstart`도 있다. 스크립트 없이 채팅에 `/title @s title hudlabel_demo:Welcome`만 쳐도 결과가 보인다.
+:::
+
 ## 1. 데이터 채널
 
 | 채널 | Script API | 팩이 읽는 바인딩 | 특징 |
 | --- | --- | --- | --- |
 | 타이틀 | `player.onScreenDisplay.setTitle(title, options?)` | `#hud_title_text_string` | 가운데에 크게 뜨는 글. 한 번에 하나, 다른 기능과 공유 |
-| 부제목 | `setTitle`의 `options.subtitle`, 이후 `updateSubtitle(text)` | 제목 팩토리가 주는 변수 `$subtitle_text`, 바인딩 `#hud_subtitle_text_string` | 타이틀 아래 글 |
+| 부제목 | `setTitle`의 `options.subtitle`, 이후 `updateSubtitle(text)` | 타이틀 팩토리가 주는 변수 `$subtitle_text`, 바인딩 `#hud_subtitle_text_string` | 타이틀 아래 글 |
 | 액션바 | `setActionBar(text)` | 액션바 글 바인딩 | 타이틀 아래, 핫바 위 글 |
 | 스코어보드 사이드바 | `/scoreboard objectives setdisplay sidebar` | `scoreboard_players` 컬렉션 | 줄은 바꾸기 전까지 남는다 |
 
@@ -60,7 +64,8 @@ HUD 요소 숨기기(`SetHud`)는 바닐라 HUD만 숨긴다. **리소스팩이 
 
 HUD 화면(`hud_screen.json`)에 요소를 넣는 기본은 `root_panel`에 `modifications`로 컨트롤을 끼우는 것이다. `root_panel`은 HUD에 보이는 거의 모든 것을 담은 `panel`이다 (출처: bedrock-wiki, 추가 HUD 요소 문서).
 
-```json
+```jsonc
+// RP/ui/hud_screen.json (일부. 바닐라와 같은 경로의 파일이다)
 "hud_square": {
 	"type": "image",
 	"texture": "textures/ui/Black",
@@ -90,6 +95,7 @@ HUD 화면(`hud_screen.json`)에 요소를 넣는 기본은 `root_panel`에 `mod
 }
 ```
 
+- `"hud_square@hud.hud_square"`는 "`hud` 네임스페이스의 `hud_square` 정의를 가져와 `hud_square`라는 이름으로 넣는다"는 뜻이다. `@` 뒤의 `hud.`는 그 정의가 있는 파일의 `namespace`이고, 바닐라 `hud_screen.json`의 namespace가 `hud`라서 같은 파일에 정의한 요소는 `@hud.`로 부른다.
 - `value`에 나열한 요소의 네임스페이스(`@hud.hud_square`)는 요소가 정의된 파일의 네임스페이스에 맞춘다. 요소를 `scoreboards.json`의 `scoreboard` 네임스페이스에 정의했다면 `@scoreboard.hud_square`다.
 - 요소가 많으면 `panel`로 묶어(`hud_elements_panel`) 그 패널 하나만 `root_panel`에 넣는다. 묶는 패널에 `size`를 주지 않으면 부모(`root_panel`)의 크기를 물려받아 자식의 앵커·퍼센트 크기가 HUD 화면 기준으로 동작한다.
 - `insert_front`는 앞(아래 층), `insert_back`은 뒤(위 층)에 넣는다.
@@ -98,20 +104,26 @@ HUD 화면(`hud_screen.json`)에 요소를 넣는 기본은 `root_panel`에 `mod
 
 ### 3.1 숫자 한 자리로 그림 고르기
 
-타이틀이 `1`~`5`일 때 해당 그림을 보이려면 컨트롤 다섯 개를 따로 평가하지 말고 하나로 합친다 (출처: bedrock-wiki, 모범 사례 문서).
+타이틀이 `1`~`5`일 때 해당 그림을 보이려면 컨트롤 다섯 개를 따로 평가하지 말고 하나로 합친다 (출처: bedrock-wiki, 모범 사례 문서). 아래는 한 컨트롤의 `bindings` 부분이다.
 
 ```json
 {
-  "binding_type": "view",
-  "source_property_name": "(((#hud_title_text_string * 1) > 0) and ((#hud_title_text_string * 1) < 6))",
-  "target_property_name": "#visible"
-},
-{
-  "binding_type": "view",
-  "source_property_name": "('textures/wiki/ui/example_' + #hud_title_text_string)",
-  "target_property_name": "#texture"
+  "bindings": [
+    {
+      "binding_type": "view",
+      "source_property_name": "(((#hud_title_text_string - 0) > 0) and ((#hud_title_text_string - 0) < 6))",
+      "target_property_name": "#visible"
+    },
+    {
+      "binding_type": "view",
+      "source_property_name": "('textures/wiki/ui/example_' + #hud_title_text_string)",
+      "target_property_name": "#texture"
+    }
+  ]
 }
 ```
+
+원문 예제는 숫자 변환에 `(#hud_title_text_string * 1)`을 썼다. 문자열에 `* 1`을 하면 숫자가 아니라 빈 문자열이 되므로(EXP-31) 이 위키는 `- 0`으로 고쳐 적었다(EXP-16, C-40). 옛 팩에서 `* 1` 식을 보면 `- 0`으로 바꿔 읽는다.
 
 ### 3.2 키워드가 있을 때만 갱신하고 값을 보존하기 (Preserve Title Texts)
 
@@ -185,14 +197,14 @@ HUD 화면(`hud_screen.json`)에 요소를 넣는 기본은 `root_panel`에 `mod
 
 ## 5. 바라보는 블록 정보 패널 `{기록}`
 
-바라보는 블록의 이름·아이콘·정보를 화면 위에 띄우는 HUD 패널(Java 모드 WAILA·Jade와 같은 것)이다. 리소스팩이 그리고 서버가 데이터를 제목 문자열로 보낸다. Script API가 없는 서버는 시선 추적·제목 만들기·보내기를 서버가 한다 (출처: 비공개 조사). 아이콘과 개수를 그리는 방법의 비교, 데이터 형식, 팩 예제는 기획 문서 [HUD에 아이템 아이콘과 개수를 동적으로 그리기](../design/hud-item-icons.mdx)에 모았다.
+바라보는 블록의 이름·아이콘·정보를 화면 위에 띄우는 HUD 패널(Java 모드 WAILA·Jade와 같은 것)이다. 리소스팩이 그리고 서버가 데이터를 타이틀 문자열로 보낸다. Script API가 없는 서버는 시선 추적·타이틀 만들기·보내기를 서버가 한다 (출처: 비공개 조사). 아이콘과 개수를 그리는 방법의 비교, 데이터 형식, 팩 예제는 기획 문서 [HUD에 아이템 아이콘과 개수를 동적으로 그리기](../design/hud-item-icons.mdx)에 모았다.
 
-### 5.1 제목과 부제목에 싣기
+### 5.1 타이틀과 부제목에 싣기
 
-- 제목에 긴 접두어를 붙여 패널용 제목을 가리고, 이름과 정보 줄을 그 뒤에 싣는다. 팩의 위치 자르기(`'%.Ns' * $var_title_text`)는 접두어 길이에 맞춘다. `'%.Ns'`는 바이트로 자르므로, 위치로 자르는 앞쪽 칸은 ASCII로 두고 한글은 맨 뒤에 둔다.
+- 타이틀에 긴 접두어를 붙여 패널용 타이틀을 가리고, 이름과 정보 줄을 그 뒤에 싣는다. 팩의 위치 자르기(`'%.Ns' * $var_title_text`)는 접두어 길이에 맞춘다. `'%.Ns'`는 바이트로 자르므로, 위치로 자르는 앞쪽 칸은 ASCII로 두고 한글은 맨 뒤에 둔다.
 - 아이콘은 부제목에 고정 폭 칸으로 싣는다. 칸마다 아이템 런타임 ID x 65536을 글자로 채워 넣고(빈 자리는 `x` 같은 글자로 채움), 앞뒤에 글자를 붙여 문자열 형태를 지킨다. 숫자만 보내면 팩이 부제목을 문자열로 다루는 블록 상태 검사가 깨진다(회색 칸, "expected a string" 경고).
-- 팩은 제목 팩토리가 주는 **변수** `$subtitle_text`를 자기 변수 `$var_subtitle_text`로 옮겨 받고(`"$var_subtitle_text": "$subtitle_text"`), 거기서 칸을 잘라 채움 글자를 지우고 `property_bag`의 `#item_id_aux`에 넣는다. 패널 글자도 모두 이 변수로 그린다.
-- 부제목을 제목보다 먼저 보낸다. 일반 제목(레벨 업 등)을 보낼 때는 그 제목이 끝날 때까지 패널을 멈춘다.
+- 팩은 타이틀 팩토리가 주는 **변수** `$subtitle_text`를 자기 변수 `$var_subtitle_text`로 옮겨 받고(`"$var_subtitle_text": "$subtitle_text"`), 거기서 칸을 잘라 채움 글자를 지우고 `property_bag`의 `#item_id_aux`에 넣는다. 패널 글자도 모두 이 변수로 그린다.
+- 부제목을 타이틀보다 먼저 보낸다. 일반 타이틀(레벨 업 등)을 보낼 때는 그 타이틀이 끝날 때까지 패널을 멈춘다.
 - 시선 추적은 움직이거나 돌 때(최대 0.1초에 한 번)와 0.2초마다 눈에서 6블록까지 광선 검사(공기·액체 제외)로 한다. 작물은 단계에 따라 높이가 (단계 + 1) / 8 블록인 상자로 판정하므로 낮은 작물 위를 보면 뒤 블록이 맞는다. 충돌 상자 없는 블록(꽃 등)은 칸 전체로 판정하면 클라이언트 조준선과 맞는다. 바뀐 것만 보내고 가끔 다시 보낸다.
 - 진행 중인 작업의 원형 게이지는 커스텀 글꼴 글리프로 그릴 수 있다. 글리프 페이지 `glyph_E1`의 둘째 줄(U+E110~U+E11A)에 11프레임을 두고, 패널의 아이템 줄 안에 약 10px(칸의 60%) 크기로 진행도에 맞는 글자를 싣는다.
 
@@ -205,7 +217,7 @@ HUD 화면(`hud_screen.json`)에 요소를 넣는 기본은 `root_panel`에 `mod
 
 ## 6. 사이드바 스코어보드를 HUD 채널로 `{실측}`
 
-제목(title)은 한 번에 하나만 담겨서, 블록 정보 패널처럼 제목을 쓰는 기능과 늘 떠 있어야 하는 글자를 같이 실으면 서로 덮는다. 사이드바 스코어보드 한 장을 HUD 부분으로 나눠 그리면 겹치지 않는다 (출처: 비공개 조사).
+타이틀(title)은 한 번에 하나만 담겨서, 블록 정보 패널처럼 타이틀을 쓰는 기능과 늘 떠 있어야 하는 글자를 같이 실으면 서로 덮는다. 사이드바 스코어보드 한 장을 HUD 부분으로 나눠 그리면 겹치지 않는다 (출처: 비공개 조사).
 
 - **서버**: 목표(objective) 이름에 표식(`§d§h§u§d`)을, 줄마다 부분 표식을 앞에 붙인다. 예: `§d§1` 왼쪽 위, `§d§2` 오른쪽 위, `§d§3` 퀘스트 제목, `§d§4` 퀘스트 줄. 줄 순서는 부분 안에서 그대로다. Dragonfly의 앞 공백(padding)은 끈다. **같은 글자 줄은 클라이언트가 합치므로** 뒤에 `§r`을 붙여 구분한다(최대 15줄).
 - **팩**: `scoreboards.json`이 바닐라 `scoreboard.scoreboard_sidebar`를 화면 전체 패널로 바꾸고, 목표 이름에 표식이 있으면 HUD 틀, 없으면 단순한 상자(다른 보드용)를 보인다. 부분마다 `scoreboard_players` 컬렉션 스택(`#scoreboard_sidebar_size`를 `#collection_length`로)을 두고, 줄 라벨은 `#player_name_sidebar`에 그 표식이 있을 때만 보이며 표식을 뺀 글자를 쓴다. 라벨은 `localize: false`(번역을 거치면 `%`가 사라진다).
@@ -221,7 +233,7 @@ HUD 화면(`hud_screen.json`)에 요소를 넣는 기본은 `root_panel`에 `mod
 
 ## 8. HUD 부제목으로 아이템 그리기 `{기록}`
 
-타이틀의 부제목에 아이템 런타임 ID × 65536을 실어 아이콘을 그릴 때, 제목 팩토리가 주는 변수 `$subtitle_text`(팩에서는 별칭 `$var_subtitle_text`)에서 `'%.11s'`로 잘라 `property_bag`의 `#item_id_aux`에 넣으면 그려졌다. 부제목을 숫자만으로 보내면 바닐라의 블록 상태 칸 검사가 깨져 "expected a string" 경고가 난다 (출처: 비공개 조사). 처음 구성에서는 바인딩 `#hud_subtitle_text_string`에서 칸을 꺼낸 아이콘이 비었다. 이 위키의 시험에서는 `property_bag`에 `#item_id_aux: 0`을 두고 `binding_condition: "always"`로 `#hud_subtitle_text_string`의 view 바인딩을 `#item_id_aux`에 걸자 그려졌다(실측, [바인딩 계산식 캐싱](../design/json-ui-performance/binding-expression-caching.mdx) 3절). 두 구성의 차이는 확인하지 않았다 `{미검증}`.
+타이틀의 부제목에 아이템 런타임 ID × 65536을 실어 아이콘을 그릴 때, 타이틀 팩토리가 주는 변수 `$subtitle_text`(팩에서는 별칭 `$var_subtitle_text`)에서 `'%.11s'`로 잘라 `property_bag`의 `#item_id_aux`에 넣으면 그려졌다. 부제목을 숫자만으로 보내면 바닐라의 블록 상태 칸 검사가 깨져 "expected a string" 경고가 난다 (출처: 비공개 조사). 처음 구성에서는 바인딩 `#hud_subtitle_text_string`에서 칸을 꺼낸 아이콘이 비었다. 이 위키의 시험에서는 `property_bag`에 `#item_id_aux: 0`을 두고 `binding_condition: "always"`로 `#hud_subtitle_text_string`의 view 바인딩을 `#item_id_aux`에 걸자 그려졌다(실측, [바인딩 계산식 캐싱](../design/json-ui-performance/binding-expression-caching.mdx) 3절). 두 구성의 차이는 확인하지 않았다 `{미검증}`.
 
 ## 9. 규칙 요약
 
@@ -358,7 +370,13 @@ hud_label_example/
 }
 ```
 
-서버는 `player.onScreenDisplay.setTitle("hudlabel_demo:Welcome")`처럼 접두사 뒤에 글을 붙여 보낸다. 화면 위쪽 가운데에 `Welcome`이 보였다가 약 4초 안에 사라졌고, 그 뒤 팩토리가 만든 컨트롤도 없어졌다. 바닐라 타이틀은 이 접두사일 때 뜨지 않았다. 접두사가 없는 타이틀은 바닐라대로 떴고 라벨은 보이지 않았다 `{실측}`. 위로 미끄러지는 0.5초는 스크린샷에 잡지 못했다.
+서버는 `player.onScreenDisplay.setTitle("hudlabel_demo:Welcome")`처럼 접두사 뒤에 글을 붙여 보낸다. 스크립트 없이 시험하려면 치트를 켠 월드의 채팅에 아래 명령을 친다. 명령의 타이틀도 같은 타이틀 채널로 간다.
+
+```text
+/title @s title hudlabel_demo:Welcome
+```
+
+이 명령으로 확인한 기록은 없다 `{실측 필요}`. 결과는 `setTitle`과 같을 것으로 본다 `{추론}`. 화면 위쪽 가운데에 `Welcome`이 보였다가 약 4초 안에 사라졌고, 그 뒤 팩토리가 만든 컨트롤도 없어졌다. 바닐라 타이틀은 이 접두사일 때 뜨지 않았다. 접두사가 없는 타이틀은 바닐라대로 떴고 라벨은 보이지 않았다 `{실측}`. 위로 미끄러지는 0.5초는 스크린샷에 잡지 못했다.
 
 규칙과 코드의 대응은 이렇다.
 
@@ -369,3 +387,15 @@ hud_label_example/
 - 라벨 글은 리터럴이라 `"localize": false`를 둔다(TXT-01). `#body`는 문자열에서 접두사를 뺀 문자열이라 숫자를 그리는 문제(TXT-06)가 없다. 숫자를 보이려면 문자열과 이어 붙인다.
 
 예제에서 위키에 근거가 없어 고른 값: 라벨의 위치와 크기, 애니메이션 시간. `anims`를 팩토리가 만든 패널에 거는 방식은 이 구성에서 동작했다 `{실측}`. 레시피 8이 `destroy_at_end`로 컨트롤을 파괴하는 같은 모양이고 `{작동팩}`이다.
+
+### 10.1 내려받아 켜 보기
+
+위 리소스 팩 파일을 그대로 담고, 테스트 아이템 "HUD Quickstart"를 쓰면 스크립트가 `/title @s title hudlabel_demo:Welcome`을 실행하는 행동 팩을 더한 애드온이다. 웅크린 채 쓰면 접두사가 없는 타이틀 `Plain title`을 보내 바닐라 타이틀과 비교할 수 있다.
+
+<AddonDownload id="hud-quickstart" />
+
+1. 파일을 열어 가져오고, 새 월드(치트 켬)에서 행동 팩 `[bedrock-research]hud-quickstart-bp`를 켠다. 리소스 팩은 의존성으로 함께 켜진다. 실험 토글은 필요 없다.
+2. 크리에이티브 인벤토리의 아이템 분류에서 "HUD Quickstart"(`bwiki:hud_quickstart_test`)를 꺼내 쓴다. `/give @s bwiki:hud_quickstart_test`로도 받는다.
+3. 화면 위쪽 가운데에 `Welcome`이 떴다가 사라지면 동작한 것이다.
+
+UI 코드는 위에서 실측한 그대로지만, 애드온으로 묶은 형태(manifest의 이름과 UUID, 행동 팩, 테스트 아이템)는 게임에서 켜 보지 않았다 `{실측 필요}`. 리소스 팩 manifest는 다른 예제 애드온과 같은 `format_version` 2 형식이고 UUID도 위 예와 다르다.
