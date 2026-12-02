@@ -21,7 +21,7 @@ export function markerErrors(text, lang) {
   for (const m of text.matchAll(/`(?:\{|&#123;)([^`{}]*?)(?:\}|&#125;)`/g)) {
     const toks = m[1].split(/,\s*/).map((t) => t.trim());
     if (!toks.every((t) => word.test(t)) || !toks.some((t) => allowed.has(t))) continue;
-    for (const t of toks) if (!allowed.has(t)) errs.push(`level mark "${t}" is not in the legend`);
+    for (const t of toks) if (!allowed.has(t) && !(lang === 'en' && /^(?:once|twice|once each|\d+ times)$/.test(t))) errs.push(`level mark "${t}" is not in the legend`);
   }
   return errs;
 }
@@ -156,7 +156,11 @@ export function parseLegend(indexText) {
 const MARKER_RE = /`(?:\{|&#123;)([^`{}]*?)(?:\}|&#125;)`/g;
 const looksLikeMarker = (s) => /[가-힣]/.test(s) && !/["':<>[\]=#$*|]/.test(s);
 
-// Every Korean marker part must be a legend token. `legacy` marks hits that markerErrors() already reports as ERR.
+// Qualifiers allowed after a legend token: dates, builds/versions, platforms with a build, counts ("1회", "각 3회").
+export const MARKER_QUALIFIER = /^(?:20\d{2}-\d{2}(?:-\d{2})?|(?:(?:Windows|Android|iOS|BDS|Switch|Xbox|PS[45]?|Linux)\s+)?\d+\.\d+(?:\.\d+){0,2}|(?:각\s*)?\d+회|(?:Windows|Android|iOS|BDS|Linux|모바일|PC))$/;
+const isQualifier = (t) => MARKER_QUALIFIER.test(t);
+
+// Every Korean marker part must be a legend token or a qualifier after one. `legacy` marks hits that markerErrors() already reports as ERR.
 export function markerLegendHits(text, legend) {
   const hits = [];
   const word = /^[가-힣() ]+$/;
@@ -165,7 +169,8 @@ export function markerLegendHits(text, legend) {
       if (!looksLikeMarker(m[1])) continue;
       const toks = m[1].split(/,\s*/).map((t) => t.trim());
       const legacy = toks.every((t) => word.test(t)) && toks.some((t) => MARKS.ko.includes(t));
-      for (const t of toks) if (!legend.has(t)) hits.push({ line: n, msg: `level mark "${t}" in \`{${m[1]}}\` is not in the legend`, legacy });
+      const hasLegend = toks.some((t) => legend.has(t));
+      for (const t of toks) if (!legend.has(t) && !(hasLegend && isQualifier(t))) hits.push({ line: n, msg: `level mark "${t}" in \`{${m[1]}}\` is not in the legend`, legacy });
     }
   }
   return hits;

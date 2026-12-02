@@ -337,7 +337,7 @@ How to read: `"100c%"` (used by vanilla progress_screen.json) is 100% of the par
 
 AsaJS (`jb-asajs`, GPL-3.0-only, `main` `9f884dc`) is a framework for making packs in TypeScript. What matters for this wiki is the **expression compiler** that converts advanced expressions such as `==`, `!=`, `>=`, `%` and the ternary `?:` into operators the engine knows and auxiliary view bindings. This section re-explains the technique in English and the code was not carried over. Notation: `[confirmed]` confirmed directly in the code, `[inferred]` judgment, `[unverified]` needs game confirmation (AsaJS was not run).
 
-#### ASJ 3. The binding expression compiler [confirmed]
+#### ASJ 3. The binding expression compiler `{verified}`
 
 If `source_property_name` is wrapped in `[` and `]`, it is a compile target. The result is the original binding and auxiliary view bindings attached **before** it (the target property names are random `#…`). The auxiliary bindings come first, so computation order is kept within the same control.
 
@@ -376,36 +376,36 @@ In a binding that has `source_control_name`, for each `#property` in the express
 | `translatable(#k)` | `'%' + #k` | Uses the `%token` translation of localized labels (TXT-17) |
 | `new(expression)`, `int(expression)` | Pulls the expression into one auxiliary binding | Putting in only literals hits BND-05 |
 
-The parser also has an `intToBin` that unpacks an integer into 30 bit bindings (the user function `bin` is commented out) [confirmed].
+The parser also has an `intToBin` that unpacks an integer into 30 bit bindings (the user function `bin` is commented out) `{verified}`.
 
 ##### ASJ 3.3 The defect of the ternary operator
 
-`c ? x : y` puts the condition into the boolean binding `#L` as `((0 + c) > 0)`, puts `x` and `y` into auxiliary bindings `#M` and `#R`, and then adds the "true side" and "false side" strings. The idea is this: `('prefix' + #L + #M)` is `prefixtrue…` if true and `prefixfalse…` if false, so erasing the string that arises only when false and then erasing `'prefixtrue'` again leaves `#M` only when true. But the parentheses of the generated string do not match. When this survey rebuilt the same string with Python and counted, the final expression had 8 opening parentheses and 10 closing ones [confirmed]. The `dev` branch is the same. In the game the expression parse would fail and the target property would stay at its default (the same failure mode as EXP-03) [inferred]. Also, all three operands must contain `#`, and the result is a string (if it looks like a number it becomes a number again by EXP-30).
+`c ? x : y` puts the condition into the boolean binding `#L` as `((0 + c) > 0)`, puts `x` and `y` into auxiliary bindings `#M` and `#R`, and then adds the "true side" and "false side" strings. The idea is this: `('prefix' + #L + #M)` is `prefixtrue…` if true and `prefixfalse…` if false, so erasing the string that arises only when false and then erasing `'prefixtrue'` again leaves `#M` only when true. But the parentheses of the generated string do not match. When this survey rebuilt the same string with Python and counted, the final expression had 8 opening parentheses and 10 closing ones `{verified}`. The `dev` branch is the same. In the game the expression parse would fail and the target property would stay at its default (the same failure mode as EXP-03) `{inferred}`. Also, all three operands must contain `#`, and the result is a string (if it looks like a number it becomes a number again by EXP-30).
 
 #### ASJ 4. New techniques in detail
 
-##### ASJ 4.1 Making remainders and bits with integer division [measured, code]
+##### ASJ 4.1 Making remainders and bits with integer division `{measured, code}`
 
 - Remainder: `(a - (a / b * b))`. `*` and `/` are at the same rank from the left, so `a / b * b` is `(a / b) * b` (EXP-01 table).
 - Bit i: `((x / 2^i) - ((x / 2^(i+1)) * 2))`. AsaJS makes 30 bindings for i=0..29.
 - Premise: both operands must be **integers.** Guide EXP-18 (measurement S12, CN code) says division of integers is an integer. If so, the EXP-20 statement that "there are no floor and remainder operations, so you cannot pack several fields into one number and divide them back out" must be narrowed to mean that **there is no `%` operator.**
 - Pitfall: collection and title strings are strings inside expressions. string `/` number is 1 (EXP-32). AsaJS does not insert conversions, so using `%` on a string binding gives a wrong value. When writing it directly, first make a number with `- 0` as in `((#v - 0) - (((#v - 0) / 10) * 10))` (EXP-16).
-- Negative numbers: the engine's division truncates toward 0, so the sign is the same as C's `%` (-7 % 3 = -1) [measured].
+- Negative numbers: the engine's division truncates toward 0, so the sign is the same as C's `%` (-7 % 3 = -1) `{measured}`.
 - Measured (Windows 1.26.65.1): on the string `'17'`, `((#v - 0) - (((#v - 0) / 5) * 5))` was 2 and `17 / 5` was 3. `-7 / 3` was -2, and the remainder expression of the same form was -1 ([measurement record](../design/json-ui-claims.mdx#21-operators)). On numeric channel integers, `(#v - ((#v / 5) * 5))` was 3 for 13, -2 for -7 and 0 for 20, and `13 / 5` was 2 (2026-11-24). Bit decomposition was not measured.
 
-##### ASJ 4.2 Start check and cutting with a unique prefix [code, unverified]
+##### ASJ 4.2 Start check and cutting with a unique prefix `{code, unverified}`
 
 If the length of `#p` is not known at compile time, `'%.Ns'` (EXP-08) cannot be used. If you attach to both a prefix `P` that cannot appear anywhere else, the result changes when subtracting `(P + #p)` from `(P + #s)` only when `#s` starts with `#p` (subtraction erases every occurrence but `P` is unique so the occurrence is only the one at the very front). By the same principle, if you cut off the front of a string with `P` attached, even if the cut head appears again later in the body it is not erased (solving the problem of EXP-12). `P` must be a string that never appears in the body.
 
-##### ASJ 4.3 A runtime format string [measured, code, working pack (SLB)]
+##### ASJ 4.3 A runtime format string `{measured, code, working pack}` (SLB)
 
 It builds the format string itself by concatenation like `('%.' + (len(P) + #i) + 's')`. StarLibV2 uses the same form with `$from`/`$to` variables. Since number + string concatenation has to make a string like `'%.12s'`, it relies on the concatenation behavior of `+` (the operator table). On Windows 1.26.65.1, `(('%.' + #v + 's') * 'abcdef')` (`#v` is `'3'`), `('%.' + $n + 's')` (`$n` is 3) and `('%.' + '3' + 's')` all gave `abc` ([measurement record](../design/json-ui-claims.mdx#23-ns-cuts)).
 
-##### ASJ 4.4 Iteration with self-referencing view bindings [code, unverified]
+##### ASJ 4.4 Iteration with self-referencing view bindings `{code, unverified}`
 
 `strlen` puts two bindings on the same target, "counter = 0 (when the source changes)" and "counter = counter + (1 if not yet fully counted)". If the first binding also re-runs on every evaluation, the counter stays at 0 or 1. This design presumes the behavior that **a view binding rewrites only when its own source value changes, and the chain loops until it converges** (the Cinnabar reconstruction CN-36). Putting `#s` into the source of the first binding, as in `(0 * (#s = 'a'))`, is also a device to make it initialize "only when `#s` changes". The iteration limit and per-frame throughput were not confirmed. It is not used as a guide recipe before confirming in game.
 
-##### ASJ 4.5 A dependency bait [code, unverified]
+##### ASJ 4.5 A dependency bait `{code, unverified}`
 
 `((#bait - #bait) + v)` has the value `v` but is re-evaluated every time `#bait` changes (the 4.4 premise). With a numeric bait it is `0 + v` and with a string bait `'' + v`, so the result type depends on the bait type (string + number is concatenation).
 
@@ -414,10 +414,10 @@ It builds the format string itself by concatenation like `('%.' + (len(P) + #i) 
 | Item | Contents | Verdict |
 | --- | --- | --- |
 | Property names | Of the 328 properties of the type definitions, 46 names are not in vanilla UI (`tab_control`, `tooltip_area`, `use_uuid`, `screen_scale`, `clip_offset`, etc.). Most are type declarations from the wiki and schemas and are not output unless used | Check against vanilla before use |
-| `modifications` `insert_back` | Emits `value` as an **object, not an array** (`insert_front`, `insert_after` and `insert_before` also object, only `insert_front` an array) | MOD-01 is an array. On Windows 1.26.65.1 `insert_back` with a single object also inserted the control at the back [measured] ([measurement record](../design/json-ui-claims.mdx#4-files-and-modifications)) |
-| `replaceChild` | Discards the child passed and writes only the property object as `value` | Defect [confirmed] |
+| `modifications` `insert_back` | Emits `value` as an **object, not an array** (`insert_front`, `insert_after` and `insert_before` also object, only `insert_front` an array) | MOD-01 is an array. On Windows 1.26.65.1 `insert_back` with a single object also inserted the control at the back `{measured}` ([measurement record](../design/json-ui-claims.mdx#4-files-and-modifications)) |
+| `replaceChild` | Discards the child passed and writes only the property object as `value` | Defect `{verified}` |
 | Factory | Emits variable keys as `variables` (in practice there is no setter function so it is not output) | COL-08 is `factory_variables` |
-| `fixInventoryItemRenderer` | Wraps the `#item_id_aux` value of `property_bag` in the string `"(N / 1)"` | No explanation of purpose. A parenthesized `property_bag` string is evaluated: on Windows 1.26.65.1 `"#pb": "('A' + 'B')"` showed `AB`, `"(1 + 2)"` is a number so the label was empty, and `"plain"` showed `plain` [measured] ([measurement record](../design/json-ui-claims.mdx#24-numbers)) |
+| `fixInventoryItemRenderer` | Wraps the `#item_id_aux` value of `property_bag` in the string `"(N / 1)"` | No explanation of purpose. A parenthesized `property_bag` string is evaluated: on Windows 1.26.65.1 `"#pb": "('A' + 'B')"` showed `AB`, `"(1 + 2)"` is a number so the label was empty, and `"plain"` showed `plain` `{measured}` ([measurement record](../design/json-ui-claims.mdx#24-numbers)) |
 | Auxiliary bindings | `new('lit')`, `int(3)` and `str_slice('lit', …)` make view bindings without `#` | BND-05: all bindings of that control are discarded |
 | Exponent literals | `5e-1` becomes `0.5` and is read as the integer 0 | Violates EXP-27 |
 | `%` | Used as is on a string binding it is wrong by EXP-32 | 4.1 |
@@ -468,7 +468,7 @@ The rules below lack evidence or are not adopted yet. Check the evidence before 
 
 StarLibV2 (`jb-starlibv2`, GPL-3.0, `6bf7875`) is a library that uses server form button strings as fields. Only the part about expressions is carried over (key gates and 2D layout are in the collections and factories chapter, and the search filter in the input chapter). The code is not carried over and only the technique is written.
 
-#### SLB 5. Range extraction and tab padding [confirmed]
+#### SLB 5. Range extraction and tab padding `{verified}`
 
 `range_selection_binding` takes `$from` and `$to` (byte position numbers) and computes in the following order.
 

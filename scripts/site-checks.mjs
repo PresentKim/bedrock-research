@@ -93,7 +93,7 @@ export function orphanPages(dir, exempt = ['index.mdx', 'reference/sources.mdx']
 export function communityDateHits(docsDir) {
   const indexFile = path.join(docsDir, 'index.mdx');
   if (!fs.existsSync(indexFile)) return [];
-  const row = fs.readFileSync(indexFile, 'utf8').match(/^\| 커뮤니티 조사 \| .*?(\d{4}-\d{2}-\d{2}) \|/m);
+  const row = fs.readFileSync(indexFile, 'utf8').match(/^\| 커뮤니티 조사 \| \d{4}-\d{2}-\d{2} ~ (\d{4}-\d{2}-\d{2})/m);
   if (!row) return [{ file: 'index.mdx', msg: 'no "커뮤니티 조사" end date in the 기준 table' }];
   const end = row[1];
   let latest = null;

@@ -47,11 +47,16 @@ test('markers: unknown, digit and partial tokens are reported', () => {
   const hits = markerLegendHits('x `{레포 주장}`\ny `{실측, 2026-10-29}`\nz `{실측 일부}`\nw `&#123;중국판&#125;`\n', legend);
   assert.deepEqual(msgs(hits), [
     '1: level mark "레포 주장" in `{레포 주장}` is not in the legend',
-    '2: level mark "2026-10-29" in `{실측, 2026-10-29}` is not in the legend',
     '3: level mark "실측 일부" in `{실측 일부}` is not in the legend',
     '4: level mark "중국판" in `{중국판}` is not in the legend',
   ]);
-  assert.deepEqual(hits.map((h) => h.legacy), [false, false, false, false]);
+  assert.deepEqual(hits.map((h) => h.legacy), [false, false, false]);
+});
+
+test('markers: builds, dates and counts after a legend token are allowed qualifiers', () => {
+  const ok = '`{실측, Windows 1.26.65.1, 2026-11-24}` `{실측, 1회}` `{코드, 1.26.52}` `{실측, 각 3회}`\n';
+  assert.deepEqual(markerLegendHits(ok, legend), []);
+  assert.equal(markerLegendHits('`{미정, 2026-11-24}`\n', legend).length, 2);
 });
 
 test('markers: hits the old markerErrors already reports are flagged legacy', () => {

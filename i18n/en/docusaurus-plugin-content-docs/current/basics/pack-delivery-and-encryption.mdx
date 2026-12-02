@@ -164,7 +164,7 @@ The same probe pack (CSS `body{background-color:rgba(255,0,255,0.6)}`) was sent 
 
 After disconnecting, magenta sometimes remained on the menu screen too. It seems to be because the menu `index.html` also loads `gameplay-theme-*.css` and the server pack stays in the pack stack for a while after leaving.
 
-### content.zipe: as a local pack without a server [measured, 2026-10-27]
+### content.zipe: as a local pack without a server `{measured, 2026-10-27}`
 
 If you put an empty file `content.zipe` (0 bytes) in a plaintext pack folder, it is opened as an encrypted folder pack even without a key, so it is trusted and changes Ore UI files. The engine looks **only at whether this file exists**. The result was the same with an encryption header attached, or with only a pack zip or `manifest.json` put inside. The file reads the plaintext in the pack folder. A pack with the same header placed in `contents.json` (the encrypted file route) and a `contents.json` inside a `.mcpack` did not change. The note in 8Crafter Ore UI Customizer's "Export as RP" that "a mode that loads Ore UI from the RP is needed" is correct for plaintext packs. Ore UI itself is covered in a separate section.
 
@@ -172,9 +172,9 @@ If you put an empty file `content.zipe` (0 bytes) in a plaintext pack folder, it
 
 (Source: repo-jsonencryptor; code is MIT, jsonencryptor repository `48e7837`, last commit 2025-03-10)
 
-JsonEncryptor (made by pipa_ngry, used together with StarLibV2 and GrimUI) is a browser tool that, for resource pack `ui/` files, (1) replaces user-defined names with MD5 or a salted Caesar cipher, (2) strips whitespace and inserts `/* */` comments anywhere, (3) optionally turns strings into `\uXXXX`, and (4) for zips, replaces file names with hashes and splits files per top-level definition. Notation: [confirmed] code, [reproduced] regex rerun, [inferred] judgement, [unverified] needs a check in game.
+JsonEncryptor (made by pipa_ngry, used together with StarLibV2 and GrimUI) is a browser tool that, for resource pack `ui/` files, (1) replaces user-defined names with MD5 or a salted Caesar cipher, (2) strips whitespace and inserts `/* */` comments anywhere, (3) optionally turns strings into `\uXXXX`, and (4) for zips, replaces file names with hashes and splits files per top-level definition. Marks follow the [wiki legend](../index.mdx#verification-level-marks). In this section `{verified}` means the tool code was read, `{measured}` means the tool's regex was rerun directly, `{inferred}` is judgement, and `{unverified}` needs a check in game.
 
-### Processing order [confirmed]
+### Processing order `{verified}`
 
 1. Strip comments, then a strict `JSON.parse`. A trailing comma makes it fail.
 2. For vanilla-path files with no `namespace`, fill in `namespace` from the built-in table (about 220 pairs).
@@ -190,28 +190,28 @@ JsonEncryptor (made by pipa_ngry, used together with StarLibV2 and GrimUI) is a 
 | Comment after a value, before a comma | `"label"/*...*/,` | Same |
 | Comment between array elements | `["100%"/*...*/,10]` | Same |
 | One-line JSON with no whitespace | | JSON spec |
-| `\uXXXX` in keys and values | | Decoded on read. No in-game check recorded [unverified] |
+| `\uXXXX` in keys and values | | Decoded on read. No in-game check recorded `{unverified}` |
 | Comment at the end of the file | | jsoncpp comment collection |
-| UI file with extension `.zip` | `ui/obfuscated/<md5>.zip` | An extreme of the extension-independent rule (FILE-02) [unverified] |
+| UI file with extension `.zip` | `ui/obfuscated/<md5>.zip` | An extreme of the extension-independent rule (FILE-02) `{unverified}` |
 | Author message in front | | Written without a comment symbol it is a JSON error and the whole file is lost (FILE-30) |
 
-A `\u` escape becomes the original character the moment it is read, so the `'%.Ns'` byte count in expressions and comparison results are the same, and anyone can reverse it with one JSON parser. It has no protective effect and only increases size `{FILE-40 candidate, code, unverified}`.
+A `\u` escape becomes the original character the moment it is read, so the `'%.Ns'` byte count in expressions and comparison results are the same, and anyone can reverse it with one JSON parser. It has no protective effect and only increases size `{code, unverified}` (rule candidate `FILE-40`).
 
 ### Risks and defects
 
-- **Moving vanilla-path files** [confirmed, inferred] `{DBG-24 candidate}`: the zip mode defaults are "file name hashing on, per-definition split on, target folder `obfuscated`, extension `zip`". Vanilla-path files such as `ui/server_form.json` and `ui/hud_screen.json` are moved too, so the property of being at the same path as vanilla is lost. As a result, redeclaring vanilla definitions is ignored (FILE-22), and `modifications` in vanilla-path files do not apply (MOD-02). A pack that modifies vanilla should leave vanilla-path files out of zip mode, process them in single `.json` mode and keep them at the same path. Move and split only the files of your own namespace.
-- **Splitting one namespace across several files** [unverified] `{FILE-41 candidate}`: split mode writes the same `namespace` in every file. The author said all references work. Vanilla 1.26.50.4 has one file per namespace (0 overlaps). If there is no reason to split, keep one file per namespace.
-- **Content scrambling regex** [reproduced] `{DBG-25 candidate}`: the regex that inserts comments after values stops at `,` and `}` inside strings.
+- **Moving vanilla-path files** `{verified, inferred}` (rule candidate `DBG-24`): the zip mode defaults are "file name hashing on, per-definition split on, target folder `obfuscated`, extension `zip`". Vanilla-path files such as `ui/server_form.json` and `ui/hud_screen.json` are moved too, so the property of being at the same path as vanilla is lost. As a result, redeclaring vanilla definitions is ignored (FILE-22), and `modifications` in vanilla-path files do not apply (MOD-02). A pack that modifies vanilla should leave vanilla-path files out of zip mode, process them in single `.json` mode and keep them at the same path. Move and split only the files of your own namespace.
+- **Splitting one namespace across several files** `{unverified}` (rule candidate `FILE-41`): split mode writes the same `namespace` in every file. The author said all references work. Vanilla 1.26.50.4 has one file per namespace (0 overlaps). If there is no reason to split, keep one file per namespace.
+- **Content scrambling regex** `{measured}` (rule candidate `DBG-25`): the regex that inserts comments after values stops at `,` and `}` inside strings.
 
 ```text
 input value:       "text": "Hello, world: 1"   ->  "Hello/*C12*/, world: 1"
 input expression:  "(not (#a = 'p,q'))"         ->  "(not (#a = 'p/*C16*/,q'))"
 ```
 
-  The comment text shows up as it is in a label, and in an expression the compared string changes and it is silently wrong. If there is text or an expression that contains a comma, turn this option off. The whitespace-stripping regex judges what is outside a string by counting quotes, so it can strip whitespace in a string that contains `\"` [inferred].
-- **Limits of name hashing** [confirmed]: a string value that contains a dot is seen as a reference and hashed, which can break translation keys and so on, so the `text` key was excluded entirely. Values such as `pressed_button_name` are avoided with a hardcoded value table (about 980 entries). Controls that the engine looks up by child name, such as `default`/`hover`/`pressed` (scroll view role names, toggle state controls and so on), must be handled as direct exceptions [inferred].
+  The comment text shows up as it is in a label, and in an expression the compared string changes and it is silently wrong. If there is text or an expression that contains a comma, turn this option off. The whitespace-stripping regex judges what is outside a string by counting quotes, so it can strip whitespace in a string that contains `\"` `{inferred}`.
+- **Limits of name hashing** [confirmed]: a string value that contains a dot is seen as a reference and hashed, which can break translation keys and so on, so the `text` key was excluded entirely. Values such as `pressed_button_name` are avoided with a hardcoded value table (about 980 entries). Controls that the engine looks up by child name, such as `default`/`hover`/`pressed` (scroll view role names, toggle state controls and so on), must be handled as direct exceptions `{inferred}`.
 
-### Engine fixed-name data [confirmed]
+### Engine fixed-name data `{verified}`
 
 | File | Contents |
 |---|---|
