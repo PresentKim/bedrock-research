@@ -93,7 +93,18 @@ export function build(addonsDir, outDir, dataFile) {
     const file = `[bedrock-research]${a.id}_v${version}.mcaddon`;
     const bytes = pack(a);
     fs.writeFileSync(path.join(outDir, file), bytes);
-    data[a.id] = { version, file, size: bytes.length, name: `[bedrock-research]${a.id}`, items: a.launchers };
+    const mev = a.packs.bp.header.min_engine_version;
+    const modules = (a.packs.bp.dependencies ?? []).filter((d) => d.module_name).map((d) => `${d.module_name} ${d.version}`);
+    data[a.id] = {
+      version,
+      file,
+      size: bytes.length,
+      name: `[bedrock-research]${a.id}`,
+      items: a.launchers,
+      minEngine: Array.isArray(mev) ? mev.join('.') : mev ?? null,
+      modules,
+      source: `addons/${a.id}`,
+    };
   }
   fs.mkdirSync(path.dirname(dataFile), { recursive: true });
   fs.writeFileSync(dataFile, JSON.stringify(data, null, 1));

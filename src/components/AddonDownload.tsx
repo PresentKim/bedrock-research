@@ -3,7 +3,7 @@ import Translate from '@docusaurus/Translate';
 import useBaseUrl from '@docusaurus/useBaseUrl';
 import addons from '@site/src/data/addons.json';
 
-type Addon = { version: string; file: string; size: number; name: string; items: string[] };
+type Addon = { version: string; file: string; size: number; name: string; items: string[]; minEngine?: string | null; modules?: string[]; source?: string };
 const registry = addons as Record<string, Addon>;
 
 export default function AddonDownload({ id }: { id: string }): React.ReactElement {
@@ -21,6 +21,25 @@ export default function AddonDownload({ id }: { id: string }): React.ReactElemen
           <>
             {' · '}
             <Translate id="addon.item">테스트 아이템</Translate> {a.items.map((it) => <code key={it}>{it}</code>)}
+          </>
+        )}
+      </div>
+      <div className="addon-download__meta">
+        {a.minEngine && (
+          <>
+            <Translate id="addon.minEngine">최소 게임 버전</Translate> {a.minEngine}
+          </>
+        )}
+        {a.modules && a.modules.length > 0 && (
+          <>
+            {' · '}
+            <Translate id="addon.modules">스크립트 모듈</Translate> {a.modules.map((m) => <code key={m}>{m}</code>)}
+          </>
+        )}
+        {a.source && (
+          <>
+            {' · '}
+            <Translate id="addon.source">소스</Translate> <code>{a.source}/</code>
           </>
         )}
       </div>
