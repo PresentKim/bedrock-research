@@ -145,6 +145,40 @@ function renderBlock(lines, ko, shift = false) {
   return out;
 }
 
+// Renumber heading levels so none skips a level: each heading sits one level below its nearest shallower
+// heading (`### 예시` followed by shifted `#####` samples gives `####` samples; siblings stay siblings).
+// Fenced code is left alone. `start` is the level the text sits under (0 for a whole page with its H1).
+export function fixHeadingLevels(lines, start = 0) {
+  const stack = []; // { orig, level } of the open ancestors
+  let fence = null;
+  return lines.map((l) => {
+    const f = l.match(/^\s*(```|~~~)/);
+    if (fence) {
+      if (f && f[1] === fence) fence = null;
+      return l;
+    }
+    if (f) {
+      fence = f[1];
+      return l;
+    }
+    const h = l.match(/^(#{1,6}) (.*)$/);
+    if (!h) return l;
+    const orig = h[1].length;
+    while (stack.length && stack[stack.length - 1].orig >= orig) stack.pop();
+    const level = (stack.length ? stack[stack.length - 1].level : start) + 1;
+    stack.push({ orig, level });
+    return `${'#'.repeat(level)} ${h[2]}`;
+  });
+}
+
+// Title of one generated page: family label, part number and the ID range it holds.
+export function pageTitle(label, n, total, first, last) {
+  return `${label} 레퍼런스 (${n}/${total}): ${first === last ? first : `${first} ~ ${last}`}`;
+}
+
+// Sidebar positions: each family gets its own block so families never interleave (index pages first).
+export const POS = { index: 900, events: 901 };
+
 export function slugOf(headings) {
   const s = new GithubSlugger();
   return headings.map((h) => s.slug(h));
@@ -204,8 +238,8 @@ export function paginate(rendered, limit = MAX_LINES - 15) {
 }
 
 const KIND = {
-  component: { label: '엔티티 컴포넌트', file: 'entity-components', pos: 100, what: '컴포넌트' },
-  goal: { label: '엔티티 AI 목표', file: 'entity-goals', pos: 200, what: 'AI 목표(behavior)' },
+  component: { label: '엔티티 컴포넌트', file: 'entity-components', pos: 1000, what: '컴포넌트' },
+  goal: { label: '엔티티 AI 목표', file: 'entity-goals', pos: 1100, what: 'AI 목표(behavior)' },
 };
 
 export function buildPages(entries, ko) {
@@ -220,12 +254,12 @@ export function buildPages(entries, ko) {
     const name = `${k.file}-${pi + 1}`;
     const first = p[0].e.id;
     const last = p[p.length - 1].e.id;
-    const title = `${k.label} 레퍼런스 (${pi + 1}/${pages.length})`;
+    const title = pageTitle(k.label, pi + 1, pages.length, first, last);
     const slug = new GithubSlugger();
     const ids = p.map((r) => ({ id: r.e.id, anchor: slug.slug(r.e.id) }));
     const head = [
       '---',
-      `title: ${title}`,
+      `title: ${JSON.stringify(title)}`,
       `description: MS Learn ${k.what} 문서 ${p.length}개(${first === last ? first : `${first} ~ ${last}`}). 속성 표와 예시 JSON을 원문대로 담았다.`,
       `sidebar_position: ${k.pos + pi}`,
       'sources:',
@@ -237,7 +271,7 @@ export function buildPages(entries, ko) {
       `MS Learn(MicrosoftDocs/minecraft-creator a9fd1c0, CC BY 4.0)의 ${k.what} 문서를 옮긴 쪽이다. 설명은 한국어로 옮기고 ID, 속성 이름, 유형, 기본값, JSON은 원문 그대로 두었다. 전체 목록은 [색인](./entity-index.mdx)에 있다.`,
       '',
     ];
-    const content = [...head, ...p.flatMap((r) => r.lines)].join('\n');
+    const content = fixHeadingLevels([...head, ...p.flatMap((r) => r.lines)]).join('\n');
     result.push({ name, content, ids, count: p.length });
   });
   return result;
@@ -258,7 +292,7 @@ export function buildIndex(componentPages, goalPages, entries, ko) {
     '---',
     'title: 엔티티 컴포넌트·AI 목표 색인',
     `description: MS Learn 엔티티 컴포넌트 ${nc}개와 AI 목표 ${ng}개를 한 줄 설명과 함께 모은 색인이다.`,
-    'sidebar_position: 99',
+    `sidebar_position: ${POS.index}`,
     'sources:',
     '  - ms-learn',
     '---',
@@ -291,7 +325,7 @@ export function buildEventsPage(srcRoot, ko) {
     '---',
     'title: 엔티티 이벤트·필터·트리거 목록',
     'description: MS Learn 엔티티 내장 이벤트, 필터, 트리거, 이벤트 액션 목록.',
-    'sidebar_position: 98',
+    `sidebar_position: ${POS.events}`,
     'sources:',
     '  - ms-learn',
     '---',
@@ -306,7 +340,7 @@ export function buildEventsPage(srcRoot, ko) {
     const e = parseEntry(text, f, 'list');
     out.push(`## ${title}`, '', `(출처: ms-learn, \`${REL}/${f}\`)`, '', ...renderBlock(e.lines, ko, true), '');
   }
-  return out.join('\n');
+  return fixHeadingLevels(out).join('\n');
 }
 
 export function generate(srcRoot, outDir, ko) {

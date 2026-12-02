@@ -40,6 +40,13 @@ test('restores english cells and drops the korean summary', () => {
   assert.equal(leads.get('minecraft:foo'), 'Makes a foo.');
 });
 
+test('titles with an ID range keep the range and quoting', () => {
+  const t = ['---', 'title: "엔티티 AI 목표 레퍼런스 (3/41): minecraft:behavior.a ~ minecraft:behavior.b"', '---', '', '# 엔티티 AI 목표 레퍼런스 (3/41): minecraft:behavior.a ~ minecraft:behavior.b'].join('\n');
+  const out = translatePage(t, ko, new Map(), new Map());
+  assert.match(out, /^title: "Entity AI goal reference \(3\/41\): minecraft:behavior\.a ~ minecraft:behavior\.b"$/m);
+  assert.match(out, /^# Entity AI goal reference \(3\/41\): minecraft:behavior\.a ~ minecraft:behavior\.b$/m);
+});
+
 test('index rows take the english lead', () => {
   const leads = new Map([['minecraft:foo', 'Makes a foo.']]);
   const out = translateIndex('| ID | 설명 |\n| --- | --- |\n| [minecraft:foo](./p.mdx#minecraftfoo) | 푸를 만든다. |', new Map(), leads);

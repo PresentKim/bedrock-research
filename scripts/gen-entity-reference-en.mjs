@@ -21,7 +21,6 @@ const HEAD = {
   '예시 값': 'Example Values',
   값: 'Value',
   제목: 'Title',
-  'Dragonfly 서버 패치': 'Dragonfly server patch',
   [NO_DESC_KO]: NO_DESC_EN,
 };
 const LISTS = {
@@ -55,7 +54,9 @@ function translateRow(row, back) {
 
 function translateLine(l) {
   let m;
-  if ((m = l.match(/^(title: |# )(엔티티 컴포넌트|엔티티 AI 목표) 레퍼런스 \((\d+\/\d+)\)$/))) return `${m[1]}${LABEL[m[2]]} reference (${m[3]})`;
+  if ((m = l.match(/^(title: "|# )(엔티티 컴포넌트|엔티티 AI 목표) 레퍼런스 \((\d+\/\d+)\)(: [^"]*)?("?)$/)) && (m[1] === '# ') === !m[5])
+    return `${m[1]}${LABEL[m[2]]} reference (${m[3]})${m[4] ?? ''}${m[5]}`;
+  if ((m = l.match(/^(title: )(엔티티 컴포넌트|엔티티 AI 목표) 레퍼런스 \((\d+\/\d+)\)$/))) return `${m[1]}${LABEL[m[2]]} reference (${m[3]})`;
   if ((m = l.match(/^description: MS Learn (.+?) 문서 (\d+)개\((.*)\)\. 속성 표와 예시 JSON을 원문대로 담았다\.$/)))
     return `description: ${m[2]} MS Learn ${KIND[m[1]]} page${m[2] === '1' ? '' : 's'} (${m[3]}). Property tables and sample JSON as in the original.`;
   if ((m = l.match(/^MS Learn\(MicrosoftDocs\/minecraft-creator a9fd1c0, CC BY 4\.0\)의 (.+?) 문서를 옮긴 쪽이다\./)))

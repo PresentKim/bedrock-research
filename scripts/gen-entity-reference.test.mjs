@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { esc, parseEntry, renderEntry, paginate, generate, loadEntries } from './gen-entity-reference.mjs';
+import { esc, parseEntry, renderEntry, paginate, generate, loadEntries, fixHeadingLevels } from './gen-entity-reference.mjs';
 import { loadRegistry, checkPage, walk } from './lib.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -67,9 +67,59 @@ test('test_generate_pages_index_and_translation', () => {
   const idx = fs.readFileSync(path.join(out, 'entity-index.mdx'), 'utf8');
   assert.match(idx, /\[minecraft:foo\]\(\.\/entity-components-1\.mdx#minecraftfoo\) \| 푸를 정의한다\. \|/);
   assert.match(idx, /\[minecraft:behavior\.baz\]\(\.\/entity-goals-1\.mdx#minecraftbehaviorbaz\)/);
+  assert.match(page, /^title: "엔티티 컴포넌트 레퍼런스 \(1\/1\): minecraft:bar ~ minecraft:foo"$/m, 'title names the ID range');
+  assert.match(page, /^# 엔티티 컴포넌트 레퍼런스 \(1\/1\): minecraft:bar ~ minecraft:foo$/m);
+  assert.match(page, /^sidebar_position: 1000$/m);
+  assert.match(page, /^### 예시\n\n#### \[S\]/m, 'shifted sample heading is clamped to one level below 예시');
+  assert.deepEqual(headingSkips(page), [], 'no heading skips a level');
+  assert.match(fs.readFileSync(path.join(out, 'entity-goals-1.mdx'), 'utf8'), /^sidebar_position: 1100$/m);
+  assert.match(fs.readFileSync(path.join(out, 'entity-index.mdx'), 'utf8'), /^sidebar_position: 900$/m);
+  assert.deepEqual(headingSkips(fs.readFileSync(path.join(out, 'entity-events-filters.mdx'), 'utf8')), []);
   // every generated page must pass the wiki checker (MDX compiles, links resolve, sources known)
   const { sources } = loadRegistry(path.resolve(here, '../sources'));
   for (const f of walk(out)) assert.deepEqual(checkPage(f, sources), [], f);
+});
+
+// Headings that go more than one level deeper than the heading before them (fenced code ignored).
+function headingSkips(mdx) {
+  const bad = [];
+  let prev = 1;
+  let fence = false;
+  for (const l of mdx.replace(/^---\n[\s\S]*?\n---\n/, '').split('\n')) {
+    if (/^\s*(```|~~~)/.test(l)) fence = !fence;
+    const h = !fence && l.match(/^(#{1,6}) /);
+    if (!h) continue;
+    if (h[1].length > prev + 1) bad.push(l);
+    prev = h[1].length;
+  }
+  return bad;
+}
+
+test('test_fix_heading_levels_clamps_and_skips_code', () => {
+  const lines = ['# T', '### a', '##### b', '##### c', '```', '###### code', '```', '#### c2', '## d', '#### e', '### f', '## g'];
+  assert.deepEqual(fixHeadingLevels(lines), ['# T', '## a', '### b', '### c', '```', '###### code', '```', '### c2', '## d', '### e', '### f', '## g']);
+});
+
+test('test_committed_index_links_every_generated_entry', () => {
+  const dir = path.resolve(here, '../docs/content/reference');
+  const ids = new Map();
+  for (const f of fs.readdirSync(dir).filter((x) => /^entity-(components|goals)-\d+\.mdx$/.test(x))) {
+    for (const m of fs.readFileSync(path.join(dir, f), 'utf8').matchAll(/^## (minecraft&#58;.+)$/gm)) ids.set(m[1].replace(/&#58;/g, ':'), f);
+  }
+  const idx = fs.readFileSync(path.join(dir, 'entity-index.mdx'), 'utf8');
+  const rows = [...idx.matchAll(/^\| (?!ID \||---)(.*?) \| /gm)].map((m) => m[1]);
+  const linked = new Map(rows.map((r) => r.match(/^\[(.+?)\]\(\.\/(entity-[a-z]+-\d+\.mdx)#/)).filter(Boolean).map((m) => [m[1], m[2]]));
+  assert.deepEqual(rows.filter((r) => !/^\[minecraft:/.test(r)), [], 'every index row starts with an ID link');
+  assert.deepEqual([...ids].filter(([id, f]) => linked.get(id) !== f).map(([id]) => id), [], 'every entry is linked to its page');
+  const [, nc, ng] = idx.match(/컴포넌트 (\d+)개와 AI 목표 (\d+)개/);
+  assert.equal([...linked.keys()].filter((id) => !id.startsWith('minecraft:behavior.')).length, Number(nc));
+  assert.equal([...linked.keys()].filter((id) => id.startsWith('minecraft:behavior.')).length, Number(ng));
+});
+
+test('test_committed_entity_pages_have_no_heading_skips', () => {
+  const dir = path.resolve(here, '../docs/content/reference');
+  const bad = fs.readdirSync(dir).filter((f) => /^entity-.*\.mdx$/.test(f)).flatMap((f) => headingSkips(fs.readFileSync(path.join(dir, f), 'utf8')).map((h) => `${f}: ${h}`));
+  assert.deepEqual(bad.slice(0, 5), []);
 });
 
 const EXT = process.env.MS_LEARN_DIR;
