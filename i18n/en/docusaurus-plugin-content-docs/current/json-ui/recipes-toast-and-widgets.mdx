@@ -13,7 +13,11 @@ sources:
   - repo-survey
 ---
 
-This continues from [Pattern recipes](./recipes.mdx). It assumes you have read recipes 1~6 of the previous page, and uses the same common premise (names are examples and files are read only if registered in `ui/_ui_defs.json`).
+This continues from [Pattern recipes](./recipes.mdx). It assumes you have read recipes 1~6 of the previous page, and uses the same common premise (names are examples and files are read only if registered in `ui/_ui_defs.json`). The code on this page was not run again in game either.
+
+<AddonDownload id="json-ui-recipes" />
+
+A test add-on that holds recipes 1 to 12 in one set. Before measurement with this add-on, `{needs measurement}`: it has not been opened in game yet, so the verification levels of the recipes are left as they were. Each recipe has its own namespace `jr01` to `jr12`, and the server form title prefixes were changed as in `jr07:v1`. The HUD prefixes `myhud:t:` and `myhud:c:` and the lang keys are the same as on the page. The measurement steps are in `addons/json-ui-recipes/GUIDE.ko.md` (Korean) ([test add-on of Pattern recipes](./recipes.mdx#test-add-on)).
 
 ## Recipe 7. Tabs without a script (radio toggles)
 
@@ -101,6 +105,7 @@ Basis: COL-14, HOST-26~28, ANI-12, MOD-04
 ```jsonc
 // RP/ui/hud_screen.json
 {
+  "namespace": "hud",
   "hud_title_text": { "modifications": [ { "array_name": "bindings", "operation": "insert_back", "value": [
     { "binding_type": "global", "binding_name": "#hud_title_text_string" },
     { "binding_type": "view",
@@ -148,7 +153,7 @@ export function toast(player, key) { player.onScreenDisplay.setTitle("myhud:t:" 
 system.runTimeout(() => { for (const p of world.getPlayers()) toast(p, "welcome"); }, 100);
 ```
 
-The `hud_screen.json` and `toast.json` above are the two files (`toast.json` is registered in `_ui_defs.json`). 
+The `hud_screen.json` and `toast.json` above are the two files (`toast.json` is registered in `_ui_defs.json`). A file at a vanilla path also states the same `"namespace": "hud"` as vanilla. When used together with the `hud_screen.json` of recipe 9, merge the two modifications into one file.
 
 Step explanation
 1. The script sends `setTitle("myhud:t:welcome")`. The prefix `myhud:t:` is this channel's marker (HOST-15).
@@ -181,6 +186,7 @@ Basis: COL-14, COL-16, HOST-29, MOD-07, ANI-13, BND-15
 ```jsonc
 // RP/ui/hud_screen.json  (a vanilla path)
 {
+  "namespace": "hud",
   "root_panel": { "modifications": [ { "array_name": "controls", "operation": "insert_back", "value": [
     { "toast_stack": { "type": "stack_panel", "anchor_from": "top_right", "anchor_to": "top_right",
         "size": [ 160, "100%c" ],
@@ -278,6 +284,7 @@ Basis: FILE-16, FILE-19, ANI-06
 
 - `ignored` cannot see its own `$` declarations and values received at the reference point, so attach it to a **child** of the control that receives the variable (FILE-34).
 - Numeric item IDs partly shift depending on the number of custom items, so use a texture path when possible (ANI-06, C-33).
+- Numeric IDs differ by version, so state which version's table you use. The complete file below is based on the 26.50 table (the same table as `ITEM_IDS_VERSION` of the `server-form-research-screen` test add-on).
 
 ### Complete files and the order of execution
 
@@ -296,7 +303,7 @@ Basis: FILE-16, FILE-19, ANI-06
     "type": "stack_panel", "orientation": "horizontal", "size": [ "100%c", 16 ],
     "controls": [
       { "stick@myui.icon_slot": { "$icon": "textures/items/stick" } },        // Texture path
-      { "apple@myui.icon_slot": { "$icon": 17301504 } } ]                   // Numeric item ID (for example 264 x 65536)
+      { "diamond@myui.icon_slot": { "$icon": 20054016 } } ]                 // Numeric item ID (diamond 306 x 65536, 26.50 table)
   }
 }
 ```
@@ -304,8 +311,9 @@ Basis: FILE-16, FILE-19, ANI-06
 Step explanation
 1. One variable `$icon` receives a string (path) or a number (item aux). The string `'textures/…'` is greater than `'a'`, so `> 'a'` is true and the image is created. A number makes `> 0` true so the item renderer is created.
 2. `ignored` cannot see the control's own `$` declarations, so attach it to a **child** of the slot that receives the variable (FILE-34).
-3. Item aux is `numeric item ID x 65536`. Some IDs shift when custom items are registered, so use a texture path when possible (ANI-06, C-33).
-4. To choose by a runtime string (a form entry), split the `#visible` of the two controls by the result of comparing whether the first 9 bytes are `textures/` (AP).
+3. Item aux is `numeric item ID x 65536`. Some IDs shift when custom items are registered, so use a texture path when possible (ANI-06, C-33). The diamond 306 in the example is from the 26.50 table. 306 is outside the shifting group (852~883 in the 26.50 table, 853 and up in 1.26.63), so it does not depend on the number of custom items, and it is before the range whose numbers grew by 1 when 1.26.60 inserted `frostbite_spawn_egg` at 791, so it keeps the same number in 1.26.6x `{inferred}` ([Item numeric IDs](../design/item-aux-id.mdx#21-vanilla)).
+4. Before the fix, this example wrote the apple as `264 x 65536` (17301504). That value is the old legacy number that vanilla `beacon_screen.json` uses for the diamond, and in the Chest-UI 26.40 runtime table 264 is cod ([Chest UI](../server-ui/chest-ui.mdx)). The apple is 882 in the 26.50 table (`apple: 882` in `server-form-research-screen`) and 883 in 1.26.63, and it is in the shifting group, so the custom item count C of all packs is added (882 + C in 26.50). So the constant example uses the diamond, which does not shift.
+5. To choose by a runtime string (a form entry), split the `#visible` of the two controls by the result of comparing whether the first 9 bytes are `textures/` (AP).
 
 ---
 
@@ -331,7 +339,7 @@ Basis: MOD-10
 ### Complete files and the order of execution
 
 ```jsonc
-// RP/ui/ui_template_buttons.json   (a vanilla path. Leave the focus_border modification above as it is)
+// RP/ui/ui_template_buttons.json   (a vanilla path. Keep the focus_border modification above under "namespace": "common_buttons")
 // Only buttons in my screen file that turn this variable on have hover content.
 // RP/ui/myui/hover_button.json   (registered in _ui_defs.json)
 {

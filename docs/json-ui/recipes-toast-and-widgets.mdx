@@ -13,7 +13,11 @@ sources:
   - repo-survey
 ---
 
-[패턴 레시피](./recipes.mdx)에서 이어진다. 앞 페이지의 레시피 1~6을 읽었다고 보고, 같은 공통 전제(이름은 예시이고 `ui/_ui_defs.json`에 등록해야 읽힌다)를 쓴다.
+[패턴 레시피](./recipes.mdx)에서 이어진다. 앞 페이지의 레시피 1~6을 읽었다고 보고, 같은 공통 전제(이름은 예시이고 `ui/_ui_defs.json`에 등록해야 읽힌다)를 쓴다. 이 페이지의 코드도 게임에서 다시 실행해 보지 않았다.
+
+<AddonDownload id="json-ui-recipes" />
+
+레시피 1~12를 한 벌로 담은 시험 애드온이다. 이 애드온으로 실측 전 `{실측 필요}`: 아직 게임에서 열어 보지 않았으므로 레시피의 검증 수준 표기는 그대로 두었다. 네임스페이스는 레시피마다 `jr01`~`jr12`로 나눴고, 서버 폼 제목 접두사는 `jr07:v1`처럼 바꿨다. HUD 접두사 `myhud:t:`, `myhud:c:`와 lang 키는 페이지와 같다. 실측 순서는 `addons/json-ui-recipes/GUIDE.ko.md`에 있다([패턴 레시피의 시험 애드온](./recipes.mdx#시험-애드온)).
 
 ## 레시피 7. 스크립트 없는 탭 (라디오 토글)
 
@@ -101,6 +105,7 @@ sources:
 ```jsonc
 // RP/ui/hud_screen.json
 {
+  "namespace": "hud",
   "hud_title_text": { "modifications": [ { "array_name": "bindings", "operation": "insert_back", "value": [
     { "binding_type": "global", "binding_name": "#hud_title_text_string" },
     { "binding_type": "view",
@@ -148,7 +153,7 @@ export function toast(player, key) { player.onScreenDisplay.setTitle("myhud:t:" 
 system.runTimeout(() => { for (const p of world.getPlayers()) toast(p, "welcome"); }, 100);
 ```
 
-위의 `hud_screen.json`과 `toast.json`이 파일 두 개다(`toast.json`은 `_ui_defs.json`에 등록). 
+위의 `hud_screen.json`과 `toast.json`이 파일 두 개다(`toast.json`은 `_ui_defs.json`에 등록). 바닐라 경로 파일도 바닐라와 같은 `"namespace": "hud"`를 적는다. 레시피 9의 `hud_screen.json`과 함께 쓰면 두 수정을 한 파일에 합친다.
 
 단계 설명
 1. 스크립트가 `setTitle("myhud:t:welcome")`을 보낸다. 접두사 `myhud:t:`가 이 채널의 표식이다(HOST-15).
@@ -181,6 +186,7 @@ system.runTimeout(() => { for (const p of world.getPlayers()) toast(p, "welcome"
 ```jsonc
 // RP/ui/hud_screen.json  (바닐라 경로)
 {
+  "namespace": "hud",
   "root_panel": { "modifications": [ { "array_name": "controls", "operation": "insert_back", "value": [
     { "toast_stack": { "type": "stack_panel", "anchor_from": "top_right", "anchor_to": "top_right",
         "size": [ 160, "100%c" ],
@@ -278,6 +284,7 @@ world.sendMessage("myhud:c:업적 달성");     // 채팅에 보내면 토스트
 
 - `ignored`는 자기 `$` 선언과 참조 지점에서 받은 값을 보지 못하므로 변수를 받는 컨트롤의 **자식**에 단다(FILE-34).
 - 아이템 숫자 ID는 커스텀 아이템 수에 따라 일부가 밀리므로 가능하면 텍스처 경로를 쓴다(ANI-06, C-33).
+- 숫자 ID는 버전마다 다르므로 어느 버전의 표인지 함께 적는다. 아래 완성 파일은 26.50 표(시험 애드온 `server-form-research-screen`의 `ITEM_IDS_VERSION`과 같은 표)를 기준으로 한다.
 
 ### 완성 파일과 실행 순서
 
@@ -296,7 +303,7 @@ world.sendMessage("myhud:c:업적 달성");     // 채팅에 보내면 토스트
     "type": "stack_panel", "orientation": "horizontal", "size": [ "100%c", 16 ],
     "controls": [
       { "stick@myui.icon_slot": { "$icon": "textures/items/stick" } },        // 텍스처 경로
-      { "apple@myui.icon_slot": { "$icon": 17301504 } } ]                   // 숫자 아이템 ID(예: 264 x 65536)
+      { "diamond@myui.icon_slot": { "$icon": 20054016 } } ]                 // 숫자 아이템 ID(다이아몬드 306 x 65536, 26.50 표)
   }
 }
 ```
@@ -304,8 +311,9 @@ world.sendMessage("myhud:c:업적 달성");     // 채팅에 보내면 토스트
 단계 설명
 1. 변수 `$icon` 하나로 문자열(경로) 또는 숫자(아이템 aux)를 받는다. 문자열 `'textures/…'`는 `'a'`보다 크므로 `> 'a'`가 참이고 이미지가 생성된다. 숫자는 `> 0`이 참이라 아이템 렌더러가 생성된다.
 2. `ignored`는 컨트롤 자신의 `$` 선언을 보지 못하므로 변수를 받는 슬롯의 **자식**에 단다(FILE-34).
-3. 아이템 aux는 `숫자 아이템 ID × 65536`이다. 커스텀 아이템이 등록되면 일부 ID가 밀리므로 가능하면 텍스처 경로를 쓴다(ANI-06, C-33).
-4. 런타임 문자열(폼 엔트리)로 고르려면 앞 9바이트가 `textures/`인지 비교한 결과로 두 컨트롤의 `#visible`을 가른다(AP).
+3. 아이템 aux는 `숫자 아이템 ID × 65536`이다. 커스텀 아이템이 등록되면 일부 ID가 밀리므로 가능하면 텍스처 경로를 쓴다(ANI-06, C-33). 예의 다이아몬드 306은 26.50 표 기준이다. 306은 밀리는 무리(26.50 표 852~883, 1.26.63에서는 853 이상) 밖이라 커스텀 아이템 수와 상관없고, 1.26.60이 791에 `frostbite_spawn_egg`를 넣어 뒤 번호가 1씩 커진 범위보다 앞이라 1.26.6x에서도 같은 번호다 `{추론}`([아이템 숫자 ID](../design/item-aux-id.mdx#21-바닐라)).
+4. 고치기 전의 이 예는 사과를 `264 x 65536`(17301504)으로 적었다. 이 값은 바닐라 `beacon_screen.json`이 다이아몬드에 쓰는 옛 레거시 번호이고, Chest-UI 26.40 런타임 표에서 264는 대구다([상자 UI](../server-ui/chest-ui.mdx)). 사과는 26.50 표에서 882(`server-form-research-screen`의 `apple: 882`), 1.26.63에서 883이고, 밀리는 무리에 들어 있어 모든 팩의 커스텀 아이템 수 C를 더한다(26.50에서 882 + C). 그래서 고정 상수 예로는 밀리지 않는 다이아몬드를 쓴다.
+5. 런타임 문자열(폼 엔트리)로 고르려면 앞 9바이트가 `textures/`인지 비교한 결과로 두 컨트롤의 `#visible`을 가른다(AP).
 
 ---
 
@@ -331,7 +339,7 @@ world.sendMessage("myhud:c:업적 달성");     // 채팅에 보내면 토스트
 ### 완성 파일과 실행 순서
 
 ```jsonc
-// RP/ui/ui_template_buttons.json   (바닐라 경로. 위 focus_border 수정을 그대로 둔다)
+// RP/ui/ui_template_buttons.json   (바닐라 경로. "namespace": "common_buttons" 아래에 위 focus_border 수정을 그대로 둔다)
 // 내 화면 파일에서 이 변수를 켠 버튼만 호버 내용을 갖는다.
 // RP/ui/myui/hover_button.json   (_ui_defs.json 등록)
 {

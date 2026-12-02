@@ -1,6 +1,6 @@
 ---
 title: 패턴 레시피
-description: 서버 폼 최소 구성, 데이터 소스, 고정 폭 레코드, 라디오 탭, HUD 토스트 등 조합 예제 12개.
+description: 서버 폼 최소 구성, 누르는 셀과 값 셀, 데이터 소스, 계산 길이 팩토리, 고정 폭 레코드, 비트 스페이서 조합 예제 6개(레시피 1~6). 레시피 7~12는 패턴 레시피 (2)에 있다.
 sidebar_position: 11
 sources:
   - repo-guide
@@ -16,13 +16,19 @@ sources:
 
 ## 개념: 레시피를 읽는 법
 
-레시피는 앞선 규칙(파일·수정·바인딩·식·컬렉션·호스트)을 한 가지 목적으로 조합한 예제다. 이름 `myui`, `myui:v1` 등은 예시이고, 코드는 이 가이드에서 새로 썼거나 MIT인 bedrock-core·AdvancementPack 샘플을 줄인 것이다. **이 장의 코드 자체는 게임에서 다시 실행해 보지 않았다.** 게임에서 확인한 예제는 [기획 문서와 예제 애드온](../design/index.mdx#예제-애드온)에 있다. 레시피마다 한 줄 요약 규칙(PAT-nn), 근거 규칙, 코드, 주의 순서로 쓰고, 근거 규칙 ID로 그 규칙의 검증 수준을 따라가 신뢰도를 가늠한다.
+레시피는 앞선 규칙(파일·수정·바인딩·식·컬렉션·호스트)을 한 가지 목적으로 조합한 예제다. 이름 `myui`, `myui:v1` 등은 예시이고, 코드는 이 가이드에서 새로 썼거나 MIT인 bedrock-core·AdvancementPack 샘플을 줄인 것이다. 이 페이지에는 레시피 1~6이 있고, 레시피 7~12(라디오 탭, HUD 토스트, 채팅 토스트, 진행 막대, 아이콘, 호버 내용)는 [패턴 레시피 (2)](./recipes-toast-and-widgets.mdx)에 있다. **이 장의 코드 자체는 게임에서 다시 실행해 보지 않았다.** 게임에서 확인한 예제는 [기획 문서와 예제 애드온](../design/index.mdx#예제-애드온)에 있다. 레시피마다 한 줄 요약 규칙(PAT-nn), 근거 규칙, 코드, 주의 순서로 쓰고, 근거 규칙 ID로 그 규칙의 검증 수준을 따라가 신뢰도를 가늠한다.
 
 공통 전제: 새 UI 파일은 `ui/_ui_defs.json`의 `ui_defs` 배열에 경로(리소스팩 루트 기준, 보통 `ui/`로 시작)를 등록해야 읽힌다. 바닐라와 같은 경로의 파일(`ui/server_form.json`, `ui/hud_screen.json`)은 등록 없이 수정되고, 그때는 `modifications`로 바닐라 정의에 컨트롤·바인딩을 넣고 뺀다. 등록 예시는 다음과 같다(MS Learn의 `ui_defs` 문서와 같은 형식, 출처: ms-learn).
 
 ```json
 { "ui_defs": [ "ui/myui/screen.json", "ui/myhud/toast.json" ] }
 ```
+
+### 시험 애드온
+
+<AddonDownload id="json-ui-recipes" />
+
+레시피 12개를 게임에서 확인하려고 그대로 옮겨 담은 시험 애드온이다. 이 애드온으로 실측 전 `{실측 필요}`: 아직 아무도 게임에서 열어 보지 않았으므로 각 레시피의 검증 수준 표기는 바꾸지 않았다. 레시피끼리 정의 이름(`root`, `press_cell` 등)과 제목 접두사가 겹치므로 애드온에서는 네임스페이스를 레시피마다 `jr01`~`jr12`로, 서버 폼 제목 접두사를 `myui:v1` 대신 같은 7바이트인 `jr01:v1`~`jr12:v1`로 바꿨다. 식과 구조는 페이지의 완성 파일과 같다. 크리에이티브 인벤토리의 "JSON UI Recipes Test" 아이템을 쓰면 레시피별 메뉴가 열린다. 레시피마다 할 일, 기대 결과, 적어 보낼 것은 애드온 폴더의 `addons/json-ui-recipes/GUIDE.ko.md`에 있다.
 
 ## 레시피 1. 서버 폼으로 내 화면 띄우기 (최소 구성)
 
@@ -99,7 +105,7 @@ sources:
 }
 ```
 
-```json
+```jsonc
 // RP/ui/_ui_defs.json  (내 화면 파일 등록. server_form.json은 바닐라 경로라 등록하지 않는다)
 { "ui_defs": [ "ui/myui/screen.json" ] }
 ```
@@ -263,7 +269,7 @@ new ActionFormData().title("myui:v1").button("a").button("b").button("c").button
 ```jsonc
 "settings_gate": {
   "type": "collection_panel", "size": [ "100%", "100%" ],
-  "factory": { "name": "settings_cell", "control_name": "myui.settings_screen" },
+  "factory": { "name": "settings_cell", "control_name": "myui.settings_cell" },
   "bindings": [
     { "binding_name": "#title_text", "binding_condition": "always" },
     { "binding_type": "view", "binding_condition": "always",
@@ -272,6 +278,7 @@ new ActionFormData().title("myui:v1").button("a").button("b").button("c").button
 }
 ```
 
+- `control_name`은 팩토리가 0개 또는 1개 만드는 셀 정의다. 아래 완성 파일의 `settings_cell`(화면 `settings_screen`을 감싸는 패널)을 가리킨다.
 - 셀 안에서 엔트리를 읽는 바인딩에는 `binding_condition: "always"`를 준다(BND-07).
 - 화면이 많으면 BC처럼 `property_bag` 사전 조회 하나로 라우팅할 수 있다(HOST-06, 실측 필요).
 
@@ -324,14 +331,13 @@ ITEM|N007제목$$$$$$$$$$$$$$$$$
 ```
 
 ```jsonc
+// 값을 그리는 라벨 자신의 bindings. 한 단계에 연산 하나씩(EXP-11)
 "bindings": [
   { "binding_name": "#form_button_text", "binding_name_override": "#raw",
     "binding_type": "collection", "binding_collection_name": "form_buttons" },
-  { "binding_type": "view", "source_property_name": "(('%.5s' * #raw) = 'ITEM|')", "target_property_name": "#is_item" },
-  { "binding_type": "view", "source_property_name": "('%.9s' * #raw)",        "target_property_name": "#head9" },
   { "binding_type": "view", "source_property_name": "('%.5s' * #raw)",        "target_property_name": "#head5" },
-  { "binding_type": "view", "source_property_name": "('%.4s' * (#raw - #head5))", "target_property_name": "#num" },
-  { "binding_type": "view", "source_property_name": "((#raw - #head9) - '$')",    "target_property_name": "#title" },
+  { "binding_type": "view", "source_property_name": "(#raw - #head5)",        "target_property_name": "#rest" },
+  { "binding_type": "view", "source_property_name": "('%.4s' * #rest)",       "target_property_name": "#num" },
   { "binding_type": "view", "source_property_name": "('myui.item.' + #num)", "target_property_name": "#title_key" }
 ]
 ```
@@ -339,6 +345,7 @@ ITEM|N007제목$$$$$$$$$$$$$$$$$
 - 번호는 글자 접두를 떼지 않고 그대로 키에 붙인다(`myui.item.N007`). 접두를 떼면 `007`이 숫자로 해석될 수 있다(EXP-15).
 - 한글 제목은 3바이트씩이므로 인코더가 UTF-8 바이트로 패딩한다.
 - `#raw - #head9`는 `#head9`와 같은 문자열을 모두 지우므로 머리 부분이 본문에 다시 나오지 않게 설계한다.
+- 꺼낸 값은 그것을 그리는 라벨이 직접 바인딩하고 계산한다. 부모 패널이 계산한 `#title`을 자식 라벨의 `text`에 쓰면 빈칸이다(BND-04, BND-24). 부모를 `source_control_name`으로 읽는 방법(BND-08, BND-10)은 이름이 하나뿐인 데이터 소스에 맞는다. 이 셀은 컬렉션 칸마다 같은 이름으로 반복되고 이름 검색은 화면 루트부터 첫 일치를 찾으므로(BND-25), 모든 칸이 첫 칸을 읽게 된다 `{추론}`.
 
 ### 완성 파일과 실행 순서
 
@@ -346,20 +353,37 @@ ITEM|N007제목$$$$$$$$$$$$$$$$$
 // RP/ui/myui/record.json   (_ui_defs.json 등록)
 {
   "namespace": "myui",
-  "record_cell": {
-    "type": "panel", "size": [ "100%", 14 ],
-    "controls": [ { "title_label": { "type": "label", "text": "#title", "localize": true, "size": [ "100%", 10 ] } } ],
+  "record_cell": {                         // 종류가 ITEM| 이 아니면 칸 전체를 숨긴다
+    "type": "stack_panel", "size": [ "100%", "100%c" ],
     "bindings": [
       { "binding_type": "collection_details", "binding_collection_name": "form_buttons" },
       { "binding_name": "#form_button_text", "binding_name_override": "#raw",
         "binding_type": "collection", "binding_collection_name": "form_buttons" },
-      { "binding_type": "view", "source_property_name": "(('%.5s' * #raw) = 'ITEM|')", "target_property_name": "#is_item" },
+      { "binding_type": "view", "source_property_name": "(('%.5s' * #raw) = 'ITEM|')", "target_property_name": "#visible" } ],
+    "controls": [
+      { "title_label@myui.record_title": {} },
+      { "key_label@myui.record_key": {} } ]
+  },
+  "record_title": {                        // 제목: 앞 9바이트를 지우고 패딩을 지운다
+    "type": "label", "size": [ "100%", 10 ], "text": "#title", "localize": false,
+    "bindings": [
+      { "binding_type": "collection_details", "binding_collection_name": "form_buttons" },
+      { "binding_name": "#form_button_text", "binding_name_override": "#raw",
+        "binding_type": "collection", "binding_collection_name": "form_buttons" },
       { "binding_type": "view", "source_property_name": "('%.9s' * #raw)", "target_property_name": "#head9" },
+      { "binding_type": "view", "source_property_name": "(#raw - #head9)", "target_property_name": "#body" },
+      { "binding_type": "view", "source_property_name": "(#body - '$')", "target_property_name": "#title" } ]
+  },
+  "record_key": {                          // 번호로 lang 키를 만들어 번역해 그린다
+    "type": "label", "size": [ "100%", 10 ], "text": "#title_key", "localize": true,
+    "bindings": [
+      { "binding_type": "collection_details", "binding_collection_name": "form_buttons" },
+      { "binding_name": "#form_button_text", "binding_name_override": "#raw",
+        "binding_type": "collection", "binding_collection_name": "form_buttons" },
       { "binding_type": "view", "source_property_name": "('%.5s' * #raw)", "target_property_name": "#head5" },
-      { "binding_type": "view", "source_property_name": "('%.4s' * (#raw - #head5))", "target_property_name": "#num" },
-      { "binding_type": "view", "source_property_name": "((#raw - #head9) - '$')", "target_property_name": "#title" },
-      { "binding_type": "view", "source_property_name": "('myui.item.' + #num)", "target_property_name": "#title_key" },
-      { "binding_type": "view", "source_property_name": "#is_item", "target_property_name": "#visible" } ]
+      { "binding_type": "view", "source_property_name": "(#raw - #head5)", "target_property_name": "#rest" },
+      { "binding_type": "view", "source_property_name": "('%.4s' * #rest)", "target_property_name": "#num" },
+      { "binding_type": "view", "source_property_name": "('myui.item.' + #num)", "target_property_name": "#title_key" } ]
   }
 }
 ```
@@ -379,9 +403,10 @@ export function itemRecord(num, title) {                 // [종류 5][번호 4]
 
 단계 설명
 1. 레코드 `ITEM|N007제목$$$…`는 앞 5바이트가 종류, 다음 4바이트가 번호(`N007`, 글자 접두로 숫자 변환을 피한다, EXP-15), 나머지가 본문이다.
-2. UI는 `'%.5s' * #raw`로 앞 5바이트를 자르고, `#raw - #head5`로 그 부분을 지운 뒤 `'%.4s'`로 다시 4바이트를 잘라 번호를 얻는다. 제목은 앞 9바이트 `#head9`를 지우고 패딩 `$`를 지운다.
-3. `#title_key`에 번호를 이어 붙여 lang 키 `myui.item.N007`을 만든다(TXT 규칙의 lang 키 조립).
-4. 스크립트가 본문에서 `$`와 `|`를 미리 제거하므로 패딩과 구분자가 본문과 섞이지 않는다(HOST-08).
+2. 칸(`record_cell`)은 앞 5바이트가 `ITEM|`일 때만 보인다. 값을 그리는 두 라벨은 각자 엔트리를 `#raw`로 바인딩한다(BND-04).
+3. `record_key`는 `'%.5s' * #raw`로 앞 5바이트를 자르고, `#raw - #head5`로 그 부분을 지운 뒤 `'%.4s'`로 다시 4바이트를 잘라 번호를 얻는다. 단계마다 view 바인딩 하나에 연산 하나를 둔다(EXP-11). 번호를 이어 붙여 lang 키 `myui.item.N007`을 만들고 `localize: true`로 번역해 그린다(TXT 규칙의 lang 키 조립).
+4. `record_title`은 앞 9바이트 `#head9`를 지운 `#body`에서 패딩 `$`를 지운다. 본문은 사용자 글이므로 `localize: false`다.
+5. 스크립트가 본문에서 `$`와 `|`를 미리 제거하므로 패딩과 구분자가 본문과 섞이지 않는다(HOST-08).
 
 ---
 
@@ -398,8 +423,9 @@ export function itemRecord(num, title) {                 // [종류 5][번호 4]
     { "y1": { "type": "panel", "size": [ 1, 2 ], "bindings": [ /* '~Yb' */ ] } },
     { "y0": { "type": "panel", "size": [ 1, 1 ], "bindings": [ /* '~Ya' */ ] } },
     { "node@myui.node": {} } ] }
-// 각 spacer: { "binding_type": "view",
-//   "source_property_name": "(not ((#raw - '~Yc') = #raw))", "target_property_name": "#visible" }
+// 각 spacer는 자기 #raw를 직접 바인딩하고(BND-04) 두 단계로 판정한다(BND-34):
+//   { "source_property_name": "(#raw - '~Yc')", "target_property_name": "#rest" }
+//   { "source_property_name": "(not (#rest = #raw))", "target_property_name": "#visible" }
 ```
 
 - 동적 위치가 꼭 필요하지 않으면 미리 그린 이미지나 손으로 쓴 행·열 스택이 훨씬 싸다(AP 4.6).
@@ -413,8 +439,12 @@ export function itemRecord(num, title) {                 // [종류 5][번호 4]
   "namespace": "myui",
   "bit_spacer": {                                   // $bit_token을 받아 켜고 끄는 spacer
     "type": "panel",
-    "bindings": [ { "binding_type": "view",
-        "source_property_name": "(not ((#raw - $bit_token) = #raw))", "target_property_name": "#visible" } ]
+    "bindings": [
+      { "binding_type": "collection_details", "binding_collection_name": "form_buttons" },
+      { "binding_name": "#form_button_text", "binding_name_override": "#raw",
+        "binding_type": "collection", "binding_collection_name": "form_buttons" },
+      { "binding_type": "view", "source_property_name": "(#raw - $bit_token)", "target_property_name": "#rest" },
+      { "binding_type": "view", "source_property_name": "(not (#rest = #raw))", "target_property_name": "#visible" } ]
   },
   "pos_y": {
     "type": "stack_panel", "orientation": "vertical", "size": [ 1, "100%c" ],
@@ -423,11 +453,17 @@ export function itemRecord(num, title) {                 // [종류 5][번호 4]
       { "y1@myui.bit_spacer": { "size": [ 1, 2 ], "$bit_token": "~Yb" } },
       { "y0@myui.bit_spacer": { "size": [ 1, 1 ], "$bit_token": "~Ya" } },
       { "node": { "type": "label", "text": "노드", "localize": false } } ]
+  },
+  "pos_row": {                                      // 엔트리 0번을 읽는 칸 하나. 레시피 1의 root 안에 넣는다
+    "type": "stack_panel", "orientation": "horizontal", "size": [ "100%c", "100%c" ],
+    "collection_name": "form_buttons",
+    "controls": [ { "col0": { "type": "panel", "size": [ 40, 20 ], "collection_index": 0,
+                    "controls": [ { "p@myui.pos_y": { "anchor_from": "top_left", "anchor_to": "top_left" } } ] } } ]
   }
 }
 ```
 
-`#raw`는 이 컨트롤 또는 부모가 받은 문자열(예: 폼 엔트리 `#form_button_text`를 `#raw`로 바인딩한 값)이다. 스크립트는 y = 5(비트 `a`와 `c`)일 때 문자열에 `~Ya~Yc`를 넣는다.
+`#raw`는 각 `bit_spacer`가 직접 받는다. 바인딩된 속성은 그 바인딩을 가진 컨트롤의 것이라서 부모가 받은 문자열을 자식 spacer가 식에서 그대로 쓸 수 없다(BND-04, BND-24). 위 파일은 `pos_row`의 칸이 `collection_index: 0`을 주고, spacer마다 폼 엔트리 `#form_button_text`를 `#raw`로 바인딩한다. 포함 검사는 빼기 결과를 먼저 `#rest`에 담고 다음 바인딩에서 `#raw`와 비교한다. 빼기와 비교를 한 식에 넣은 `(not ((#raw - '~Yc') = #raw))`는 참·거짓이 뒤집힌 실측 기록이 있다(BND-34). `$bit_token`을 바인딩 식에 쓰는 것은 팩이 직접 소유한 정의라서 된다(BND-12). 스크립트는 y = 5(비트 `a`와 `c`)일 때 문자열에 `~Ya~Yc`를 넣는다.
 
 ```js
 function yTokens(y) { return [0,1,2].filter(i => y & (1 << i)).map(i => "~Y" + "abc"[i]).join(""); }
@@ -435,7 +471,7 @@ function yTokens(y) { return [0,1,2].filter(i => y & (1 << i)).map(i => "~Y" + "
 ```
 
 단계 설명
-1. 높이 1·2·4 spacer를 세로 스택에 쌓는다. 각 spacer는 자기 비트 토큰이 문자열에 포함될 때만 보인다(HOST-09, EXP-07).
+1. 높이 1·2·4 spacer를 세로 스택에 쌓는다. 각 spacer는 자기 비트 토큰이 문자열에 포함될 때만 보인다(HOST-09, EXP-07). 판정은 빼기(`#rest`)와 비교(`#visible`) 두 단계다(BND-34).
 2. 켜진 spacer 높이의 합이 그 아래 `node`의 y 좌표가 된다(5 = 4 + 1).
 3. 비트 수만큼 컨트롤이 늘어난다. 항목이 많으면 페이징한다. 값이 숫자 하나뿐이면 spacer 크기를 바인딩하는 방법(LAY-05, LAY-10)이 더 단순하다.
 

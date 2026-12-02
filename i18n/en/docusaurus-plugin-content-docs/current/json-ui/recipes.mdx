@@ -1,6 +1,6 @@
 ---
 title: Pattern recipes
-description: 12 combination examples including the minimal server form setup, data sources, fixed-width records, radio tabs and HUD toasts.
+description: 6 combination examples (recipes 1 to 6) - the minimal server form setup, press and value cells, data sources, a computed length factory, fixed-width records and bit spacers. Recipes 7 to 12 are in Pattern recipes (2).
 sidebar_position: 11
 sources:
   - repo-guide
@@ -16,13 +16,19 @@ sources:
 
 ## Concept: how to read recipes
 
-A recipe is an example that combines the earlier rules (files, modification, bindings, expressions, collections, hosts) for one purpose. Names such as `myui` and `myui:v1` are examples, and the code was newly written for this guide or is a reduction of MIT-licensed bedrock-core and AdvancementPack samples. **The code of this chapter itself was not run again in game.** Examples confirmed in game are in [Design docs and example add-ons](../design/index.mdx#example-add-ons). Each recipe is written in the order one-line summary rule (PAT-nn), basis rules, code, cautions, and by following the basis rule IDs to those rules' verification levels you can gauge reliability.
+A recipe is an example that combines the earlier rules (files, modification, bindings, expressions, collections, hosts) for one purpose. Names such as `myui` and `myui:v1` are examples, and the code was newly written for this guide or is a reduction of MIT-licensed bedrock-core and AdvancementPack samples. This page holds recipes 1 to 6, and recipes 7 to 12 (radio tabs, HUD toasts, chat toasts, progress bars, icons, hover content) are in [Pattern recipes (2)](./recipes-toast-and-widgets.mdx). **The code of this chapter itself was not run again in game.** Examples confirmed in game are in [Design docs and example add-ons](../design/index.mdx#example-add-ons). Each recipe is written in the order one-line summary rule (PAT-nn), basis rules, code, cautions, and by following the basis rule IDs to those rules' verification levels you can gauge reliability.
 
 Common premise: a new UI file is read only if its path (relative to the resource pack root, usually starting with `ui/`) is registered in the `ui_defs` array of `ui/_ui_defs.json`. Files at the same path as vanilla (`ui/server_form.json`, `ui/hud_screen.json`) are modified without registration, and in that case `modifications` is used to add and remove controls and bindings in vanilla definitions. A registration example is as follows (the same format as the MS Learn `ui_defs` document, Source: ms-learn).
 
 ```json
 { "ui_defs": [ "ui/myui/screen.json", "ui/myhud/toast.json" ] }
 ```
+
+### Test add-on
+
+<AddonDownload id="json-ui-recipes" />
+
+A test add-on that packages the 12 recipes as written so they can be checked in game. Before measurement with this add-on, `{needs measurement}`: nobody has opened it in game yet, so the verification level of each recipe is unchanged. Recipes share definition names (`root`, `press_cell` and so on) and title prefixes, so the add-on gives each recipe its own namespace `jr01` to `jr12`, and uses the server form title prefixes `jr01:v1` to `jr12:v1` (the same 7 bytes) instead of `myui:v1`. The expressions and structure are the same as the complete files on the page. Using the "JSON UI Recipes Test" item from the creative inventory opens a menu with one entry per recipe. What to do, the expected result and what to report for each recipe are in `addons/json-ui-recipes/GUIDE.ko.md` in the add-on folder (Korean).
 
 ## Recipe 1. Showing your own screen with a server form (minimal setup)
 
@@ -99,7 +105,7 @@ Two files and one script line make one set. The `press_cell` used in the `screen
 }
 ```
 
-```json
+```jsonc
 // RP/ui/_ui_defs.json  (register my screen file. server_form.json is a vanilla path so it is not registered)
 { "ui_defs": [ "ui/myui/screen.json" ] }
 ```
@@ -263,7 +269,7 @@ Basis: COL-10, COL-11, BND-07, EXP-19
 ```jsonc
 "settings_gate": {
   "type": "collection_panel", "size": [ "100%", "100%" ],
-  "factory": { "name": "settings_cell", "control_name": "myui.settings_screen" },
+  "factory": { "name": "settings_cell", "control_name": "myui.settings_cell" },
   "bindings": [
     { "binding_name": "#title_text", "binding_condition": "always" },
     { "binding_type": "view", "binding_condition": "always",
@@ -272,6 +278,7 @@ Basis: COL-10, COL-11, BND-07, EXP-19
 }
 ```
 
+- `control_name` is the cell definition the factory creates 0 or 1 of. It points at `settings_cell` in the complete file below (the panel that wraps the screen `settings_screen`).
 - Give `binding_condition: "always"` to the bindings that read entries inside a cell (BND-07).
 - When there are many screens, you can route with one `property_bag` dictionary lookup as in BC (HOST-06, measurement needed).
 
@@ -324,14 +331,13 @@ ITEM|N007Title$$$$$$$$$$$$$$$$$
 ```
 
 ```jsonc
+// The bindings of the label that draws the value. One operation per step (EXP-11)
 "bindings": [
   { "binding_name": "#form_button_text", "binding_name_override": "#raw",
     "binding_type": "collection", "binding_collection_name": "form_buttons" },
-  { "binding_type": "view", "source_property_name": "(('%.5s' * #raw) = 'ITEM|')", "target_property_name": "#is_item" },
-  { "binding_type": "view", "source_property_name": "('%.9s' * #raw)",        "target_property_name": "#head9" },
   { "binding_type": "view", "source_property_name": "('%.5s' * #raw)",        "target_property_name": "#head5" },
-  { "binding_type": "view", "source_property_name": "('%.4s' * (#raw - #head5))", "target_property_name": "#num" },
-  { "binding_type": "view", "source_property_name": "((#raw - #head9) - '$')",    "target_property_name": "#title" },
+  { "binding_type": "view", "source_property_name": "(#raw - #head5)",        "target_property_name": "#rest" },
+  { "binding_type": "view", "source_property_name": "('%.4s' * #rest)",       "target_property_name": "#num" },
   { "binding_type": "view", "source_property_name": "('myui.item.' + #num)", "target_property_name": "#title_key" }
 ]
 ```
@@ -339,6 +345,7 @@ ITEM|N007Title$$$$$$$$$$$$$$$$$
 - Do not strip the letter prefix of the number and attach it to the key as is (`myui.item.N007`). If you strip the prefix, `007` could be interpreted as a number (EXP-15).
 - A Hangul title is 3 bytes per character, so the encoder pads with UTF-8 bytes.
 - `#raw - #head9` removes every string equal to `#head9`, so design it so that the head part does not appear again in the body.
+- The label that draws a value binds and computes it itself. If a child label uses in its `text` the `#title` that the parent panel computed, it is blank (BND-04, BND-24). Reading the parent through `source_control_name` (BND-08, BND-10) suits a data source whose name is unique. This cell repeats with the same name in every collection slot, and name lookup finds the first match from the screen root (BND-25), so every slot would read the first slot `{inferred}`.
 
 ### Complete files and the order of execution
 
@@ -346,20 +353,37 @@ ITEM|N007Title$$$$$$$$$$$$$$$$$
 // RP/ui/myui/record.json   (registered in _ui_defs.json)
 {
   "namespace": "myui",
-  "record_cell": {
-    "type": "panel", "size": [ "100%", 14 ],
-    "controls": [ { "title_label": { "type": "label", "text": "#title", "localize": true, "size": [ "100%", 10 ] } } ],
+  "record_cell": {                         // Hides the whole slot unless the kind is ITEM|
+    "type": "stack_panel", "size": [ "100%", "100%c" ],
     "bindings": [
       { "binding_type": "collection_details", "binding_collection_name": "form_buttons" },
       { "binding_name": "#form_button_text", "binding_name_override": "#raw",
         "binding_type": "collection", "binding_collection_name": "form_buttons" },
-      { "binding_type": "view", "source_property_name": "(('%.5s' * #raw) = 'ITEM|')", "target_property_name": "#is_item" },
+      { "binding_type": "view", "source_property_name": "(('%.5s' * #raw) = 'ITEM|')", "target_property_name": "#visible" } ],
+    "controls": [
+      { "title_label@myui.record_title": {} },
+      { "key_label@myui.record_key": {} } ]
+  },
+  "record_title": {                        // Title: erase the first 9 bytes, then the padding
+    "type": "label", "size": [ "100%", 10 ], "text": "#title", "localize": false,
+    "bindings": [
+      { "binding_type": "collection_details", "binding_collection_name": "form_buttons" },
+      { "binding_name": "#form_button_text", "binding_name_override": "#raw",
+        "binding_type": "collection", "binding_collection_name": "form_buttons" },
       { "binding_type": "view", "source_property_name": "('%.9s' * #raw)", "target_property_name": "#head9" },
+      { "binding_type": "view", "source_property_name": "(#raw - #head9)", "target_property_name": "#body" },
+      { "binding_type": "view", "source_property_name": "(#body - '$')", "target_property_name": "#title" } ]
+  },
+  "record_key": {                          // Builds a lang key from the number and draws it translated
+    "type": "label", "size": [ "100%", 10 ], "text": "#title_key", "localize": true,
+    "bindings": [
+      { "binding_type": "collection_details", "binding_collection_name": "form_buttons" },
+      { "binding_name": "#form_button_text", "binding_name_override": "#raw",
+        "binding_type": "collection", "binding_collection_name": "form_buttons" },
       { "binding_type": "view", "source_property_name": "('%.5s' * #raw)", "target_property_name": "#head5" },
-      { "binding_type": "view", "source_property_name": "('%.4s' * (#raw - #head5))", "target_property_name": "#num" },
-      { "binding_type": "view", "source_property_name": "((#raw - #head9) - '$')", "target_property_name": "#title" },
-      { "binding_type": "view", "source_property_name": "('myui.item.' + #num)", "target_property_name": "#title_key" },
-      { "binding_type": "view", "source_property_name": "#is_item", "target_property_name": "#visible" } ]
+      { "binding_type": "view", "source_property_name": "(#raw - #head5)", "target_property_name": "#rest" },
+      { "binding_type": "view", "source_property_name": "('%.4s' * #rest)", "target_property_name": "#num" },
+      { "binding_type": "view", "source_property_name": "('myui.item.' + #num)", "target_property_name": "#title_key" } ]
   }
 }
 ```
@@ -379,9 +403,10 @@ export function itemRecord(num, title) {                 // [kind 5][number 4][t
 
 Step explanation
 1. In the record `ITEM|N007Title$$$…`, the first 5 bytes are the kind, the next 4 bytes are the number (`N007`, a letter prefix avoids number conversion, EXP-15), and the rest is the body.
-2. The UI cuts the first 5 bytes with `'%.5s' * #raw`, erases that part with `#raw - #head5`, and cuts 4 bytes again with `'%.4s'` to get the number. For the title it erases the first 9 bytes `#head9` and erases the padding `$`.
-3. Attach the number to `#title_key` to make the lang key `myui.item.N007` (assembling lang keys in the TXT rules).
-4. The script removes `$` and `|` from the body in advance, so padding and delimiters do not mix with the body (HOST-08).
+2. The slot (`record_cell`) shows only when the first 5 bytes are `ITEM|`. The two labels that draw values each bind the entry as `#raw` themselves (BND-04).
+3. `record_key` cuts the first 5 bytes with `'%.5s' * #raw`, erases that part with `#raw - #head5`, and cuts 4 bytes again with `'%.4s'` to get the number. Each step puts one operation in one view binding (EXP-11). It attaches the number to make the lang key `myui.item.N007` and draws it translated with `localize: true` (assembling lang keys in the TXT rules).
+4. `record_title` erases the padding `$` from `#body`, which is the record with the first 9 bytes `#head9` erased. The body is user text, so it uses `localize: false`.
+5. The script removes `$` and `|` from the body in advance, so padding and delimiters do not mix with the body (HOST-08).
 
 ---
 
@@ -398,8 +423,9 @@ Basis: LAY-04, LAY-05, HOST-09, COL-18
     { "y1": { "type": "panel", "size": [ 1, 2 ], "bindings": [ /* '~Yb' */ ] } },
     { "y0": { "type": "panel", "size": [ 1, 1 ], "bindings": [ /* '~Ya' */ ] } },
     { "node@myui.node": {} } ] }
-// Each spacer: { "binding_type": "view",
-//   "source_property_name": "(not ((#raw - '~Yc') = #raw))", "target_property_name": "#visible" }
+// Each spacer binds its own #raw (BND-04) and decides in two stages (BND-34):
+//   { "source_property_name": "(#raw - '~Yc')", "target_property_name": "#rest" }
+//   { "source_property_name": "(not (#rest = #raw))", "target_property_name": "#visible" }
 ```
 
 - If dynamic position is not strictly needed, pre-drawn images or hand-written row and column stacks are much cheaper (AP 4.6).
@@ -413,8 +439,12 @@ Basis: LAY-04, LAY-05, HOST-09, COL-18
   "namespace": "myui",
   "bit_spacer": {                                   // A spacer that receives $bit_token and turns on and off
     "type": "panel",
-    "bindings": [ { "binding_type": "view",
-        "source_property_name": "(not ((#raw - $bit_token) = #raw))", "target_property_name": "#visible" } ]
+    "bindings": [
+      { "binding_type": "collection_details", "binding_collection_name": "form_buttons" },
+      { "binding_name": "#form_button_text", "binding_name_override": "#raw",
+        "binding_type": "collection", "binding_collection_name": "form_buttons" },
+      { "binding_type": "view", "source_property_name": "(#raw - $bit_token)", "target_property_name": "#rest" },
+      { "binding_type": "view", "source_property_name": "(not (#rest = #raw))", "target_property_name": "#visible" } ]
   },
   "pos_y": {
     "type": "stack_panel", "orientation": "vertical", "size": [ 1, "100%c" ],
@@ -423,11 +453,17 @@ Basis: LAY-04, LAY-05, HOST-09, COL-18
       { "y1@myui.bit_spacer": { "size": [ 1, 2 ], "$bit_token": "~Yb" } },
       { "y0@myui.bit_spacer": { "size": [ 1, 1 ], "$bit_token": "~Ya" } },
       { "node": { "type": "label", "text": "Node", "localize": false } } ]
+  },
+  "pos_row": {                                      // One slot that reads entry 0. Put it inside the root of recipe 1
+    "type": "stack_panel", "orientation": "horizontal", "size": [ "100%c", "100%c" ],
+    "collection_name": "form_buttons",
+    "controls": [ { "col0": { "type": "panel", "size": [ 40, 20 ], "collection_index": 0,
+                    "controls": [ { "p@myui.pos_y": { "anchor_from": "top_left", "anchor_to": "top_left" } } ] } } ]
   }
 }
 ```
 
-`#raw` is the string this control or its parent received (for example the value of the form entry `#form_button_text` bound as `#raw`). For y = 5 (bits `a` and `c`), the script puts `~Ya~Yc` in the string.
+Each `bit_spacer` receives `#raw` itself. A bound property belongs to the control that has the binding, so a child spacer cannot use in its expression a string that its parent received (BND-04, BND-24). In the file above, the slot in `pos_row` gives `collection_index: 0`, and every spacer binds the form entry `#form_button_text` as `#raw`. The containment check first puts the subtraction result in `#rest` and compares it with `#raw` in the next binding. There is a measurement record where `(not ((#raw - '~Yc') = #raw))`, with the subtraction and the comparison in one expression, flipped true and false (BND-34). Using `$bit_token` in a binding expression works because the pack owns the definition directly (BND-12). For y = 5 (bits `a` and `c`), the script puts `~Ya~Yc` in the string.
 
 ```js
 function yTokens(y) { return [0,1,2].filter(i => y & (1 << i)).map(i => "~Y" + "abc"[i]).join(""); }
@@ -435,7 +471,7 @@ function yTokens(y) { return [0,1,2].filter(i => y & (1 << i)).map(i => "~Y" + "
 ```
 
 Step explanation
-1. Stack spacers of height 1, 2 and 4 in a vertical stack. Each spacer shows only when its own bit token is contained in the string (HOST-09, EXP-07).
+1. Stack spacers of height 1, 2 and 4 in a vertical stack. Each spacer shows only when its own bit token is contained in the string (HOST-09, EXP-07). The decision has two stages: the subtraction (`#rest`) and the comparison (`#visible`) (BND-34).
 2. The sum of the heights of the spacers that are on becomes the y coordinate of the `node` below them (5 = 4 + 1).
 3. Controls grow by the bit count. Page when there are many items. If the value is a single number, the method of binding the spacer size (LAY-05, LAY-10) is simpler.
 

@@ -11,9 +11,13 @@ sources:
 
 # Drawing item icons and counts dynamically on the HUD
 
+:::note Conclusion first
+Section 3, the core of this page (carrying numeric IDs in the title), targets a **custom server** that sends the item list directly to the client, and the server-side example is Go (Dragonfly). A **Script API add-on** has no public API that gives an item's numeric ID, so it uses the inventory mirror (section 2.1) or the texture path (section 2.2). The reasons are in [section 5, If you are a Script API add-on](#5-if-you-are-a-script-api-add-on).
+:::
+
 A panel that floats the name and icon of the block you look at and the items and counts inside a chest over the screen (like Java's WAILA and Jade) is counted as a hard feature in JSON UI. Text is easy to send, but an **item icon** cannot be drawn directly from a string.
 
-To state the conclusion first: a side that knows the numeric ID of items (a custom server that sends the item list directly to the client) can draw icons and counts without touching the player inventory. The key is two things.
+The conclusion for custom servers is this: a side that knows the numeric ID of items (a custom server that sends the item list directly to the client) can draw icons and counts without touching the player inventory. The key is two things.
 
 1. The server carries the item's **runtime ID x 65536** in the subtitle as fixed-width text fields.
 2. The pack cuts that value out of **the variable the title factory provides** (`$subtitle_text`) and puts it in `#item_id_aux` of `property_bag`. Taken out through a binding, the icon drew only with an `#item_id_aux` default in `property_bag` and `binding_condition: "always"` (section 3.4).
@@ -52,11 +56,11 @@ If you give an item texture path (`textures/items/...`) as the `texture` of an `
 Putting a numeric ID taken from text into `#item_id_aux` through a binding expression also works.
 
 - Server form buttons: carrying a value like `aux:65536` in the button image string `#form_button_texture` and binding `(#texture - 'aux:')` to `#item_id_aux` works in the Chest-UI family (PAT-11, community report).
-- HUD title: a row that filled the icon's `#item_id_aux` and the count label's `#text` with one view binding expression reading the global `#hud_subtitle_text_string` drew the same icons and counts as the title factory variable row (measured, mobile, 2026-11-16, section 3.4). The icon had `#item_id_aux: 0` in `property_bag` and `binding_condition: "always"`. Why the binding in the first setup stayed empty in every format (section 4) was not found `{unverified}`. A binding passes the expression result to the renderer as is, so an integer result should draw *(code)*.
+- HUD title: a row that filled the icon's `#item_id_aux` and the count label's `#text` with one view binding expression reading the global `#hud_subtitle_text_string` drew the same icons and counts as the title factory variable row `{measured}` (mobile, 2026-11-16, section 3.4). The icon had `#item_id_aux: 0` in `property_bag` and `binding_condition: "always"`. Why the binding in the first setup stayed empty in every format (section 4) was not found `{unverified}`. A binding passes the expression result to the renderer as is, so an integer result should draw `{code}`.
 
-On either route, the item renderer reads `#item_id_aux` only when it is a JSON integer, and draws air for text or a real number *(code, EXP-47)*. So end the expression with `(... - 0)` so that the final result is read back as an integer. If an intermediate result starts with a digit, a space, `+`, `-` or `.`, only the leading number is kept as an integer at that point and the rest of the text is dropped. This is the likely reason why zero padding in section 3.1 was not read while `x` padding worked (an intermediate result that starts with `x` stays text). Put number fields after a letter marker.
+On either route, the item renderer reads `#item_id_aux` only when it is a JSON integer, and draws air for text or a real number `{code}` (EXP-47). So end the expression with `(... - 0)` so that the final result is read back as an integer. If an intermediate result starts with a digit, a space, `+`, `-` or `.`, only the leading number is kept as an integer at that point and the rest of the text is dropped. This is the likely reason why zero padding in section 3.1 was not read while `x` padding worked (an intermediate result that starts with `x` stays text). Put number fields after a letter marker.
 
-Some bindings do not exist on the HUD. `#bundle_item_renderer_data`, which fills bundle content slots, exists only on container screens, not on the HUD, so a bundle content slot on the HUD is never filled. This matches the measurement where that slot was empty on the HUD *(code)*.
+Some bindings do not exist on the HUD. `#bundle_item_renderer_data`, which fills bundle content slots, exists only on container screens, not on the HUD, so a bundle content slot on the HUD is never filled. This matches the measurement where that slot was empty on the HUD `{code}`.
 
 ## 3. How to carry a numeric ID in the title
 
@@ -125,7 +129,7 @@ The vanilla title label is hidden when it is a panel title, and the engine facto
         "array_name": "bindings",
         "operation": "insert_back",
         "value": [
-          { "binding_type": "view", "source_property_name": "(not ('%.6s' * #text = 'panel:'))", "target_property_name": "#visible" }
+          { "binding_type": "view", "source_property_name": "(not (('%.6s' * #text) = 'panel:'))", "target_property_name": "#visible" }
         ]
       }
     ]
@@ -169,7 +173,7 @@ The example below is a two-cell rewrite of the measured setup. The expressions a
     "anchor_from": "top_middle",
     "anchor_to": "top_middle",
     "offset": [ 0, 26 ],
-    "ignored": "(not ('%.6s' * $title_text = 'panel:'))",
+    "ignored": "(not (('%.6s' * $title_text) = 'panel:'))",
     "controls": [
       { "slot0@item_hud.slot": { "$index": 0 } },
       { "slot1@item_hud.slot": { "$index": 1 } }
@@ -239,8 +243,8 @@ How to read the expressions:
 ### 3.4 When there are many cells
 
 - This setup makes **a fixed expression per cell number** in advance and picks it in with `requires` of `variables`. When it was built, it followed the record from a server form on the same server that variables inside a binding expression did not work (the quoted marker in BND-33), and a variable holding an expression was not computed when put inside another expression. With unquoted values, one expression that receives only the cell position works and is faster (right below, measured). With 28 cells that is 28 item expressions and 28 count expressions. Do not write them by hand: build them with a generator, and check with a test that the server's cell width constants and the pack's expressions are the same.
-- In a chest screen test, `$variable`s inside a binding expression were substituted. Using `('#' + $v)` (with `$v` set to `hover_text`) as `source_property_name` read `#hover_text`. An expression with no `#` property at all (`('§r' + $v)`, or a variable holding an expression used as is) left "Must define a source property name in the binding!" in the content log and that control's bindings did not work (measured, mobile, 2026-11-16). How this differs from the expressions that failed in the HUD setup above was not checked `{unverified}`.
-- The HUD did not need a fixed expression per cell either. A 6-cell subtitle read through four cell definitions drew the same icons and counts in all four rows (measured, mobile, 2026-11-16).
+- In a chest screen test, `$variable`s inside a binding expression were substituted. Using `('#' + $v)` (with `$v` set to `hover_text`) as `source_property_name` read `#hover_text`. An expression with no `#` property at all (`('§r' + $v)`, or a variable holding an expression used as is) left "Must define a source property name in the binding!" in the content log and that control's bindings did not work `{measured}` (mobile, 2026-11-16). How this differs from the expressions that failed in the HUD setup above was not checked `{unverified}`.
+- The HUD did not need a fixed expression per cell either. A 6-cell subtitle read through four cell definitions drew the same icons and counts in all four rows `{measured}` (mobile, 2026-11-16).
 
 | Cell definition | Passed per cell | Expression |
 | --- | --- | --- |
@@ -251,7 +255,7 @@ How to read the expressions:
 
 - The single expression also goes in a variable block (`requires` is a condition that is always true). A cell instance passes only the cell position, as in `{ "slot3@ns.slot": { "$skip_item": "%.58s", "$skip_count": "%.69s" } }`. With N cells, the fixed expression method puts N `requires` blocks in each cell definition, while this method has one.
 - In the binding expression row, the icon had `#item_id_aux: 0` in `property_bag` and was bound with `binding_condition: "always"`. How this differs from the record in section 4 that icons were empty when taken out through a binding was not checked `{unverified}`.
-- With many cells the single expression is faster. In a HUD whose title changes every tick, 256 cells gave a screen frame rate of about 4 to 5 with fixed expressions and about 22 with one expression, and 512 cells about 1 to 2 and about 14. At 64 cells no difference could be seen (measured, mobile, 2026-11-16). The setup and method are in [Binding expression caching](./json-ui-performance/binding-expression-caching.mdx).
+- With many cells the single expression is faster. In a HUD whose title changes every tick, 256 cells gave a screen frame rate of about 4 to 5 with fixed expressions and about 22 with one expression, and 512 cells about 1 to 2 and about 14. At 64 cells no difference could be seen `{measured}` (mobile, 2026-11-16). The setup and method are in [Binding expression caching](./json-ui-performance/binding-expression-caching.mdx).
 - When cells of a row are empty, do not make that whole row `ignored` (for example, not creating the second row when its first cell is empty). `ignored` is evaluated once at creation, but when the title changes the factory recreates the controls, so it is judged again for each new title (FILE-17, COL-17).
 
 ### 3.5 Rules for the sending side
