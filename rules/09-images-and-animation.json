@@ -73,11 +73,11 @@
         "vanilla"
       ],
       "ko": {
-        "text": "`\"type\": \"custom\"` + `\"renderer\": \"이름\"`이면 엔진이 그린다. 바닐라 1.26.50.4가 쓰는 렌더러는 43종이다(부록B). 렌더러 이름 목록을 외부 자료에서 가져올 때는 바닐라 목록과 대조한다. 한 외부 목록은 53개 중 10개가 바닐라에 없었다. 위키 렌더러 목록 41개 중 7개(`background_renderer` 등)는 바닐라 1.26.50에 없고, 바닐라의 9개(`locator_bar`, `qr_code_renderer` 등)는 위키에 없다.",
+        "text": "`\"type\": \"custom\"` + `\"renderer\": \"이름\"`이면 엔진이 그린다. 바닐라 1.26.50.4가 쓰는 렌더러는 43종이다(부록B). 렌더러 이름 목록을 외부 자료에서 가져올 때는 바닐라 목록과 대조한다. 한 외부 목록은 53개 중 10개가 바닐라에 없었다. 위키 렌더러 목록 41개 중 7개(`background_renderer` 등)는 바닐라 1.26.50에 없고, 바닐라의 9개(`locator_bar`, `qr_code_renderer` 등)는 위키에 없다. `background_renderer`는 1.26.65 코드가 이름을 알지만 Windows 1.26.65.1 HUD에 60x24로 두었을 때 아무것도 그리지 않았다(옆의 `gradient_renderer`는 그려짐).",
         "sources": "VN, MJ 4.2, BW-doc"
       },
       "en": {
-        "text": "With `\"type\": \"custom\"` + `\"renderer\": \"name\"`, the engine draws. The renderers vanilla 1.26.50.4 uses are 43 kinds (Appendix B). When importing a renderer name list from an external source, check it against the vanilla list. One external list had 10 of 53 not in vanilla. Of the wiki's 41 renderers, 7 (`background_renderer`, etc.) are not in vanilla 1.26.50, and 9 of vanilla's (`locator_bar`, `qr_code_renderer`, etc.) are not in the wiki.",
+        "text": "With `\"type\": \"custom\"` + `\"renderer\": \"name\"`, the engine draws. The renderers vanilla 1.26.50.4 uses are 43 kinds (Appendix B). When importing a renderer name list from an external source, check it against the vanilla list. One external list had 10 of 53 not in vanilla. Of the wiki's 41 renderers, 7 (`background_renderer`, etc.) are not in vanilla 1.26.50, and 9 of vanilla's (`locator_bar`, `qr_code_renderer`, etc.) are not in the wiki. The 1.26.65 code knows the name `background_renderer`, but a 60x24 one on the Windows 1.26.65.1 HUD drew nothing (the `gradient_renderer` next to it drew).",
         "sources": "VN, MJ 4.2, BW-doc"
       }
     },
@@ -594,6 +594,21 @@
       "en": {
         "text": "When a `property_bag` holds an item identifier in `#item_name` together with a numeric `#item_id_aux` (any value), the game rewrites `#item_id_aux` to that item's current `ID x 65536 + data value` when the world loads. So `inventory_item_renderer` draws an item by name with no numeric ID table, and the icon does not break when numeric IDs shift between versions or because of custom items. The same apple was 883 on 1.26.65.1 and 887 on Preview 26.70.26. The `minecraft:` prefix can be left out (`golden_apple`), and `name:data value` such as `minecraft:potion:21` works. Blocks are drawn in 3D. When a name is given, the original `#item_id_aux` value is dropped (a bow given 7 got data value 0), and without the `#item_id_aux` key nothing happens. An unknown name gives 0 and draws nothing. Only a name written literally worked. A variable (`\"#item_name\": \"$n\"`, defined on a parent or on the control itself) and a `#item_name` set by a view binding both gave 0. A community report says the opposite, that only a variable works. This happens in a pass over all UI definition JSON, not in the renderer, so `#item_id_aux` on a `panel` and an `image` was rewritten too. Controls added by reloading the UI while in a world were not rewritten until the world was entered again (Preview). When `#item_name` is missing or an empty string and the number is 257 or above (`0x1010000` or above), it works the other way. The number is then read as an old numeric ID, not the current one. 318 x 65536 became `minecraft:flint`, not the diamond sword (318 today), so flint was drawn and the value was rewritten to flint's current number (359 x 65536). 430 x 65536 + 21 became `minecraft:acacia_door:21`. Another control could read the written name with `source_control_name` and `#item_name`. Numbers of 256 and below (2 x 65536) are left as they are and get no name. So writing a current numeric ID directly in a `property_bag` draws a different item for 257 and above (ANI-06). Values bound at run time do not go through this pass.",
         "sources": "2026-12-03 Windows 1.26.65.1 and Preview 26.70.26 measurement and decompilation, community report 2026-12-03"
+      }
+    },
+    {
+      "id": "ANI-52",
+      "level": [
+        "measured",
+        "code"
+      ],
+      "ko": {
+        "text": "`uv` 또는 `uv_size`가 있는 `image`에 `\"texture:<1 이상의 정수>\"` 키를 주면 그 값이 `texture`보다 우선한다. 번호가 여럿이면 키 순서와 관계없이 큰 번호가 이긴다. `texture:0`, `texture:x` 같은 숫자 아닌 접미사, `uv`와 `uv_size`가 모두 없는 이미지의 `texture:N`은 무시된다. 값에 변수를 써도 되고, 없는 경로면 빠진 텍스처 무늬가 그려진다. 이 키는 팩 병합에서 온다. 나중 팩이 `uv`나 `uv_size`를 함께 준 객체로 `texture`를 덮으면, 엔진은 그 값을 `texture`가 아니라 `texture:<팩 순번>`에 써 둔다. 그래서 아래 팩의 이미지에 `\"texture:99\"`를 주면 위 팩이 `texture`를 덮어도(위 팩이 `uv`를 주든 안 주든) 그 텍스처가 남는다. `\"texture:1\"`은 위 팩이 `texture`만 덮을 때는 남았고, 위 팩이 `uv`와 `uv_size`까지 함께 덮을 때는 위 팩의 텍스처에 졌다.",
+        "sources": "2026-12-03 Windows 1.26.65.1 실측과 역컴파일"
+      },
+      "en": {
+        "text": "On an `image` with `uv` or `uv_size`, a `\"texture:<integer 1 or above>\"` key wins over `texture`. With several numbers, the largest wins whatever the key order. `texture:0`, a non-numeric suffix such as `texture:x`, and `texture:N` on an image with neither `uv` nor `uv_size` are ignored. The value may use a variable, and a missing path draws the missing texture pattern. The key comes from pack merging. When a later pack overrides `texture` with an object that also has `uv` or `uv_size`, the engine stores the value in `texture:<pack index>` instead of `texture`. So `\"texture:99\"` on an image in a lower pack keeps its texture when a higher pack overrides `texture`, with or without `uv`. `\"texture:1\"` survived a higher pack that overrode only `texture`, and lost to a higher pack that overrode it together with `uv` and `uv_size`.",
+        "sources": "2026-12-03 Windows 1.26.65.1 measurement and decompilation"
       }
     },
     {

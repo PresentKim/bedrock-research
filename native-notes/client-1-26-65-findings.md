@@ -205,3 +205,13 @@
 - 콜백 `0x140113a60(레지스트리, 객체, 키, 값)`: 키가 12바이트 `#item_id_aux`(즉시값 `0x64695f6d65746923`, `0x7875615f`)이고 값이 숫자일 때만 동작한다. 같은 객체의 `#item_name`(문자열 `0x14f5d26a2`)이 비어 있지 않은 문자열이면 `0x141accd70`으로 아이템을 만들고 가상 호출로 번호를 얻어 값을 바꾼다. 이름이 없고 값이 `0x1010000` 이상이면 `0x1418dab60`으로 번호에서 아이템을 찾아(실측으로는 옛 숫자 ID 표다. 318은 `minecraft:flint`, 430은 `minecraft:acacia_door`) 이름(데이터 값이 있으면 `%s:%d` 꼴, 형식 문자열 `0x14f50ecc7`)을 `#item_name`에 쓰고 같은 과정을 밟는다.
 - `#item_name` 문자열을 LEA로 쓰는 함수는 12개다. 콜백 말고는 `PropertyBag` 읽기(`0x140085b60`)로 입력창 글을 가져가는 화면 컨트롤러 함수들이다(`0x144bfd8f0`, `0x1454b0ed0`, `0x142903b10`, `0x142922b20`, `0x1428e1090`, `0x1428e1200`, `0x144d094e0`, `0x144d09600`, `0x144d09780`, `0x144d098e0`, `0x145043870`은 입력 이벤트 생성).
 - 렌더러 이름은 한 문자열로 들어 있지 않다. `inventory_item_r`(파일 오프셋 `0xf10cff0` 부근)와 `y_item_renderer` 16바이트 조각을 `pcmpeqb`로 비교하는 함수 `0x141c6c8e0`(`0x141c72477`, `0x141c7247f`)이 이름을 고른다. 렌더러 이름을 문자열이나 FNV-1a 해시로 찾으면 0건이다.
+
+## 쪼개진 문자열로 비교하는 이름과 정의 JSON 처리
+
+짝: `docs/json-ui/images-and-animation.mdx`의 ANI-05, ANI-52, `docs/json-ui/controls-and-layout.mdx`의 LAY-72, `docs/json-ui/input-buttons-toggles.mdx`의 INP-23, INP-47, `docs/json-ui/debugging-and-versions.mdx`의 DBG-36.
+
+- 문자열 검색이 놓치는 꼴: 17~32자 이름은 겹친 16바이트 조각 두 개를 `pcmpeqb`로, 16자 이하는 `movabs` 즉시값과 `xor`로 비교한다. 둘 다 NUL로 끝나는 문자열이 없다. 연구 저장소 `native-binary/tools/missed-scan/`이 이름 2707개를 복원했다.
+- 렌더러 생성 `0x141c6c8e0`: SIMD로만 비교하는 렌더러 이름 14개(`background_renderer` `0x141c72105` 포함). 같은 함수 `0x141c77681`에서 `text_type` 값 `ExtendedASCII`, `IdentifierChars`, `NumberChars`.
+- 열거값 파서: `draggable` `0x1400f6c80`(`not_draggable` 0, `horizontal` 1, `vertical` 2, `both` 3), `priority_rule` `0x1400f6eb0`(`default`, `show_when_controls_are_hidden`, 컨트롤 `+0x173`, 크기 계산 `0x14050ad30` `case 0x14`에서 읽음), `debug` 색 `0x141c8fcc0`(호출 `0x141c7fbf4`, 길이로 나눠 비교).
+- 팩 병합 `0x1400fd6b0`이 부르는 `0x1400fc2e0`: 원본 객체에 `uv` 또는 `uv_size`가 있으면 `texture`를 `"texture:" + 팩 순번` 키에 쓴다(즉시값 `0x74786574`, `0x65727574`). 이 키를 읽는 쪽은 찾지 못했다.
+- 정의 저장소 가상 함수 표 `0x14efcc210`(15칸, 생성자 `0x1400da670`). 칸 12 `0x1400dd600`은 정의마다 `0x1400ddd30`으로 컨트롤 경로를 돈다. 칸 14가 `#item_id_aux` 재작성 `0x1400dee30`이다. 경로 집합 `0x140119a20`(`{no name}`)의 쓰임은 읽지 않았다.
