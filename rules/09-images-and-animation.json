@@ -89,11 +89,11 @@
         "conflict"
       ],
       "ko": {
-        "text": "아이템 아이콘은 `inventory_item_renderer`에 `#item_id_aux`를 준다. 값은 `숫자 아이템 ID × 65536 (+ 데이터 값)`이다. 상수면 `property_bag`에 넣고, 런타임 값이면 바인딩한다. 숫자 ID는 커스텀 아이템이 등록되면 일부가 밀려 월드마다 다를 수 있다. 밀리는 경계는 출처마다 다르다(BC 기록은 256 이상, 위키의 1.26.50 표는 -1246~851 안정, 852~883만 밀림). 쓰기 전에 그 버전의 표나 게임에서 확인한다. 가능하면 텍스처 경로를 쓴다.",
+        "text": "아이템 아이콘은 `inventory_item_renderer`에 `#item_id_aux`를 준다. 값은 `숫자 아이템 ID × 65536 (+ 데이터 값)`이다. 상수면 `property_bag`에 넣고, 런타임 값이면 바인딩한다. 숫자 ID는 커스텀 아이템이 등록되면 일부가 밀려 월드마다 다를 수 있다. 밀리는 경계는 출처마다 다르다(BC 기록은 256 이상, 위키의 1.26.50 표는 -1246~851 안정, 852~883만 밀림). 쓰기 전에 그 버전의 표나 게임에서 확인한다. 고정 아이콘은 이름으로 정하고(ANI-51), 그 밖에는 가능하면 텍스처 경로를 쓴다.",
         "sources": "AP 4.7, BC-facts, BW-ids, 부록A C-33"
       },
       "en": {
-        "text": "An item icon gives `#item_id_aux` to `inventory_item_renderer`. The value is `numeric item ID x 65536 (+ data value)`. If constant, put it in `property_bag`, and if a runtime value, bind it. Numeric IDs partly shift when custom items are registered and can differ per world. The boundary where they shift differs by source (the BC record says 256 and above, the wiki's 1.26.50 table says -1246~851 are stable and only 852~883 shift). Check that version's table or the game before use. Use a texture path when possible.",
+        "text": "An item icon gives `#item_id_aux` to `inventory_item_renderer`. The value is `numeric item ID x 65536 (+ data value)`. If constant, put it in `property_bag`, and if a runtime value, bind it. Numeric IDs partly shift when custom items are registered and can differ per world. The boundary where they shift differs by source (the BC record says 256 and above, the wiki's 1.26.50 table says -1246~851 are stable and only 852~883 shift). Check that version's table or the game before use. Name a fixed icon by its identifier (ANI-51), and otherwise use a texture path when possible.",
         "sources": "AP 4.7, BC-facts, BW-ids, Appendix A C-33"
       }
     },
@@ -579,6 +579,21 @@
       "en": {
         "text": "A `#clip_ratio` value is read as a float, clamped to [0, 1] and then written to the image. In the code integers and floats give their value, booleans give 1.0 for true and 0.0 for false, and a missing key or a non-number such as a string gives 0.0. So 2 is clamped to 1.0 and an image with a direction disappears, and a negative value becomes 0. On Windows 1.26.65.1, a `textures/blocks/emerald_block` 80x5 bar (`clip_direction: \"left\"`, full drawn width 320 px) given `(#v * .01)` with `#v` 50 drew 160 px, half. `(((20.0 - 15) / $max) + #z)` (`\"$max\": 20.0`, `#z` 0), 0.25 from `property_bag` and a static `\"clip_ratio\": 0.25` were all 240 px (0.25 clipped, 75% left). A ratio of 0, static or bound, drew one square the height of the bar (20x20 px, the whole texture) at the center instead of the bar. The cause is unknown. This differs from the record where 0 looked like a full bar with `textures/ui/White`, but `White` could not be checked the same day, so whether it depends on the texture was not settled. An expression of constants only without a `#` property (`(.25)`) had its binding dropped (BND-05).",
         "sources": "2026-11-24 Windows 1.26.65.1 measurement and decompilation"
+      }
+    },
+    {
+      "id": "ANI-51",
+      "level": [
+        "measured",
+        "code"
+      ],
+      "ko": {
+        "text": "`property_bag`에 아이템 식별자 `#item_name`과 숫자 `#item_id_aux`(값은 아무거나)를 함께 두면 월드에 들어갈 때 게임이 `#item_id_aux`를 그 아이템의 현재 `ID × 65536 + 데이터 값`으로 바꿔 쓴다. 그래서 `inventory_item_renderer`가 숫자 ID 표 없이 이름으로 아이템을 그리고, 숫자 ID가 버전이나 커스텀 아이템 때문에 밀려도 깨지지 않는다. 같은 사과가 1.26.65.1에서 883, Preview 26.70.26에서 887이었다. `minecraft:`를 빼도 되고(`golden_apple`), `minecraft:potion:21`처럼 `이름:데이터 값`도 된다. 블록은 3D로 그려진다. 이름이 있으면 원래 `#item_id_aux` 값은 버려지고(활에 7을 줘도 데이터 값 0), `#item_id_aux` 키가 없으면 아무 일도 없다. 없는 이름은 0이 되어 아무것도 그려지지 않는다. 글자 그대로 쓴 이름만 동작했다. 변수(`\"#item_name\": \"$n\"`, 부모에 정의한 것과 자기 컨트롤에 정의한 것 모두)와 view 바인딩으로 넣은 `#item_name`은 0이었다. 커뮤니티에는 변수로만 된다는 반대 보고가 있다. 이 처리는 렌더러가 아니라 UI 정의 JSON 전체를 훑는 단계에서 일어나서 `panel`과 `image`의 `#item_id_aux`도 바뀌었다. 월드에 있는 채로 UI를 리로드해 새로 넣은 컨트롤은 월드에 다시 들어갈 때까지 바뀌지 않았다(Preview). 코드에서는 `#item_name`이 없고 값이 번호 257 이상(`0x1010000` 이상)이면 거꾸로 그 번호의 아이템 이름을 `#item_name`에 쓴다. 이 값을 다른 컨트롤에서 읽을 수 있는지는 재지 않았다.",
+        "sources": "2026-12-03 Windows 1.26.65.1, Preview 26.70.26 실측과 역컴파일, 커뮤니티 보고 2026-12-03"
+      },
+      "en": {
+        "text": "When a `property_bag` holds an item identifier in `#item_name` together with a numeric `#item_id_aux` (any value), the game rewrites `#item_id_aux` to that item's current `ID x 65536 + data value` when the world loads. So `inventory_item_renderer` draws an item by name with no numeric ID table, and the icon does not break when numeric IDs shift between versions or because of custom items. The same apple was 883 on 1.26.65.1 and 887 on Preview 26.70.26. The `minecraft:` prefix can be left out (`golden_apple`), and `name:data value` such as `minecraft:potion:21` works. Blocks are drawn in 3D. When a name is given, the original `#item_id_aux` value is dropped (a bow given 7 got data value 0), and without the `#item_id_aux` key nothing happens. An unknown name gives 0 and draws nothing. Only a name written literally worked. A variable (`\"#item_name\": \"$n\"`, defined on a parent or on the control itself) and a `#item_name` set by a view binding both gave 0. A community report says the opposite, that only a variable works. This happens in a pass over all UI definition JSON, not in the renderer, so `#item_id_aux` on a `panel` and an `image` was rewritten too. Controls added by reloading the UI while in a world were not rewritten until the world was entered again (Preview). In the code, when `#item_name` is missing and the value is number 257 or above (`0x1010000` or above), it goes the other way and writes that number's item name to `#item_name`. Whether another control can read that value was not measured.",
+        "sources": "2026-12-03 Windows 1.26.65.1 and Preview 26.70.26 measurement and decompilation, community report 2026-12-03"
       }
     },
     {
