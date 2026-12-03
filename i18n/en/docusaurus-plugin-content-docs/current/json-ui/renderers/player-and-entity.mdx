@@ -1,0 +1,45 @@
+---
+title: Player and entity renderers
+description: paper_doll_renderer (the player skin), the property_bag keys of actor_portrait_renderer (an entity portrait), live_player_renderer and live_horse_renderer, and why the NetEase skeleton model is missing from the international edition.
+sidebar_position: 2
+sources:
+  - repo-guide
+  - bedrock-samples
+  - private-research
+  - netease-mcdocs
+---
+
+Four renderers draw a player or an entity inside UI. An international resource pack cannot draw custom models in UI, and what these renderers draw is fixed.
+
+| Renderer | Draws | How the target is chosen |
+| --- | --- | --- |
+| `paper_doll_renderer` | The player skin | Bindings the engine gives (ANI-35) |
+| `actor_portrait_renderer` | One entity in the world | The integer `actor_id` in `property_bag` (ANI-40) |
+| `live_player_renderer` | The current player | Cannot be chosen. Layer limit in ANI-38 |
+| `live_horse_renderer` | The ridden mount (horse screen) | Cannot be chosen. Drawn whatever the layer sum (ANI-38) |
+
+## The paper doll and the NetEase skeleton model
+
+This is a comparison of the exhaustive 13 sites of vanilla `paper_doll_renderer` (`VN`), the native binary string search (`NB-12`), and the NetEase (China edition) skeleton model and paper doll documentation (`NE`).
+
+- **[ANI-35]** The international `paper_doll_renderer` draws **only the player skin** that the engine gives through bindings (`#paper_doll_skin`, `#skin_index`, `#classic_skin_index`). The properties vanilla uses are `use_selected_skin` (12, all `false`), `rotation` (`gesture_x` 6, `auto` 1), `camera_tilt_degrees` (8, all `-10`), `starting_rotation` (8, all `30`), `enable_scissor_test` (4, all `true`) and `#skin_rotation` of `property_bag` (2). To rotate it by dragging, put `"gesture_tracking_button": "button.turn_doll"` and its button mapping on an `input_panel`, and the paper doll receives `#gesture_delta_source` and `#gesture_mouse_delta_x` of that panel with a view binding. `{vanilla}` ([Source](../../reference/source-abbreviations.mdx): VN pause_screen.json:320, VN pause_screen.json:348, VN day_one_experience_screen.json:201, NB-12)
+- **[ANI-36]** The UI 3D model feature of the NetEase documentation, that is, `modelname`, `modelsize`, `animation` and `animation_looped` of `paper_doll` and `netease_paper_doll_renderer` (`skeleton_model_name`, `entity_identifier`, `screen_scale`, `init_rot_x/y/z`, `freedom_gesture`, Python `RenderEntity` and `RenderSkeletonModel`), is **China edition only.** There are 0 `netease` strings in the international binary, the long names of these properties are absent too, and vanilla never uses them. An international pack cannot draw custom models or entities in UI, so use world entities or particles (ALT-01). Short names cannot be judged by binary strings (even `paper_doll_renderer` is 0), so the conclusion rests on the long names. `{code (binary), vanilla, inferred}` ([Source](../../reference/source-abbreviations.mdx): NB-12, VN 0 uses, NE-30 paper_doll, NE-bone)
+
+## The `property_bag` keys of `actor_portrait_renderer`
+
+These were measured with a probe pack (`UKP`) that lays out on the HUD the keys `actor_portrait_renderer` reads from `property_bag`. The keys appear neither in the vanilla files nor in the Discord records.
+
+```json
+"my_portrait": {
+  "type": "custom",
+  "renderer": "actor_portrait_renderer",
+  "size": [ 44, 63 ],
+  "property_bag": { "actor_id": -4294967295, "rotate_mode": "auto" }
+}
+```
+
+- **[ANI-40]** `actor_portrait_renderer` draws the entity whose id is the integer `actor_id` in `property_bag`. In a single player world, a HUD control with `"actor_id": -4294967295` (that player's Script API `Player.id`) drew the player. In the same `property_bag`, `scale_x`, `scale_y` and `scale_z` (0.5) changed the size, `rotate_y` (180) the body direction (the back showed) and `rotate_x` (45) tilted it forward. `translate_x` 0.5 did not move it visibly. An id built with the expression `"(0 + $subtitle_text)"` (the same id in the subtitle) drew nothing. Emote, attack and sneak animations showed as they are, while walking and the view direction were not followed. A cell with `use_live_animation: true` looked the same as one without it. Entity ids differ per world and player, so a static id is for testing. `{measured}` ([Source](../../reference/source-abbreviations.mdx): UKP)
+- **[ANI-41]** `rotate_mode: "auto"` of `actor_portrait_renderer` keeps the portrait turning. A control made by the title factory (`hud_title_text_factory`) is rebuilt each time the title is sent again, and the angle went back to the start (sent every second, it turned and snapped back). With the title sent once and a long stay time it turned without breaks. The cause is the same as ANI-12. `{measured}` ([Source](../../reference/source-abbreviations.mdx): UKP)
+- **[ANI-42]** Adding `rotate_mode: "auto"` and `scale_*` 0.6 to the `property_bag` of the NPC edit screen skin list portrait (`npc_interact.skin_model`) from a resource pack changed nothing. Only the hovered skin turned, and the portraits turned along when the real NPC turned its head. The screen seems to write these keys again for each cell. The portraits on this screen cannot be transformed by a pack. `{measured, inferred}` ([Source](../../reference/source-abbreviations.mdx): UKP)
+
+Why `actor_id` cannot be bound at run time is in BND-38 (bindings cut integers to 32 bits). Per-key measurements and a comparison with the other entity renderers are in the design document [Drawing entity portraits with actor_portrait_renderer](../../design/hidden-elements/actor-portrait-renderer.mdx).

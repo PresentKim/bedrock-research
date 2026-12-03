@@ -1,0 +1,108 @@
+---
+title: 렌더러 개요와 목록
+description: custom 컨트롤의 renderer로 엔진이 직접 그리는 것들. 바닐라 렌더러 43종과 정리한 곳, 바이너리에서만 보이는 이름, 모르는 이름과 레이어 한계, 다른 장에 흩어진 렌더러 규칙.
+sidebar_position: 0
+sources:
+  - repo-guide
+  - bedrock-samples
+  - bedrock-wiki
+  - ms-learn
+  - private-research
+---
+
+`"type": "custom"` 컨트롤에 `"renderer": "이름"`을 주면 텍스처 대신 엔진이 그 자리를 그린다. 아이템 아이콘, 플레이어 모델, 하트와 배고픔 막대, 진행 막대, 그라데이션이 모두 렌더러다. 렌더러는 크기와 위치만 컨트롤에서 받고, 무엇을 그릴지는 렌더러마다 정해진 바인딩이나 `property_bag` 키로 받는다.
+
+```json
+"my_icon": {
+  "type": "custom",
+  "renderer": "inventory_item_renderer",
+  "size": [ 16, 16 ],
+  "property_bag": { "#item_name": "minecraft:diamond_sword", "#item_id_aux": 0 }
+}
+```
+
+## 하위 페이지
+
+| 페이지 | 렌더러 |
+| --- | --- |
+| [아이템 렌더러](./item.mdx) | `inventory_item_renderer`: `#item_id_aux`, `#item_name`으로 이름 정하기, 옛 숫자 ID |
+| [플레이어와 엔티티 렌더러](./player-and-entity.mdx) | `paper_doll_renderer`, `actor_portrait_renderer`, `live_player_renderer`, `live_horse_renderer`, NetEase 골격 모델 |
+| [그 밖의 렌더러](./other.mdx) | `gradient_renderer`, `progress_bar_renderer`, `profile_image_renderer`(URL 그림), `hover_text_renderer`, `cursor_renderer`, `vignette_renderer` |
+
+## 공통 규칙
+
+- **[ANI-05]** `"type": "custom"` + `"renderer": "이름"`이면 엔진이 그린다. 바닐라 1.26.50.4가 쓰는 렌더러는 43종이다(부록B). 렌더러 이름 목록을 외부 자료에서 가져올 때는 바닐라 목록과 대조한다. 한 외부 목록은 53개 중 10개가 바닐라에 없었다. 위키 렌더러 목록 41개 중 7개(`background_renderer` 등)는 바닐라 1.26.50에 없고, 바닐라의 9개(`locator_bar`, `qr_code_renderer` 등)는 위키에 없다. `background_renderer`는 1.26.65 코드가 이름을 알지만 Windows 1.26.65.1 HUD와 일시정지 화면에 60x24로 두었을 때 둘 다 아무것도 그리지 않았다(옆의 `gradient_renderer`는 그려짐). `{바닐라}` ([출처](../../reference/source-abbreviations.mdx): VN, MJ 4.2, BW-doc)
+- **[ANI-47]** `custom` 컨트롤의 `renderer`가 엔진이 모르는 이름이면 콘텐츠 로그에 `Unrecognized renderer: 'foo_renderer'`가 남고 렌더러는 붙지 않는다. 모르는 `type`(ANI-46)과 달리 컨트롤 자체는 만들어진다. `{실측, 코드(바이너리)}` ([출처](../../reference/source-abbreviations.mdx): 2026-11-20 Windows 1.26.65.1 실측과 역컴파일)
+- **[ANI-46]** 엔진이 모르는 `type`을 준 컨트롤은 만들어지지 않고 그 자식도 만들어지지 않는다. 콘텐츠 로그에 `Type 'no_such_type' not recognized for control: <컨트롤 이름>`이 남는다. 타입 이름은 대소문자까지 맞아야 해서 `Label`도 같은 오류를 냈다. 바닐라에 1회 있는 `carousel_label`도 엔진의 타입 표에 없어 같은 오류로 거부됐다. `{실측, 코드(바이너리)}` ([출처](../../reference/source-abbreviations.mdx): 2026-11-20 Windows 1.26.65.1 실측과 역컴파일)
+- **[ANI-38]** 엔티티 상자 화면에 `modifications`로 넣은 창에서, 창을 감싼 패널을 `layer` 50, 그 안 `input_panel`을 100에 두자 `inventory_item_renderer` 아이콘만 그려지지 않고 이름, 개수, 배경은 그려졌다. 둘 다 1로 낮추자 아이콘이 그려졌다. 아이템 렌더러를 layer 100에 두면 아이템이 숨고 4와 50은 괜찮았다는 커뮤니티 보고와 맞는다(ANI-06). 아이템 렌더러가 든 창은 높은 레이어에 두지 않는다. 경계는 컨트롤 자신의 `layer`가 아니라 조상 레이어를 더한 합에 달려 있다. 상자 화면에서 팩 안 조상까지 더한 합이 94까지는 `inventory_item_renderer`와 `live_player_renderer`가 그려지고 99부터는 둘 다 그려지지 않았다(95~98은 시험하지 않음, 바닐라 상자 패널 쪽 조상은 합에 넣지 않음). `live_horse_renderer`는 합과 상관없이 그려졌다(모바일, 2026-11-16, [InvUI](../../design/invui/entity-inventory-ui.mdx) 2.2.3절). Windows 1.26.65.1 HUD에서도 `root_panel`에 넣은 패널의 `layer`가 220(실측 도구가 읽은 렌더러의 실효 레이어 223)이면 `property_bag`으로 이름을 준 정적 아이콘까지 그려지지 않았고, 30(실효 32)이면 그려졌다. `{실측}` ([출처](../../reference/source-abbreviations.mdx): E2048)
+
+ANI-46과 ANI-47은 Windows 1.26.65.1 클라이언트를 역컴파일해 읽은 코드를 같은 버전 게임에서 확인한 것이다(2026-11-20). 시험 창은 애드온 `addons/json-ui-claims`의 `juc_tester.json`이다.
+
+## 바닐라 렌더러 43종
+
+바닐라 1.26.50.4가 `renderer` 값으로 쓰는 43종이다(부록B 값 사전). MS Learn은 `hud_player_renderer`, `inventory_item_renderer`를 예로 든다. "정리한 곳"이 비어 있으면 이 위키에 아직 따로 실측한 내용이 없다.
+
+| 렌더러 | 바닐라 횟수 | 정리한 곳 |
+| --- | ---: | --- |
+| `inventory_item_renderer` | 19 | [아이템 렌더러](./item.mdx) |
+| `paper_doll_renderer` | 13 | [플레이어와 엔티티](./player-and-entity.mdx) |
+| `profile_image_renderer` | 8 | [그 밖의 렌더러](./other.mdx) |
+| `progress_bar_renderer` | 6 | [그 밖의 렌더러](./other.mdx) |
+| `gradient_renderer` | 6 | [그 밖의 렌더러](./other.mdx) |
+| `name_tag_renderer` | 4 | |
+| `animated_gif_renderer` | 3 | |
+| `equipment_preview_renderer` | 2 | |
+| `enchanting_book_renderer` | 2 | |
+| `vignette_renderer` | 2 | [그 밖의 렌더러](./other.mdx) |
+| `banner_pattern_renderer` | 2 | |
+| `live_horse_renderer` | 2 | [플레이어와 엔티티](./player-and-entity.mdx) |
+| `trial_time_renderer` | 2 | |
+| `armor_renderer` | 2 | |
+| `live_player_renderer` | 2 | [플레이어와 엔티티](./player-and-entity.mdx) |
+| `qr_code_renderer` | 2 | |
+| `cursor_renderer` | 2 | [그 밖의 렌더러](./other.mdx) |
+| `debug_screen_renderer` | 1 | |
+| `hover_text_renderer` | 1 | [그 밖의 렌더러](./other.mdx) |
+| `flying_item_renderer` | 1 | |
+| `credits_renderer` | 1 | |
+| `3d_structure_renderer` | 1 | |
+| `bundle_tooltip_renderer` | 1 | |
+| `actor_portrait_renderer` | 1 | [플레이어와 엔티티](./player-and-entity.mdx) |
+| `hud_player_renderer` | 1 | |
+| `hotbar_renderer` | 1 | |
+| `hotbar_cooldown_renderer` | 1 | |
+| `heart_renderer` | 1 | |
+| `horse_heart_renderer` | 1 | |
+| `horse_jump_renderer` | 1 | |
+| `dash_renderer` | 1 | |
+| `locator_bar` | 1 | |
+| `hunger_renderer` | 1 | |
+| `bubbles_renderer` | 1 | |
+| `mob_effects_renderer` | 1 | |
+| `editor_gizmo_renderer` | 1 | |
+| `progress_indicator_renderer` | 1 | |
+| `camera_renderer` | 1 | |
+| `editor_volume_highlight_renderer` | 1 | |
+| `editor_compass_renderer` | 1 | |
+| `panorama_renderer` | 1 | |
+| `web_view_renderer` | 1 | |
+| `splash_text_renderer` | 1 | |
+
+## 바이너리에서만 보이는 이름
+
+Windows 1.26.65 클라이언트는 렌더러 이름 대부분을 한 문자열로 갖고 있지 않다. 17자 이상 이름은 16바이트 조각 두 개로 나눠 비교하기 때문에, 문자열 검색으로 이름을 찾으면 `inventory_item_renderer`조차 나오지 않는다. 조각을 이어 붙여 복원한 이름 가운데 바닐라 43종에 없는 것은 `background_renderer` 하나였다. 이 이름은 ANI-05대로 HUD와 일시정지 화면에서 아무것도 그리지 않았다. `{코드(바이너리), 실측}`
+
+## 다른 장에 있는 렌더러 규칙
+
+| 규칙 | 렌더러 | 내용 |
+| --- | --- | --- |
+| [FILE-47](../files-and-definitions.mdx) | `actor_portrait_renderer` | `variables`로 `property_bag` 값을 고르기 |
+| [BND-18](../bindings.mdx) | `live_horse_renderer` | 값 보존(래치) 예 |
+| [BND-38, BND-39](../bindings.mdx) | `actor_portrait_renderer` | 바인딩이 정수를 32비트로 자름, `#` 없는 대상 |
+| [INP-28](../input-buttons-toggles.mdx) (제안) | `hover_text_renderer` | 커서를 따라가는 툴팁 |
+| [TXT-22](../text-and-localization.mdx) | `hover_text_renderer` | 스크롤 창에 잘리는 호버 상자 |
+| [HOST-50](../screen-hosts-and-data.mdx) | `live_horse_renderer` | 상자 칸을 숨긴 자리의 창 |
+| [PAT-14](../recipes-toast-and-widgets.mdx) (제안) | `inventory_item_renderer` | 상자형 서버 폼 레시피 |
+| [ALT-17](../alternatives.mdx) (제안) | `live_player_renderer` | `query.is_in_ui`로 UI 플레이어만 바꾸기 |
+
+기획 문서: [actor_portrait_renderer로 엔티티 초상 그리기](../../design/hidden-elements/actor-portrait-renderer.mdx), [Script API로 아이템 숫자 ID 추론하기](../../design/item-aux-id.mdx), [HUD 아이템 아이콘](../../design/hud-item-icons.mdx), [잘 알려지지 않은 요소 심층 조사](../../design/hidden-elements/index.mdx)의 렌더러 키 표.
