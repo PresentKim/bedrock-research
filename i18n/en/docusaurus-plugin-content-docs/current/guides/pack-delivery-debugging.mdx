@@ -1,0 +1,203 @@
+---
+title: Making, delivering and debugging packs
+description: A guide that gathers on one page how to build the folders and manifest of behavior and resource packs correctly, test them in the development folders, ship them to worlds, Realms and servers, and find the cause when they do not load
+sidebar_position: 12
+sources:
+  - private-research
+  - bedrock-wiki
+  - ms-learn
+  - repo-ore-ui-loading
+  - repo-jsonencryptor
+  - jsonencryptor
+  - repo-bedrock-core
+  - gophertunnel
+  - repo-damage-indicator
+---
+
+A pack is a folder (or zip) with `manifest.json` at its root. The pack kind is set by the `type` in `modules`, not by the folder name. The game identifies and caches packs by `header.uuid` and `header.version`, so most load failures and most "I changed it but nothing changed" cases come from one of four places: the manifest, JSON syntax, an old cached copy, or a path.
+
+## When to use it
+
+| Goal | Method in this guide | If it does not fit |
+| --- | --- | --- |
+| Build and test a pack on your PC | Put it in the development folders (`development_behavior_packs`, `development_resource_packs`) | - |
+| Give the pack to someone as a file | Zip one pack as `.mcpack`, several packs as `.mcaddon` | - |
+| Put it in a world and upload to a Realm or BDS | Register it in the world's `world_behavior_packs.json`, `world_resource_packs.json` | - |
+| Apply the same pack to every world on a BDS | `system_behavior_packs`, `system_resource_packs` in the BDS folder (from 26.30) | - |
+| A custom server sends a resource pack on join | The version and cache rules of this guide are the same | Delivery settings are in [Resource pack delivery](../server/resource-pack-delivery.mdx) |
+| Hide the pack contents | Encryption and obfuscation only deter | Do not put anything in a pack that must not be seen |
+| Publish on the Marketplace | It has its own rules (no vanilla files, no experimental APIs and others) | [Marketplace rules](../basics/pack-delivery-and-encryption.mdx#marketplace-rules-pack-protection-brarchive) |
+| Texture resolution variants, player options | Subpacks, pack settings (see "Other forms" below) | [Subpacks, pack settings, capabilities](../basics/subpacks-and-capabilities.mdx) |
+
+## Minimal example
+
+A behavior pack that depends on a resource pack. The behavior pack holds one function so loading and `/reload` can be checked at once. The manifest shape follows the format 3 example in [manifest.json](../basics/manifest.mdx#modules) and the measured manifest (format 3, `metadata.authors`) in [HUD and title channels section 10](../server-ui/hud-and-titles.mdx#10-example-showing-a-hud-label-only-when-the-prefix-matches), and the function file location follows the rules in [Functions section 1](../content/functions-and-commands.mdx#1-file-structure). There is no record of running these three files together in this combination.
+
+```text
+com.mojang/
+  development_behavior_packs/
+    my_addon_bp/
+      manifest.json
+      functions/
+        wiki/
+          hello.mcfunction
+  development_resource_packs/
+    my_addon_rp/
+      manifest.json
+```
+
+On Windows (1.21.120 and later) `com.mojang` is `%AppData%\Minecraft Bedrock\Users\Shared\games\com.mojang`. For Preview it is `%AppData%\Minecraft Bedrock Preview\users\shared\games\com.mojang`.
+
+`my_addon_rp/manifest.json`: the two UUIDs are new v4 UUIDs made for this pack.
+
+```json
+{
+  "format_version": 3,
+  "header": {
+    "name": "My add-on RP",
+    "description": "Resources for my add-on",
+    "uuid": "e4b6a930-2d18-4c7f-8b05-6a9f3e1d7c25",
+    "version": "1.0.0",
+    "min_engine_version": "1.26.40"
+  },
+  "modules": [
+    { "type": "resources", "uuid": "71f0c8d3-5e2a-4a91-b7c4-0d8e6f2a9b13", "version": "1.0.0" }
+  ],
+  "metadata": { "authors": ["Example"] }
+}
+```
+
+`my_addon_bp/manifest.json`: the `uuid` and `version` in `dependencies` equal the resource pack's `header.uuid` and `header.version`. Because of this dependency, turning on the behavior pack in a world also turns on the resource pack.
+
+```json
+{
+  "format_version": 3,
+  "header": {
+    "name": "My add-on BP",
+    "description": "Behavior for my add-on",
+    "uuid": "3c8e1f52-7a4d-4b96-9e21-5f0d8a6c2b47",
+    "version": "1.0.0",
+    "min_engine_version": "1.26.40"
+  },
+  "modules": [
+    { "type": "data", "uuid": "9a7d2e14-0b6c-4f38-a5e9-2c1b7d4f8e60", "version": "1.0.0" }
+  ],
+  "dependencies": [
+    { "uuid": "e4b6a930-2d18-4c7f-8b05-6a9f3e1d7c25", "version": "1.0.0" }
+  ],
+  "metadata": { "authors": ["Example"] }
+}
+```
+
+`my_addon_bp/functions/wiki/hello.mcfunction`: one command per line, without the slash.
+
+```mcfunction
+say Hello from my add-on
+```
+
+- For scripts, add `{ "type": "script", "language": "javascript", "entry": "scripts/main.js", "uuid": "...", "version": "1.0.0" }` to `modules`, and list every imported module in `dependencies`, like `{ "module_name": "@minecraft/server", "version": "2.11.0" }`. The stable combination at 26.60 is server 2.11.0 with server-ui 2.3.0.
+- The names and descriptions are example values. A localization key like `pack.name` also works.
+
+### Other forms
+
+| Form | How to write it |
+| --- | --- |
+| Subpacks | Put files in `subpacks/<folder>/` at the root with the same structure as the root, and register them in the manifest as `"subpacks": [ { "folder_name": "subpack_1", "name": "Low Resolution", "memory_tier": 0 } ]`. A subpack file overrides the root file at the same path. Subpacks have no manifest of their own. They are chosen only in the pack settings outside the world |
+| capabilities | Top-level `"capabilities": ["pbr"]` (an array). A resource pack needs it to keep Vibrant Visuals on. `script_eval` is for script `eval()` |
+| Pack settings | Top-level `settings` array (`label`, `toggle`, `slider`, `dropdown`). Needs format 3 and `min_engine_version` 1.21.130 or higher. An RP reads them with Molang `query.is_pack_setting_enabled('ns:id')`, a BP with `world.getPackSettings()` |
+| `.mcpack` / `.mcaddon` | Zip so the manifest sits at the zip root. Do not wrap it in a folder like `behavior_packs/`. Use `.mcaddon` to give a BP and an RP together |
+| World pack list | `world_behavior_packs.json` in the world folder: `[ { "pack_id": "<header uuid>", "version": [1, 0, 0] } ]`. The pack folders go into the world's `behavior_packs/`, `resource_packs/` |
+| CDN | `cdn_config.json` next to `server.properties`: `{ "<pack UUID>_<pack version>": "https://cdn.example.com/my_pack.zip" }`. List every non-vanilla RP of the world with its exact version |
+
+### format_version per file type
+
+The `"format_version"` at the top of a file is not the game version but the syntax version of that file type. Mixing different values across files is normal. Follow the value the vanilla files (bedrock-samples) of the same type use.
+
+| File | Representative value in the wiki |
+| --- | --- |
+| `manifest.json` | the number `3` (all version values are strings) |
+| RP client entity, attachable, animations, animation controllers, render controllers, particles | `"1.10.0"` |
+| geometry | `"1.16.0"` |
+| sound definitions | `"1.20.20"` |
+| BP item | `"1.21.30"` (item tags need 1.20.50 or higher, the new custom component schema needs `"1.26.0"`) |
+| BP entity | reported up to `"1.26.40"`. Raising it changes component shapes and can make an entity disappear silently |
+| spawn rules | `"1.17.0"` |
+| behavior biome / client biome | `"1.21.110"` / `"1.21.120"` |
+
+## Must match
+
+- The file name is exactly `manifest.json` and it sits at the pack root. With two manifests at the same folder level, neither is used.
+- The pack kind comes from `modules[].type`: `data` is a behavior pack, `resources` a resource pack, `script` the script of a behavior pack. Do not put `data` and `resources` in one pack. A resource pack cannot have a `scripts` folder.
+- A UUID is the 36-character v4 form, and the header UUID and every module UUID differ from each other. The `header.uuid` of the BP and the RP also differ. Do not reuse another pack's UUID.
+- On update, keep the UUIDs and raise `header.version`. Changing the UUID makes it a new pack and loses dynamic properties.
+- With `format_version: 3`, `version`, `min_engine_version` and the module and dependency `version` values are all SemVer strings (`"1.0.0"`). The array `[1, 0, 0]` is for format 2 and below. `format_version` itself is the number `3`.
+- In format 3, include `metadata.authors`. Without it the pack fails to load.
+- Write `min_engine_version` as a released game version in the 1.XX.X scheme, like `"1.26.40"`. The game label `26.40` or `2.30.0` fails. A version that is not released yet or is higher than the running game is not imported. Do not use a hotfix number; use a release number ending in 0.
+- The `uuid` and `version` of a pack dependency equal the other pack's `header` values. When the RP version goes up, raise the BP's dependency version too.
+- A script module dependency is `module_name` plus a string `version`. A `-beta` version or a major version of 0 is accepted only in a world with the Beta APIs experiment on `{code}`. `"*"` is invalid. One pack has one script module.
+- Identifiers and file names are lowercase snake_case. Keep paths inside the pack under about 80 characters.
+- In JSON, a trailing comma, an extra closing bracket or curly quotes break the whole file.
+- The game reads the development pack folders and the world list at startup. Restart the game after placing a pack for the first time (DBG-18) `{measured}`.
+- Clients and servers cache packs by `UUID + version`. Raise `header.version` whenever you ship changed content again. With a CDN, raise the version in the manifest, the world json and `cdn_config.json` together.
+- A CDN zip is a direct link and needs `Content-Type: application/zip` and a correct `Content-Length` header. If even one RP is missing from `cdn_config.json`, the whole file is ignored.
+
+## Common mistakes
+
+| Symptom | Cause | Fix |
+| --- | --- | --- |
+| The pack is not in the list and there is no log | A typo in the file name like `mainfest.json`, a JSON error (iOS hides the pack for one comma), or the pack was placed after the game started | Fix the name and the JSON and restart the game (DBG-18) |
+| `Duplicate pack detected`, or another pack is silently replaced | A reused UUID | Make a new v4 UUID |
+| `header -> version: expected an object / invalid string` | An array version in format 3 | Change it to the string `"1.0.0"` |
+| `Pack Manifest version 0 is deprecated` | `format_version` is missing | Add a top-level `format_version` |
+| `dependencies/1/version is not compatible with SemVer` | A bad dependency version string | Fix it to a SemVer string |
+| The pack is not imported | `min_engine_version` is an unreleased version or higher than the game | Lower it to a released release number |
+| A new-style `execute` in a function fails with `Unexpected @a/@e` | `min_engine_version` below 1.19.50 applies the old command parser | Raise it to a recent release number |
+| `requesting dependency on beta APIs [...], but the Beta APIs experiment is not enabled.` | A beta or 0.x script module was requested without the experiment | Use a stable version or turn on Beta APIs in the world |
+| `version conflict for module [@minecraft/server-bindings]` | The server and server-ui versions do not pair | Use a combination from the same period |
+| A file was changed but the game shows the old one | A pack turned on at world creation was copied into the world, or a copy or zip of the same pack stays in the development folder (a zip wins over the folder) | Raise the version and delete the world's pack copy or test in a new world. Delete the copies and zips |
+| `Resource pack has item definitions not found in the behavior pack` | The world's BP copy is an old version | Replace the BP copy in the world |
+| An item has no icon and there is no log | The BP manifest has no RP dependency, or a file name is wrong | Check the dependency and file names |
+| A strange "stack overflow" load error | Only the RP version was raised and the BP's RP dependency version was not | Raise both |
+| Import fails with "no manifest" | A BP and an RP were put in one `.mcpack` | Zip them as `.mcaddon` |
+| `Cannot determine which pack manifest to use` | Several manifests at the same folder level | Give each pack its own folder |
+| A pack zipped on macOS breaks item loading | `._*`, `.DS_Store`, `__MACOSX` were included | Remove them and zip again |
+| Players on a server see old resources | Same UUID and version, so the client uses its cache | Raise the RP version; the client clears the cache in Settings > Storage |
+| `Pack Stack - None` in the BDS log | The pack is not registered in the world json, or the Windows permissions (ACL) of copied files do not include the BDS user | Check `pack_id` and `version` and grant the file permissions |
+| A CDN pack hangs on "loading resources" | The response has no `Content-Length` | Use hosting that sends the header |
+| Vibrant Visuals falls back to Fancy | An applied RP lacks `"capabilities": ["pbr"]` | Add it to every RP manifest |
+| A capabilities change in the manifest has no effect | Reload does not apply it | Restart the game completely |
+
+## Version conditions
+
+- `min_engine_version` and the manifest use the `1.XX.X` scheme even though the game is called 26.x. Game 26.40 is `"1.26.40"`.
+- Format 3 became official in 26.50. Pack settings (`settings`) work only with format 3 and `min_engine_version` 1.21.130 or higher.
+- Clients after 1.26.30 can fail downloads when a server sends pack chunks too fast. The gophertunnel defaults are 128 KiB chunks with a 200ms gap `{code}`.
+- From 26.30 BDS has `system_behavior_packs` and `system_resource_packs`. Their load order follows `pack.name`, not the folder name.
+- BDS pack optimization output (`__brarchive/`) needs client 1.26.40 or higher. The 26.70 preview config takes an output `mode` (`brpak` default, `brarchive`, `unpacked`), and there is a report that the old `unpack` property makes the server exit without a message `{single report}`.
+- On 1.26.61.1 BDS, `transport=raknet` is an error; use `transport=nethernet`.
+- From 26.64 resource packs cannot access Ore UI files. Encrypted packs and an empty `content.zipe` no longer change Ore UI.
+- Keeping achievements with `product_type: "addon"` has conflicting reports per version after 1.26.50 `{conflict}`. Check it on the version you use.
+
+## How to check
+
+1. Put the two folders of the minimal example in the development folders and restart the game (DBG-18) `{measured}`.
+2. Turn on the Content Log GUI and file output under Creator in Settings. The log file accumulates in `%APPDATA%/Minecraft Bedrock/logs/ContentLog<date>.txt` (DBG-33) `{measured}`.
+3. Create a new world and turn on `My add-on BP` in the behavior pack list of the world edit screen. Because of the dependency, `My add-on RP` should turn on in the resource pack list too.
+4. Run `/function wiki/hello` in the world and see `Hello from my add-on` in chat.
+5. Change the text in `hello.mcfunction`, run `/reload`, then run the function again. `/reload` rereads the functions and scripts of development packs, and `/reload all` also rereads loot tables and similar files. After adding a new function or script file, close and reopen the world. Resource pack changes need the world reopened, and capabilities changes in the manifest need a game restart.
+6. If it fails, start from Content Log lines with "line N, column M". The file log is written completely only after the game closes. "One of your resource or behavior packs failed to load" with a clean log is common and can be ignored. Some failures, like a wrong item ID, leave no log.
+7. If old content still shows, look for copies in the world folder's `behavior_packs/` and `resource_packs/`, zips left in the development folder, and duplicate packs in the Shared folder and the per-user numbered folder.
+8. Before shipping, raise `header.version` (and the BP's RP dependency version) and zip as `.mcaddon`. Close the game completely, then open the file to import it. The import failure notice can show details.
+9. For a server, check `pack_id` and `version` in the world json on BDS and join from a client to see that the new version downloads. If the pack does not work on a Realm, raise the manifest version and apply it again; a Realm rejects a pack with many log errors, so clear the log first.
+
+## Further reading
+
+- [manifest.json](../basics/manifest.mdx): [UUID](../basics/manifest.mdx#uuid), [dependencies](../basics/manifest.mdx#dependencies), [Differences between format_version 2 and 3](../basics/manifest.mdx#differences-between-format_version-2-and-3), [min_engine_version](../basics/manifest.mdx#min_engine_version), [Script module dependency versions](../basics/manifest.mdx#script-module-dependency-versions)
+- [Pack structure and development environment](../basics/pack-structure.mdx): [Folders and paths](../basics/pack-structure.mdx#folders-and-paths), [Import and packaging](../basics/pack-structure.mdx#import-and-packaging), [Pack priority and overrides](../basics/pack-structure.mdx#pack-priority-and-overrides)
+- [format_version](../basics/format-version.mdx#rules-and-reports)
+- [Diagnosing load failures](../basics/loading-and-debugging.mdx): [Reload and cache](../basics/loading-and-debugging.mdx#reload-and-cache), [Debugging with the Content Log](../basics/loading-and-debugging.mdx#debugging-with-the-content-log)
+- [Subpacks, pack settings, capabilities](../basics/subpacks-and-capabilities.mdx): [Subpacks](../basics/subpacks-and-capabilities.mdx#subpacks), [Pack settings](../basics/subpacks-and-capabilities.mdx#pack-settings-manifest-v3-settings), [capabilities](../basics/subpacks-and-capabilities.mdx#capabilities)
+- [Pack delivery, encryption, obfuscation](../basics/pack-delivery-and-encryption.mdx): [Applying world packs](../basics/pack-delivery-and-encryption.mdx#applying-world-packs-classic-method), [Pack protection and obfuscation](../basics/pack-delivery-and-encryption.mdx#pack-protection-and-obfuscation), [brarchive](../basics/pack-delivery-and-encryption.mdx#brarchive)
+- [Resource pack delivery](../server/resource-pack-delivery.mdx): [Server-side pack processing](../server/resource-pack-delivery.mdx#server-side-pack-processing), [Pack encryption and CDN](../server/resource-pack-delivery.mdx#pack-encryption-and-cdn-community)
+- [Version scheme and releases](../basics/versions.mdx): [Windows GDK paths](../basics/versions.mdx#windows-gdk-transition-121120), [Stable combinations](../basics/versions.mdx#recommended-stable-combinations-by-period)
+- [Debugging, validation and version management](../json-ui/debugging-and-versions.mdx#reading-logs): DBG-18, DBG-33

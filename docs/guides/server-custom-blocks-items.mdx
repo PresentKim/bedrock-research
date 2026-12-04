@@ -1,0 +1,197 @@
+---
+title: 서버로 커스텀 블록과 아이템 보내기
+description: 행동 팩 없이 Dragonfly 서버 코드로 커스텀 블록과 아이템을 정의하고, 접속 때 보내는 정의 NBT를 고치고, 블록 종류(archetype)로 선반과 표지판을 만들고, 리소스 팩과 이름을 맞추는 데 필요한 사실을 한 페이지에 모은 가이드
+sidebar_position: 7
+sources:
+  - private-research
+  - dragonfly
+  - gophertunnel
+  - bedrock-samples
+  - bedrock-protocol-docs
+  - repo-ore-ui-loading
+  - ms-learn
+  - bedrock-wiki
+  - repo-guide
+---
+
+Dragonfly(Go) 서버에는 행동 팩(BP)과 Script API 실행기가 없다. 블록과 아이템은 Go 타입이 정의하고, 서버가 접속 때 그 정의를 NBT로 클라이언트에 보낸다. 블록 정의는 StartGame 패킷의 블록 항목(이름과 compound)으로, 아이템 정의는 ItemRegistry 패킷으로 간다. 텍스처, 모델, 이름은 서버가 보내는 리소스 팩이 맡는다. 서버 쪽에는 JSON UI 같은 규칙 ID가 없으므로 이 가이드는 주제 페이지의 절로 근거를 가리킨다.
+
+## 언제 쓰나
+
+| 하려는 일 | 이 가이드의 방법 | 맞지 않으면 |
+| --- | --- | --- |
+| Go 서버에서 커스텀 블록, 아이템을 더한다 | `world.CustomBlock`, `world.CustomItem` 구현과 리소스 팩 | BDS나 단일 월드는 [애드온으로 커스텀 블록 만들기](./custom-block-addon.mdx) |
+| Dragonfly가 만들지 않는 클라이언트 컴포넌트(`minecraft:digger`, `minecraft:use_modifiers`, `minecraft:fuel`, 도구 태그, 빛 값의 형식)를 더한다 | 접속 때 나가는 블록 항목과 아이템 목록을 패킷 훅에서 고친다 | Dragonfly 동작 자체를 바꿔야 하면 포크에서 패치한다 |
+| 커스텀 블록이 반 블록, 문, 작물, 잎처럼 바닐라 동작을 한다 | 블록 항목의 `vanilla_block_data.block_archetype` | 목록에 없는 동작은 서버 코드로 만든다 |
+| 커스텀 블록 위에 아이템 3개를 그린다 | `shelf_block` 원형과 청크의 `Shelf` 블록 엔티티 NBT | 다른 배치나 회전은 아이템을 든 커스텀 엔티티 |
+| 커스텀 블록에 표지판 글을 그린다 | `sign_block` 원형과 청크의 `Sign` NBT | 판 없이 글만 그릴 수는 없다 |
+| 커스텀 블록을 액자나 화분으로 만든다 | 서버로도 안 된다. 원형 목록에 없다 `{코드(바이너리)}` | 아이템을 든 커스텀 엔티티 |
+| 행동 팩 JSON으로 원형을 쓴다 | 안 된다. 애드온 JSON은 커스텀 블록의 `internal_vanilla_data`를 스키마 오류로 거절한다 | 서버 전용이다 |
+| 블록 모양이 움직인다 | 블록은 텍스처 flipbook만 움직인다 | 엔티티 |
+
+## 최소 예제
+
+`shelf_block` 원형 커스텀 블록 하나에 아이템 3개를 그린다. [블록 6절의 선반 항목](../content/blocks.mdx#커스텀-블록을-액자-선반처럼)과 [블록 종류 28개 절](../server/custom-items-and-blocks.mdx#블록-종류-28개가-바꾸는-것)에 기록된 시험(2026-12-04 Windows 1.26.65, Dragonfly 시험 서버)의 구성을 옮겼다 `{실측, 코드(바이너리)}`. 위키에는 Go 등록 코드가 없으므로 서버 쪽은 할 일과 보낼 값으로 적는다.
+
+서버 쪽 할 일:
+
+1. Go 블록 타입이 `world.CustomBlock`을 구현한다. `Properties()`의 `Textures`(`customblock.Material`)로 면 텍스처와 렌더 방식을 준다. 꽉 찬 모양은 바닐라 `minecraft:geometry.full_block`이라 모델 파일이 필요 없고, 다른 모양은 `Properties().Geometry`에 식별자를 주고 `.geo.json`을 리소스 팩 `models/blocks/`에 둔다.
+2. 상태는 **하나만** 등록하고, 이름은 해시가 가장 커서 블록 런타임 ID 목록 맨 뒤에 오는 것으로 고른다. 클라이언트는 선반 원형에서 상태(`powered_shelf_type`, `powered_bit`, `minecraft:cardinal_direction`)를 스스로 만들므로 서버의 상태 수와 다르다. 맨 뒤에 두면 다른 블록의 런타임 ID가 밀리지 않는다 `{실측}`.
+3. 같은 타입이 `NBTer`를 구현해 아래 블록 엔티티 NBT를 돌려준다. 그래야 청크(서브청크)에 블록 엔티티가 실린다.
+4. 패킷 훅에서 StartGame의 그 블록 항목을 고친다(아래 표). 바꾸는 것은 두 가지다: `vanilla_block_data.block_archetype` compound를 넣고, 최상위 `properties`를 지운다.
+5. 내용을 바꿀 때는 `BlockActorData`로 같은 형태의 NBT를 다시 보낸다.
+
+블록 항목에서 고치는 부분(정의 NBT를 JSON으로 적었다. 나머지 키는 Dragonfly가 만든 그대로 둔다):
+
+```json
+{
+  "vanilla_block_data": {
+    "block_archetype": { "type": "shelf_block" }
+  }
+}
+```
+
+| 키 | NBT 형식 | 할 일 |
+| --- | --- | --- |
+| `vanilla_block_data` | Compound | 없으면 만든다 |
+| `vanilla_block_data.block_archetype` | Compound | 넣는다 |
+| `vanilla_block_data.block_archetype.type` | String | 원형 이름 28개 중 하나 |
+| `properties` | List of Compound | 지운다 |
+| `components`의 `minecraft:geometry`, `minecraft:material_instances` | Compound | 남긴다. 지우면 블록은 안 보이고 아이템만 그려진다 |
+
+청크에 실을 블록 엔티티 NBT(JSON으로 적었다. 아이템과 개수는 예시 값이다):
+
+```json
+{
+  "id": "Shelf",
+  "Items": [
+    { "Name": "minecraft:diamond", "Count": 1, "Damage": 0, "WasPickedUp": 0 },
+    { "Name": "minecraft:apple", "Count": 3, "Damage": 0, "WasPickedUp": 0 },
+    { "Name": "minecraft:golden_apple", "Count": 1, "Damage": 0, "WasPickedUp": 0 }
+  ]
+}
+```
+
+위키에는 `Items` 칸의 키 이름만 있고 각 키의 NBT 형식은 없다. 형식은 바닐라 선반이 보내는 블록 엔티티 NBT를 패킷에서 읽어 맞춘다.
+
+리소스 팩(서버가 보내는 팩):
+
+```text
+pack/manifest.json
+pack/textures/terrain_texture.json
+pack/textures/blocks/custom_display_shelf.png
+pack/texts/en_US.lang
+```
+
+`pack/textures/terrain_texture.json`: 키는 Go `customblock.Material`에 준 텍스처 이름이다.
+
+```json
+{
+  "resource_pack_name": "custom",
+  "texture_name": "atlas.terrain",
+  "texture_data": {
+    "custom_display_shelf": { "textures": "textures/blocks/custom_display_shelf" }
+  }
+}
+```
+
+`pack/texts/en_US.lang`(블록 식별자가 `custom:display_shelf`일 때. 해시 조건에 맞춰 고른 실제 이름으로 바꾼다):
+
+```lang
+tile.custom:display_shelf.name=Display Shelf
+```
+
+- 선반 렌더러는 칸 3개의 위치와 크기를 렌더러 안의 상수 표에서 가져온다. 바꿀 수 있는 것은 `minecraft:cardinal_direction`에 따른 4방향(상태가 없으면 첫 방향)과 넣는 아이템뿐이다 `{코드(바이너리)}`.
+- 이웃 검사가 바닐라 선반 13종 이름으로 되므로, 원형 커스텀 선반은 켜질 수는 있어도 서로 줄을 이루지 못한다 `{코드(바이너리)}`.
+
+### 표지판으로 바꾸기
+
+`type`을 `sign_block`으로 하고 청크에 `id: "Sign"`과 `FrontText`/`BackText`(`Text`, `SignTextColor` 등) NBT를 싣는다. 판과 기둥은 표지판 렌더러가 참나무 표지판 텍스처(`textures/entity/sign`)로 그리므로 지오메트리를 빼도 판이 남는다. 지오메트리를 빼면 판 앞에 어두운 상자가 함께 그려지고, `full_block` 지오메트리에 `alpha_test` 투명 텍스처를 주면 표지판만 남는다. 방향 상태를 보내지 않으면 판은 남쪽을 향한다 `{실측, 코드(바이너리)}`(2026-12-04 Windows 1.26.65).
+
+## 꼭 맞춰야 하는 것
+
+- 정의 NBT의 형식은 엄격하다. 형식이 다른 키는 없는 것으로 읽혀 기본값이 된다 `{코드(바이너리)}`. BP JSON을 그대로 NBT로 옮기지 말고 바닐라 데이터 기반 블록 항목(Dragonfly `world/data_driven_blocks.nbt`)이나 실제 패킷을 본보기로 삼는다.
+- 정의 NBT의 키 배치는 BP JSON과 다르다.
+
+  | BP JSON | 정의 NBT |
+  | --- | --- |
+  | `"minecraft:tags"` 또는 `"tag:<이름>": {}` | 항목 최상위 `blockTags`(List of String) |
+  | `"minecraft:light_emission": 15` | `"minecraft:light_emission": {"emission": <Byte>}` |
+  | `"minecraft:light_dampening"` | `{"lightLevel": <Byte>}` `{코드(바이너리)}` |
+  | `"minecraft:collision_box": {"origin", "size"}` | `{"enabled", "boxes": [{"minX" ... "maxZ"}]}` |
+  | `"minecraft:liquid_detection": {"detection_rules": [...]}` | `{"detectionRules": [{"liquidType", "canContainLiquid", "onLiquidTouches", ...}]}` |
+  | `description.internal_vanilla_data.block_archetype: {"slab_block": {...}}` | `vanilla_block_data.block_archetype: {"type": "slab_block", ...}` |
+  | `"minecraft:redstone_conductivity": {"redstone_conductor"}` | `{"redstoneConductor", "allowsWireToStepDown"}` |
+
+- 빛 방출 `emission`은 Byte로 보낸다. Int(Dragonfly 기본)로 보낸 블록은 밤에 주변을 밝히지 않았다 `{실측}`.
+- 도구 태그는 항목 최상위 `blockTags`에 넣는다. `tag:` 컴포넌트로 넣으면 효과가 없다 `{실측}`.
+- 블록 속성(`properties`)은 이름 순으로 정렬한다. 클라이언트는 런타임 ID를 블록 상태 순서대로 짝짓는다.
+- 원형을 줄 때는 `properties`를 보내지 않는다. 클라이언트가 원형에서 상태를 스스로 만든다. `properties`를 함께 보내면 런타임 ID가 어긋난다 `{실측}`.
+- 서버는 클라이언트가 원형에서 더하는 상태와 같은 상태를 등록해야 런타임 ID가 맞는다. 반 블록은 서버에 `minecraft:vertical_half`를 등록해 맞았다 `{실측}`. 개수를 맞출 수 없으면 상태를 하나만 등록하고 이름을 런타임 ID 맨 뒤로 정렬되게 고른다(선반) `{실측}`.
+- `type`은 아래 28개 중 하나여야 한다. 목록에 없는 값은 조용히 무시되어 보통 블록이 된다 `{코드(바이너리)}`. 실험 기능, 형식 버전, 네임스페이스 검사는 없다.
+- 원형 compound에서 읽는 키를 함께 넣는다. `stair_block`의 `base_block`은 필수이고 없는 블록이면 만들지 않는다. `log_block`의 `stripped_block`은 만들 때 찾으므로 먼저 등록한다 `{코드(바이너리)}`.
+- 원형은 지오메트리와 텍스처를 주지 않는다. 블록 항목의 `minecraft:geometry`, `minecraft:material_instances`와 리소스 팩 텍스처가 필요하다.
+- 선반과 표지판의 블록 엔티티 NBT는 청크에 실어 보낸다. 청크 NBT 없이 `BlockActorData`만 보내면 그려지지 않는다 `{실측}`.
+- 서버가 보내는 충돌, 선택 상자는 지오메트리 공간에서 읽혀 x 축이 월드와 반대다. 동서가 다른 모양은 상자를 x로 뒤집어 보낸다 `{실측}`.
+- 인벤토리의 블록 아이템은 첫 상태의 모양으로 그려진다. 아이템으로 보일 모양을 상태 0에 둔다 `{실측}`.
+- 아이템 `item_properties`에는 `max_stack_size`를 늘 넣는다. 없는 키는 0으로 읽혀 아이템이 다른 커스텀 아이템과 합쳐졌다 `{실측}`.
+- 허공 클릭에 반응할 커스텀 아이템은 클라이언트 항목에 `minecraft:use_modifiers`(예: `use_duration` 0.05, `movement_modifier` 1)를 둔다 `{실측}`. 커스텀 연료는 `minecraft:fuel`이 있어야 클라이언트가 화로 칸에 넣게 해 준다 `{코드}`.
+- 이름은 번역 키로 보낸다. 블록은 `tile.<id>.name`, 아이템은 `item.<id>.name`이다. Dragonfly는 커스텀 아이템의 `minecraft:display_name`에 `Name()` 글자를 넣으므로, 아이템 목록 훅에서 그 값을 `item.<id>.name`으로 바꾼다.
+- lang 줄은 쓰는 언어의 lang 파일과 `en_US.lang` 둘 다에 둔다. `en_US.lang`이 다른 언어의 대체다.
+- 리소스 팩은 `UUID + 버전`으로 캐시된다. 내용을 바꾸면 `manifest.json` 버전을 바꾼다(내용 해시로 자동 계산).
+- 접속 때 `VoxelShapes`로 기본 모양 `minecraft:empty`, `minecraft:unit_cube`를 보낸다. Dragonfly는 보내지 않아 1.26 클라이언트가 로그를 남긴다 `{실측}`.
+
+원형 이름 28개(Windows 1.26.65): `bush_block`, `button_block`, `carpet_block`, `crop_block`, `dirt_block`, `door_block`, `double_sapling_block`, `farm_block`, `fence_block`, `fence_gate_block`, `flower_bed_block`, `hanging_sign_block`, `leaves_block`, `log_block`, `mushroom_block`, `path_block`, `planks_block`, `pressure_plate_block`, `pumpkin_block`, `sapling_block`, `shelf_block`, `sign_block`, `slab_block`, `stair_block`, `stripped_log_block`, `trapdoor_block`, `wall_foliage_block`, `wall_sign_block`. 블록 엔티티와 전용 렌더러가 붙는 것은 `shelf_block`, `sign_block`, `wall_sign_block`, `hanging_sign_block` 넷뿐이고, 나머지는 동작만 바꾸고 모양은 정의의 지오메트리로 그린다 `{추론}`. 원형마다 클라이언트가 더하는 상태와 읽는 키는 [블록 종류 28개 표](../server/custom-items-and-blocks.mdx#블록-종류-28개가-바꾸는-것)에 있다.
+
+## 자주 틀리는 것
+
+| 증상 | 원인 | 고치는 법 |
+| --- | --- | --- |
+| 접속 뒤 공기가 불이나 용암으로, 바닥이 다른 블록으로 보인다 | 서버와 클라이언트의 블록 상태 수가 달라 런타임 ID가 밀렸다(원형에 `properties`를 함께 보냈거나 서버가 다른 수의 상태를 등록했다) | `properties`를 지우고, 원형이 더하는 상태와 같게 등록하거나 상태 하나에 맨 뒤로 정렬되는 이름을 쓴다 `{실측}` |
+| 원형을 줬는데 보통 블록으로 동작한다 | `type` 철자가 28개 이름과 다르거나 `block_archetype`이 `vanilla_block_data` 밖에 있다 | 이름과 위치를 맞춘다 `{코드(바이너리)}` |
+| 선반 블록은 보이는데 아이템이 없다 | 블록 엔티티 NBT를 청크에 싣지 않고 `BlockActorData`만 보냈다 | 블록 타입이 `NBTer`로 NBT를 돌려주게 해 청크에 싣는다 `{실측}` |
+| 아이템만 떠 있고 블록이 안 보인다 | 블록 항목에서 지오메트리와 재질을 지웠다 | `minecraft:geometry`, `minecraft:material_instances`를 남긴다 `{실측}` |
+| 원형 블록이 알 수 없는 블록 텍스처로 보인다 | 원형은 텍스처를 주지 않는다 | `material_instances`와 `terrain_texture.json` 키를 준다 `{실측}` |
+| 표지판 판과 기둥이 검다 | `textures/entity/sign`을 투명하게 바꿨다 | 텍스처를 되돌린다. 검은 판에서는 `SignTextColor`를 흰색(-1)으로 준다 `{실측}` |
+| 표지판 판 앞에 어두운 상자가 보인다 | 지오메트리를 뺐다 | `full_block` 지오메트리에 `alpha_test` 투명 텍스처를 준다 `{실측}` |
+| 빛을 내는 블록이 주변을 밝히지 않는다 | `emission`을 Int로 보냈다 | Byte로 보낸다 `{실측}` |
+| 곡괭이로 캐는 시간이 그대로다 | 도구 태그를 `tag:` 컴포넌트로 넣었다 | 최상위 `blockTags`에 넣는다 `{실측}` |
+| 커스텀 아이템 둘이 합쳐지거나 엉뚱하게 다뤄진다 | `item_properties`에 `max_stack_size`가 없다 | 늘 넣는다 `{실측}` |
+| 커스텀 아이템을 허공에 써도 서버에 아무것도 오지 않는다 | 클라이언트가 쓸 수 없는 아이템으로 안다 | `minecraft:use_modifiers`를 더한다 `{실측}` |
+| 아이템 이름이 모든 언어에서 같은 글자로 보인다 | Dragonfly가 `display_name`에 `Name()` 글자를 넣었다 | 아이템 목록 훅에서 `item.<id>.name`으로 바꾼다 |
+| 이름 자리에 키 글자나 식별자가 보인다 | lang 줄이 없거나 `en_US.lang`에 없다 | 쓰는 언어와 `en_US.lang` 둘 다에 둔다 |
+| 충돌이나 선택 상자가 모델과 좌우로 어긋난다 | 상자의 x 축이 월드와 반대다 | x로 뒤집어 보낸다 `{실측}` |
+| 커스텀 블록이 금이 다 가도 부서지지 않는다 | 실제 클라이언트는 커스텀 블록 파괴 동작을 보내지 않는다 | 부수기 시간이 지나면 서버가 직접 부순다(Dragonfly 패치) |
+| 팩을 고쳤는데 클라이언트에 옛 모양이 남는다 | 팩 버전이 같아 클라이언트가 캐시를 썼다 | 버전을 내용 해시로 계산한다 |
+| 팩 내려받기가 실패한다 | 1.26.30 이후 클라이언트에 청크를 너무 빨리 보냈다 | 청크 전송 지연을 둔다(gophertunnel 기본 200ms) |
+| 커스텀 블록에 액자 아이템을 그리려 했지만 안 된다 | 액자 블록 엔티티는 바닐라 `minecraft:frame`, `minecraft:glow_frame`에만 생긴다 | `shelf_block` 원형이나 아이템을 든 커스텀 엔티티를 쓴다 `{실측, 코드(바이너리)}` |
+
+## 버전 조건
+
+- 이 페이지의 실측은 Windows 1.26.65 클라이언트와 Dragonfly master(프로토콜 1.26.60)다.
+- 원형 이름은 Windows 1.26.65에서 28개다. Android 1.26.52.3 바이너리에는 `mushroom_block`이 없는 27개가 있다 `{코드(바이너리)}`.
+- 1.26 클라이언트는 `VoxelShapes`가 없으면 로그를 남긴다 `{실측}`.
+- 1.26.30 이후 클라이언트는 팩 청크를 너무 공격적으로 받으면 다운로드에 실패할 수 있다.
+- `minecraft:neighbor_change`, `minecraft:vibration_properties`, `minecraft:enchantment_power_transmitter`는 Windows 1.26.65에서 실험 기능 검사를 받는다. 네트워크로 받은 정의도 같은 검사를 거치는 것으로 보이며, 그러면 서버의 실험 설정이 결정한다 `{추론}`.
+- 26.70 프리뷰에서 이 작업을 바꾸는 사실은 위키에 없다.
+
+## 확인 방법
+
+1. 서버에 가짜 클라이언트를 한 번 접속시켜 받은 블록 항목, 아이템 등록을 항목마다 해시해 골든 파일과 맞추는 테스트를 둔다. 아이템은 이름 기준 골든도 둔다. 클라이언트가 받는 것을 바꾸려는 변경에서만 골든이 바뀌어야 한다.
+2. 게임으로 접속해 먼저 공기와 바닥이 정상인지 본다. 다른 블록으로 보이면 런타임 ID가 어긋난 것이다.
+3. 원형 블록을 놓고 본다. 예제라면 블록 위에 바닐라 선반과 같은 배치로 아이템 3개가 그려진다.
+4. `BlockActorData`로 다른 아이템을 보내 그림이 바뀌는지 본다.
+5. 빛을 내는 블록은 밤에 주변 바닥이 밝아지는지, 도구 태그는 곡괭이로 캐는 시간이 줄었는지 본다.
+6. 인벤토리에서 블록 아이템 모양(첫 상태)과 이름(현재 언어)을 본다.
+7. 콘텐츠 로그에서 정의 오류를 본다. 예: `menu_category`의 `category`가 비면 `Menu Category should not have an empty value`, 모르는 값이면 `Menu Category has an invalid value of ...` `{코드(바이너리)}`.
+8. 팩을 고쳤으면 팩 버전이 바뀌었는지 확인하고 다시 접속해 클라이언트가 팩을 새로 받는지 본다.
+
+## 더 읽을 곳
+
+- [커스텀 아이템·블록·엔티티와 이름](../server/custom-items-and-blocks.mdx): [커스텀 블록](../server/custom-items-and-blocks.mdx#커스텀-블록), [클라이언트 컴포넌트 더하기](../server/custom-items-and-blocks.mdx#클라이언트-컴포넌트-더하기-접속-때-항목-고치기), [블록 종류 28개](../server/custom-items-and-blocks.mdx#블록-종류-28개가-바꾸는-것), [이름과 번역](../server/custom-items-and-blocks.mdx#이름과-번역), [리소스팩 운영 규칙](../server/custom-items-and-blocks.mdx#리소스팩-운영-규칙)
+- [블록: 커스텀 블록을 액자, 선반처럼](../content/blocks.mdx#커스텀-블록을-액자-선반처럼): 선반, 표지판, 액자, 화분 실측
+- [Dragonfly 서버 노트](../server/dragonfly-notes.mdx): [층](../server/dragonfly-notes.mdx#층), [클라이언트 데이터 검증](../server/dragonfly-notes.mdx#클라이언트-데이터-검증), [업스트림 동작과 고치는 방법](../server/dragonfly-notes.mdx#업스트림-동작과-고치는-방법)
+- [가짜 블록·청크](../server/fake-blocks-and-chunks.mdx#블록-상태-순서와-방향): 블록 상태 순서
+- [리소스팩 전달](../server/resource-pack-delivery.mdx#서버-쪽-팩-가공): 버전 해시, 강제 적용, 청크 전송 설정
+- [프로토콜 기초](../server/protocol-basics.mdx#클라이언트-blob-캐시): 서브청크와 블록 엔티티, 런타임 ID와 캐시
+- 저장소의 `native-notes/block-item-definition-nbt.md`: 정의 NBT의 키와 형식 전체표(컴포넌트별 NBT 판독기)

@@ -1,0 +1,271 @@
+---
+title: 월드젠 피처와 구조물 넣기
+description: 행동 팩으로 광석과 장식 같은 피처를 자연 생성하고, .mcstructure 구조물과 지그소 구조물을 월드에 넣고, 바닐라 생성을 바꾸는 방법을 한 페이지에 모은 가이드
+sidebar_position: 13
+sources:
+  - private-research
+  - bedrock-wiki
+  - ms-learn
+  - bedrock-samples
+  - repo-damage-indicator
+---
+
+애드온 월드젠은 두 시스템으로 나뉜다. 피처(feature)는 "무엇을 어떻게 놓는가", 피처 룰(feature rule)은 "어디에 얼마나 자주 놓는가"를 정하고, 둘이 짝을 이뤄 청크마다 돈다. 지그소(jigsaw)는 피처와 별개 시스템으로, 구조물 파일 조각을 이어 큰 구조물을 만들고 피처보다 먼저 생성된다. 모든 파일은 행동 팩(BP)에 둔다. 지형 모양 자체는 애드온으로 바꿀 수 없다.
+
+## 언제 쓰나
+
+| 하려는 일 | 이 가이드의 방법 | 맞지 않으면 |
+| --- | --- | --- |
+| 광석, 식물, 작은 장식을 자연 생성한다 | 피처 + 피처 룰 | - |
+| 16x16 이하 구조물 하나를 자연 생성한다 | `structure_template_feature` + 피처 룰 | 피처는 원점 기준 3x3 청크(48x48) 밖이 잘린다. 크면 지그소 |
+| 큰 구조물, 여러 조각, `/locate structure`, 구조물 안 엔티티 | 지그소(structure, template pool, structure set) | - |
+| 바닐라 피처나 구조물 빈도를 바꾸거나 끈다 | 바닐라와 같은 식별자로 덮는다 | 잎, 덩굴, 발광 이끼, 폐광, 동굴, 엔드 구조물은 지울 수 없다 |
+| 지형 높이와 모양을 바꾼다 | 바이옴으로는 안 된다. 공기와 돌을 놓는 피처로 바꾼다 | [지형 변형](../content/worldgen-and-features.mdx#5-지형-변형과-바닐라-생성-수정제거) |
+| 커스텀 바이옴에만 놓는다 | 커스텀 바이옴(`minecraft:replace_biomes`)에 커스텀 태그를 달고 피처 룰 필터로 건다 | 엔드는 커스텀 바이옴이 안 된다. 저주파 `q.noise` 구역을 쓴다 |
+| 커스텀 차원에 놓는다 | 피처 룰과 structure set이 자연 실행되지 않는다 | 스크립트(`placeFeature`, `placeJigsawStructure`)로 놓는다 |
+
+## 최소 예제
+
+광석 하나와 지그소 구조물 하나를 넣는 행동 팩이다. 피처 룰과 지그소 구조물 파일은 [월드젠 1절](../content/worldgen-and-features.mdx#1-개념과-최소-예제)과 [8절](../content/worldgen-and-features.mdx#높이-투영-지형-적응)의 예를 옮겼고, 광석 피처는 MS Learn `minecraft:ore_feature` 예의 형태, template pool과 structure set은 MS Learn 지그소 레퍼런스의 필드표와 [파일과 최소 구성](../content/worldgen-and-features.mdx#파일과-최소-구성)의 규칙으로 썼다. 이 파일들을 한꺼번에 게임에서 돌린 기록은 없다. 식별자 이름 부분과 파일 이름은 맞춰 두었다(피처 룰은 필수, 나머지는 안전을 위한 선택).
+
+```text
+my_worldgen_bp/
+  manifest.json
+  features/
+    my_ore_feature.json
+  feature_rules/
+    my_ore_feature_rule.json
+  structures/
+    wiki/
+      hut.mcstructure
+  worldgen/
+    structures/
+      hut.json
+    template_pools/
+      hut_start.json
+    structure_sets/
+      hut_set.json
+```
+
+`manifest.json`: `data` 모듈 하나. UUID 두 개는 팩마다 새로 만든다.
+
+```json
+{
+  "format_version": 3,
+  "header": {
+    "name": "My worldgen BP",
+    "description": "Adds an ore and a hut",
+    "uuid": "5b2f9d47-8c13-4e6a-a0d2-7e4c1b9f3a58",
+    "version": "1.0.0",
+    "min_engine_version": "1.26.40"
+  },
+  "modules": [
+    { "type": "data", "uuid": "c81e4a06-3f75-4d29-9b6e-2a0f8d5c7e14", "version": "1.0.0" }
+  ],
+  "metadata": { "authors": ["Example"] }
+}
+```
+
+`features/my_ore_feature.json`: 돌을 다이아몬드 블록으로 바꾸는 광석 덩어리다. 보이기 쉬운 블록을 골랐을 뿐이다. `may_replace`는 조용히 필수다(MCPE-242127).
+
+```json
+{
+  "format_version": "1.13.0",
+  "minecraft:ore_feature": {
+    "description": {
+      "identifier": "wiki:my_ore_feature"
+    },
+    "count": 12,
+    "replace_rules": [
+      {
+        "places_block": "minecraft:diamond_block",
+        "may_replace": [ "minecraft:stone" ]
+      }
+    ]
+  }
+}
+```
+
+`feature_rules/my_ore_feature_rule.json`: 파일 이름은 식별자의 이름 부분과 같다(MCPE-242144).
+
+```json
+{
+  "format_version": "1.13.0",
+  "minecraft:feature_rules": {
+    "description": {
+      "identifier": "wiki:my_ore_feature_rule",
+      "places_feature": "wiki:my_ore_feature"
+    },
+    "conditions": {
+      "placement_pass": "underground_pass",
+      "minecraft:biome_filter": [ { "test": "has_biome_tag", "operator": "==", "value": "overworld" } ]
+    },
+    "distribution": {
+      "iterations": 8,
+      "coordinate_eval_order": "zyx",
+      "x": { "distribution": "uniform", "extent": [ 0, 16 ] },
+      "y": { "distribution": "uniform", "extent": [ -32, 64 ] },
+      "z": { "distribution": "uniform", "extent": [ 0, 16 ] }
+    }
+  }
+}
+```
+
+`structures/wiki/hut.mcstructure`: 게임 안에서 집을 짓고 Windows의 구조물 블록으로 내보낸 파일이다. 식별자는 `wiki:hut`이 된다. 빈 칸은 공기 대신 structure void(`/give @s structure_void`, `/fill ~~~ ~~~ structure_void replace air`)로 채워 저장해야 지형이 비치고 나무가 덮지 않는다.
+
+`worldgen/structures/hut.json`: 지그소 블록이 없는 단일 조각 지그소다. 평원 바이옴에만 생긴다.
+
+```json
+{
+  "format_version": "1.21.100",
+  "minecraft:jigsaw": {
+    "description": { "identifier": "wiki:hut" },
+    "biome_filters": [ { "test": "has_biome_tag", "operator": "==", "value": "plains" } ],
+    "step": "surface_structures",
+    "start_pool": "wiki:hut_start",
+    "max_depth": 4,
+    "start_height": { "type": "constant", "value": { "absolute": 0 } },
+    "heightmap_projection": "world_surface",
+    "terrain_adaptation": "beard_thin",
+    "max_distance_from_center": 80,
+    "dimension_padding": { "top": 10, "bottom": 10 }
+  }
+}
+```
+
+`worldgen/template_pools/hut_start.json`: `location`은 `structures/` 기준 경로이고 식별자가 아니다. `projection`은 `element` 안, `weight`는 밖에 둔다.
+
+```json
+{
+  "format_version": "1.21.100",
+  "minecraft:template_pool": {
+    "description": { "identifier": "wiki:hut_start" },
+    "elements": [
+      {
+        "element": {
+          "element_type": "minecraft:single_pool_element",
+          "location": "wiki/hut",
+          "projection": "rigid"
+        },
+        "weight": 1
+      }
+    ]
+  }
+}
+```
+
+`worldgen/structure_sets/hut_set.json`: 자연 생성과 `/place structure`에 필요하다. `separation`은 `spacing`의 절반보다 작다. `salt`는 세트마다 다른 정수다.
+
+```json
+{
+  "format_version": "1.21.100",
+  "minecraft:structure_set": {
+    "description": { "identifier": "wiki:hut_set" },
+    "placement": {
+      "type": "minecraft:random_spread",
+      "salt": 1234567,
+      "spread_type": "linear",
+      "separation": 8,
+      "spacing": 34
+    },
+    "structures": [
+      { "structure": "wiki:hut", "weight": 1 }
+    ]
+  }
+}
+```
+
+### 다른 형태
+
+| 형태 | 쓰는 법 |
+| --- | --- |
+| 구조물 하나를 피처로 | `minecraft:structure_template_feature`에 `structure_name`(`wiki:hut`), `adjustment_radius`(8에서 16), `facing_direction`(`random` 가능), `constraints`(`grounded`, `unburied`, `block_intersection.block_allowlist`)를 둔다. 피처 룰은 `surface_pass`, `scatter_chance`, `"y": "query.heightmap(variable.worldx, variable.worldz)"`, `has_biome_tag` 필터로 놓는다. 엔티티는 생성되지 않는다 |
+| 지면 장식 | `single_block_feature`의 `places_block`에 상태가 있는 블록 기술자 `{ "name": "...", "states": { ... } }`를 쓸 수 있다. 피처 룰 패스는 `after_surface_pass` |
+| 조건 분기 | `aggregate_feature`에 `early_out`을 붙인다. `sequence_feature`는 버그가 있다. `conditional_list`는 2026-09-15에 안정판이 됐다 |
+| 특정 좌표만 | 피처 룰 `iterations`에 Molang을 쓴다: `"math.floor(v.originx/16)==math.floor(100/16)&&math.floor(v.originz/16)==math.floor(100/16) ? 1 : 0"` |
+| 바닐라 피처 끄기 | 같은 식별자의 바닐라 피처 룰을 `BP/feature_rules/`에 복사해 `iterations`를 0으로 한다. 바닐라 파일은 BDS zip의 `data/definitions/`에 있다 |
+| 바닐라 구조물 빈도 | 바닐라 structure set을 같은 식별자로 덮어 `separation`, `spacing`을 바꾼다 |
+| processor | `worldgen/processors/`의 `minecraft:processor_list`를 pool 원소의 `"processors": "ns:name"`으로 참조한다. 종류는 `minecraft:rule`, `minecraft:protected_blocks`, `minecraft:block_ignore`, `minecraft:capped` 등이다 |
+
+## 꼭 맞춰야 하는 것
+
+- 피처, 피처 룰, 구조물, 지그소 파일은 모두 BP에 둔다. RP에 두면 조용히 실패한다.
+- 폴더 이름: `features/`, `feature_rules/`, `structures/`, `worldgen/structures/`, `worldgen/structure_sets/`(복수형), `worldgen/template_pools/`, `worldgen/processors/`. `world_gen`, `worldgen/jigsaw_structures`, 단수 `structure_set`은 동작하지 않는다.
+- 피처 룰 파일 이름은 식별자의 이름 부분과 같다(MCPE-242144). 피처 파일 이름에 대해서는 규칙이 없다는 답과 맞춰야 한다는 답이 엇갈리므로 맞춘다 `{충돌}`.
+- `places_feature`는 피처 식별자와 글자까지 같다. 없는 ID를 가리키면 오류가 난다.
+- 피처는 피처 룰이 참조해야 자연 생성되고 등록과 검증도 된다. 룰이 없는 피처는 `/place`로만 쓴다(MCPE-242142).
+- `format_version`이 빠지면 `no valid version passed`, 피처 타입에 맞지 않으면 `description missing places_feature`가 난다.
+- 새 피처와 룰에 `minecraft:` 접두사를 쓰지 않는다. 바닐라를 고칠 때만 바닐라 식별자를 그대로 쓴다.
+- 바이옴 필터는 `"test": "has_biome_tag"`이다. `has_tag`는 조용히 실패한다. 바이옴 ID가 아니라 태그로 거른다. 여러 바이옴은 `any_of`로 묶는다.
+- `placement_pass` 순서는 `pregeneration_pass`, `first_pass`, `before_underground_pass`, `underground_pass`, `after_underground_pass`, `before_surface_pass`, `surface_pass`, `after_surface_pass`, `before_sky_pass`, `sky_pass`, `after_sky_pass`, `final_pass`다. 광석은 `underground_pass`, 지면 장식은 `after_surface_pass`, 나무는 `first_pass`나 `before_surface_pass`.
+- `iterations`는 청크당 횟수이고 정수로 반올림된다(0.4는 0). `scatter_chance`는 청크당 확률로 퍼센트(5는 5%)나 `{ "numerator": 1, "denominator": 100 }`이다.
+- 청크 전체를 덮는 범위는 `uniform`이면 `[0, 16]`, `fixed_grid`이면 `[0, 15]`다.
+- 피처 하나는 원점 청크 기준 -16에서 +32(48x48)까지만 쓴다. 넘는 부분은 오류 없이 잘린다. 구조물은 16x16 이하로 하고 x와 z 8에 놓는다.
+- y가 `v.worldx`, `v.worldz`를 쓰면 `coordinate_eval_order`에서 y를 마지막에 둔다. 높이 쿼리는 `q.heightmap(v.worldx, v.worldz)` 형태로 부른다(잘못된 인자는 월드 로딩을 크래시시켰다).
+- `q.noise()`는 시드와 무관하다. `q.get_level_seed_based_fraction`은 피처에서 쓸 수 없다.
+- `ore_feature`의 `may_replace`는 빠뜨리면 조용히 실패하고, 블록 상태와 태그 기술자를 받지 않는다.
+- 구조물 파일은 `structures/<namespace>/<name>.mcstructure`이고 식별자는 `namespace:name`이다. 파일 이름에 공백을 쓰지 않는다.
+- template pool `location`은 `structures/` 기준 상대 경로이고 확장자와 `namespace:` 접두사를 붙이지 않는다(예 `wiki/hut`).
+- pool 원소의 `element_type`은 `minecraft:single_pool_element`다. `legacy_single_pool_element`는 지원되지 않는다. `projection`은 `element` 안에 둔다. 밖에 두면 조용히 `rigid`가 된다.
+- structure set에는 숫자 `spacing`이 있어야 한다. 없으면 `/place structure` 목록에 나오지 않는다. `separation`은 `spacing`의 절반보다 작다.
+- `max_depth`는 20 이하, `max_distance_from_center`는 128 이하다.
+- `start_height`는 `{ "type": "constant", "value": { "absolute": 0 } }` 형태다. `uniform`은 `"min": { "absolute": 50 }, "max": { "absolute": 150 }`처럼 `min`과 `max`를 쓴다. `dimension_padding` 철자를 지킨다.
+- processor의 블록 상태 키에는 네임스페이스가 있다(`minecraft:cardinal_direction`). 상태로 고르는 조건은 `minecraft:blockstate_match`다.
+
+## 자주 틀리는 것
+
+| 증상 | 원인 | 고치는 법 |
+| --- | --- | --- |
+| 피처가 하나도 생성되지 않는다 | 피처 룰이 없거나, RP에 넣었거나, 룰 파일 이름이 식별자와 다르다(MCPE-242144) | BP의 `feature_rules/`에 식별자 이름과 같은 파일로 둔다 |
+| scatter가 안 된다 | 대개 JSON 오류(쉼표 누락) | 린트하고 Content Log를 본다 |
+| 바이옴 필터가 무시된다 | `has_tag`를 썼거나 바이옴 ID를 썼다 | `has_biome_tag`와 태그를 쓴다 |
+| `unknown variable variable.worldz` | `coordinate_eval_order`에서 y가 x, z보다 앞이다 | y를 마지막에 둔다 |
+| 구조물이나 나무가 청크 경계에서 잘린다(로그 없음) | 3x3 청크 한도를 넘었다 | 16x16 이하로 줄여 x, z 8에 놓거나 지그소를 쓴다 |
+| 광석 위치가 +8 밀리거나 큰 광석이 한쪽에서 멈춘다 | `ore_feature` 버그(MCPE-242122) | scatter로 +8, +8 오프셋을 준다 |
+| 피처를 바꿨는데 정사각 경계가 남는다 | 디스크에 저장된 옛 청크 | 월드를 새로 만든다. db 파일만 지우고 시드를 유지해도 된다 |
+| 슈퍼플랫에서 아무것도 안 나온다 | 슈퍼플랫은 바이옴, structure set, 피처 룰을 돌리지 않는다 | 일반 월드에서 보거나 `/place`로 시험한다 |
+| `structure not found` | `structures/` 아래 네임스페이스 폴더가 없다 | `structures/<namespace>/<name>.mcstructure`로 옮긴다 |
+| `Empty or non-existent pool` | pool ID, 네임스페이스, `location`, 대소문자가 틀렸다 | `start_pool`과 pool 식별자, `location` 경로를 맞춘다 |
+| `Missing referenced asset` | processor list가 `worldgen/processors/` 밖에 있다 | 폴더를 옮긴다 |
+| `Invalid encoding in string`, `document root must not be followed by other values` | pool 파일의 이상한 문자나 중복 루트 | 파일을 다시 쓴다 |
+| `/place structure` 목록에 구조물이 없다 | structure set이 없거나 `spacing`이 없다 | structure set을 만든다 |
+| 지그소가 자연 생성되지 않고 `/locate`가 5에서 10초 멈춘다 | `biome_filters`나 structure set이 틀렸다 | 필터 태그와 set을 확인한다. 여러 바이옴은 `any_of` |
+| 생성이 일찍 멈춘다 | `max_depth`나 `max_distance_from_center`가 작다 | 둘 다 올린다(20, 128 한도) |
+| 지그소 구조물이 늘 받침대 위에 생긴다 | `terrain_adaptation`과 `start_height` 조합 | `"none"`과 맞는 `start_height`를 쓰거나 `beard_thin`을 쓴다 |
+| 피처가 놓은 구조물에 엔티티가 없다 | 피처 배치는 엔티티를 놓지 않는다 | 지그소로 놓는다(`doMobSpawning` 필요) |
+| 나무와 꽃이 지그소 구조물 안에 생긴다 | 지그소가 피처보다 먼저 생성되고 잔디와 흙 바닥에 피처가 붙는다 | 바닥에 grass, dirt 태그 없는 블록을 쓰고 빈 칸은 structure void로 저장한다 |
+| 월드젠이 놓은 커스텀 블록의 `onTick`이 돌지 않는다 | 피처가 놓은 블록은 틱이 초기화되지 않는다 | x, z를 0에서 15로, `final_pass`, search + feature를 쓰거나 스크립트로 처리한다 |
+| 커스텀 바이옴에 바닐라 마을이 없다 | 바닐라 구조물은 바닐라 바이옴 ID나 태그를 찾는다 | 대체한 바이옴의 태그(예 `plains`)를 커스텀 바이옴에 더한다 |
+
+## 버전 조건
+
+- 데이터 드리븐 지그소는 1.21.50.26 프리뷰부터 안정이고 마지막 형식 변경이 1.21.100 무렵이라 `"1.21.100"`을 쓴다.
+- `structure_template_feature`의 `format_version`은 위키 노트가 `1.13.0`이라 하고 MS Learn 레퍼런스는 1.20.30 이상을 요구한다고 적는다 `{충돌}`. `rotate_around_center`는 format 1.26.20 이상이 필요하고 1.26.30에서 버그가 고쳐졌다. `ground_level`에는 같은 문제가 남아 있다.
+- `multi_block_feature`는 1.26.40, `conditional_list` 피처는 2026-09-15(26.50) 안정판이다.
+- `query.get_level_seed_based_fraction`은 1.26.10부터 피처에서 `does not exist or not supported in this context`로 실패한다(MCPE-240790, MCPE-242120).
+- 커스텀 차원은 26.30에 실험에서 나왔고, 26.50부터 BP `dimensions/` JSON 정의를 받는다. 생성기는 `void`뿐이라 피처 룰과 structure set은 자연 실행되지 않는다.
+- 네더 바이옴 대체는 2026-05 핫픽스(MCPE-236399) 이후 동작한다. 엔드 커스텀 바이옴은 안 된다.
+- 26.50 이후 BDS의 바닐라 피처 파일은 `.brarchive`로 묶여 있다. 바닐라 파일을 참고할 때는 풀어서 읽는다.
+- 26.70 프리뷰에서 내보낸 `.mcstructure`는 새 압축 형식이라 안정판에서 로드되지 않는다. 안정판용 팩의 구조물은 안정판에서 내보낸다.
+- 구조물 블록 내보내기는 Windows에서 한다. Android는 1.21.132부터 내보내기가 막혔고 iOS는 원래 안 됐다.
+
+## 확인 방법
+
+1. 팩을 `development_behavior_packs`에 넣고 게임을 다시 켠다. 설정의 크리에이터 항목에서 Content Log를 켠다.
+2. 파일을 바꿀 때마다 새 월드를 만든다. 이미 생성된 청크에는 새 피처와 지그소가 적용되지 않는다. 같은 시드로 비교하려면 시드를 적어 둔다.
+3. 채팅에서 `/place feature wiki:my_ore_feature`, `/place featurerule wiki:my_ore_feature_rule`을 실행해 배치를 본다. `/place`는 명령 블록과 함수에서 실행할 수 없다. 슈퍼플랫의 로드된 청크에서도 동작한다. `/place feature`의 결과와 자연 배치는 다를 수 있고, 놓은 결과가 월드를 다시 열기 전까지 보이지 않는 경우가 있다.
+4. 자연 생성은 일반 월드의 새 청크에서 본다. 예제 광석은 y -32에서 64 사이 돌에 다이아몬드 블록 덩어리로 보인다. 시험 중에는 `scatter_chance` 100, `iterations` 1처럼 크게 두고 나중에 낮춘다.
+5. 지그소는 `/place structure wiki:hut ~~~`로 놓고, 조각 연결은 `/place structure ... keepJigsaws=true`나 `/place jigsaw <pool> <target> <depth> ~~~ true`로 본다. `terrain_matching` 투영은 `/place`에서 동작하지 않는다.
+6. 자연 생성된 지그소는 평원에서 `/locate structure wiki:hut`로 찾는다. `/locate`는 지그소 구조물과 커스텀 바이옴만 찾고 피처로 놓은 구조물은 찾지 못한다.
+7. 안 되면 Content Log에서 `no valid version passed`, `description missing places_feature`, `No definition found for feature`, `structure not found`, `Empty or non-existent pool`, `Missing referenced asset`을 찾는다. 3x3 청크 잘림처럼 로그가 없는 실패도 있으므로 모양으로 확인한다.
+
+## 더 읽을 곳
+
+- [월드젠: 피처, 구조물, 지그소](../content/worldgen-and-features.mdx): [핵심 요약](../content/worldgen-and-features.mdx#핵심-요약), [피처와 피처 룰 기본](../content/worldgen-and-features.mdx#2-피처와-피처-룰-기본), [월드젠 Molang](../content/worldgen-and-features.mdx#3-월드젠-molang), [피처 타입별 노트](../content/worldgen-and-features.mdx#4-피처-타입별-노트), [바닐라 생성 수정과 제거](../content/worldgen-and-features.mdx#바닐라-생성-수정제거), [월드젠 속 커스텀 블록](../content/worldgen-and-features.mdx#6-월드젠-속-커스텀-블록), [.mcstructure](../content/worldgen-and-features.mdx#mcstructure), [지그소 한도와 간격](../content/worldgen-and-features.mdx#한도와-간격), [processor](../content/worldgen-and-features.mdx#processor), [생성 순서](../content/worldgen-and-features.mdx#생성-순서와-피처)
+- [월드젠 커뮤니티 보고](../content/worldgen-reports-features.mdx): 피처 타입과 지그소의 개별 보고
+- [바이옴과 커스텀 차원](../content/biomes-and-dimensions.mdx): [replace_biomes](../content/biomes-and-dimensions.mdx#replace_biomes), [태그와 바닐라 구조물](../content/biomes-and-dimensions.mdx#태그와-바닐라-구조물), [커스텀 차원](../content/biomes-and-dimensions.mdx#2-커스텀-차원)
+- [바이옴, 차원 커뮤니티 보고](../content/biomes-reports-dimensions.mdx)
+- [월드, 구조물, NBT 도구](../tools/world-and-nbt-tools.mdx#구조물-export-특히-모바일): 구조물 내보내기와 변환
+- [함수와 명령 패턴](../content/functions-and-commands.mdx#3-자주-쓰는-명령-패턴): `/place`, `/structure`
+- 레퍼런스: [ore_feature](../content/reference/features-6.mdx), [structure_template_feature](../content/reference/features-12.mdx), [지그소 1](../content/reference/jigsaw-1.mdx), [지그소 2](../content/reference/jigsaw-2.mdx)
+- 팩 폴더와 manifest: [팩 만들기, 배포, 로드 실패 진단](./pack-delivery-debugging.mdx)

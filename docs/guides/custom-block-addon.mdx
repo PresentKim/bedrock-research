@@ -1,0 +1,292 @@
+---
+title: 애드온으로 커스텀 블록 만들기
+description: 행동 팩 블록 JSON, 리소스 팩 지오메트리와 텍스처, 상태와 퍼뮤테이션, 충돌과 선택 박스, 스크립트 커스텀 컴포넌트로 커스텀 블록 하나를 만드는 데 필요한 사실을 한 페이지에 모은 가이드
+sidebar_position: 6
+sources:
+  - private-research
+  - bedrock-wiki
+  - ms-learn
+  - bedrock-samples
+  - repo-guide
+---
+
+행동 팩(BP)의 블록 JSON이 블록의 정체와 동작을 정하고, 리소스 팩(RP)이 텍스처, 모델, 이름을 준다. 블록 기능은 블록 파일의 `format_version`이 연다. manifest의 `min_engine_version`은 블록 기능을 정하지 않는다. 블록에는 JSON UI 같은 규칙 ID가 없으므로 이 가이드는 주제 페이지의 절과 MCPE 번호로 근거를 가리킨다.
+
+## 언제 쓰나
+
+| 하려는 일 | 이 가이드의 방법 | 맞지 않으면 |
+| --- | --- | --- |
+| 새 블록(텍스처, 모양, 빛, 채굴, 상태에 따른 모양)을 더한다 | BP `blocks/*.json` + RP 텍스처와 지오메트리 | - |
+| 쓰거나 밟을 때 동작하는 블록 | 스크립트 커스텀 컴포넌트(`blockComponentRegistry`) | 블록 이벤트(`events`, `minecraft:on_placed`)는 제거됐다 |
+| 블록 안에 아이템을 저장한다 | `minecraft:block_entity`의 `container` | 실험 기능(Upcoming Creator Features)이 필요하다 |
+| 안의 아이템을 액자나 선반처럼 블록 위에 그린다 | JSON으로는 안 된다. `minecraft:block_entity`에는 렌더러를 고르는 필드가 없다 `{코드(바이너리)}` | 블록 안의 보이지 않는 엔티티가 아이템을 든다. 커스텀 서버면 선반 원형([서버로 커스텀 블록과 아이템 보내기](./server-custom-blocks-items.mdx)) |
+| 약 30px보다 큰 모델, poly_mesh | 블록 지오메트리는 큐브만, 축마다 약 30px까지다 | 여러 블록, 멀티블록, 엔티티 |
+| 바닐라 블록의 JSON, 모델, 루트, 동작을 바꾼다 | 애드온으로 바꿀 수 없다 | 스크립트로 드롭을 지우고 새로 만든다 |
+| 낙하 블록, 애니메이션 모델, 커스텀 유체, 표지판 글 | 블록으로 불가능하다 | 엔티티나 스크립트 |
+| BP 없이 서버 코드로 블록을 정의한다 | 이 가이드로는 부족하다 | [서버로 커스텀 블록과 아이템 보내기](./server-custom-blocks-items.mdx) |
+
+## 최소 예제
+
+쓸 때마다 불리언 상태를 뒤집고 그 상태에 묶인 퍼뮤테이션이 텍스처를 바꾸는 블록이다. [블록 3절의 예제](../content/blocks.mdx#예제-불리언-상태로-텍스처를-바꾸는-블록)를 그대로 옮겼고, 블록을 쓸 때마다 상태가 `false`, `true`, `false`로 바뀌고 텍스처가 따라 바뀌었다 `{실측}`(2026-11-27 Windows 1.26.65).
+
+```text
+BP/manifest.json
+BP/blocks/toggle_block.json
+BP/scripts/main.js
+RP/manifest.json
+RP/textures/terrain_texture.json
+RP/textures/blocks/toggle_off.png
+RP/textures/blocks/toggle_on.png
+RP/texts/en_US.lang
+```
+
+UUID는 자리표시자이니 새로 만들어 넣는다. 두 PNG는 16x16으로 직접 만든다.
+
+`BP/manifest.json`: `data`와 `script` 모듈, RP UUID 의존성(RP 자동 추가), `@minecraft/server` 의존성을 둔다.
+
+```json
+{
+  "format_version": 2,
+  "header": {
+    "name": "Toggle Block BP",
+    "description": "Toggle block behavior pack",
+    "uuid": "00000000-0000-4000-8000-0000000000a1",
+    "version": [1, 0, 0],
+    "min_engine_version": [1, 26, 30]
+  },
+  "modules": [
+    { "type": "data", "uuid": "00000000-0000-4000-8000-0000000000a2", "version": [1, 0, 0] },
+    {
+      "type": "script",
+      "language": "javascript",
+      "uuid": "00000000-0000-4000-8000-0000000000a3",
+      "version": [1, 0, 0],
+      "entry": "scripts/main.js"
+    }
+  ],
+  "dependencies": [
+    { "uuid": "00000000-0000-4000-8000-0000000000b1", "version": [1, 0, 0] },
+    { "module_name": "@minecraft/server", "version": "2.7.0" }
+  ]
+}
+```
+
+`RP/manifest.json`:
+
+```json
+{
+  "format_version": 2,
+  "header": {
+    "name": "Toggle Block RP",
+    "description": "Toggle block resource pack",
+    "uuid": "00000000-0000-4000-8000-0000000000b1",
+    "version": [1, 0, 0],
+    "min_engine_version": [1, 26, 30]
+  },
+  "modules": [
+    { "type": "resources", "uuid": "00000000-0000-4000-8000-0000000000b2", "version": [1, 0, 0] }
+  ]
+}
+```
+
+`BP/blocks/toggle_block.json`: 상태 `wiki:on`, 바닐라 지오메트리 `full_block`, 커스텀 컴포넌트 `wiki:toggle`, 상태가 참일 때 텍스처를 바꾸는 퍼뮤테이션 하나.
+
+```json
+{
+  "format_version": "1.26.30",
+  "minecraft:block": {
+    "description": {
+      "identifier": "wiki:toggle_block",
+      "menu_category": { "category": "construction" },
+      "states": { "wiki:on": [false, true] }
+    },
+    "components": {
+      "minecraft:geometry": { "identifier": "minecraft:geometry.full_block" },
+      "minecraft:material_instances": {
+        "*": { "texture": "toggle_off", "render_method": "opaque" }
+      },
+      "wiki:toggle": {}
+    },
+    "permutations": [
+      {
+        "condition": "q.block_state('wiki:on')",
+        "components": {
+          "minecraft:material_instances": {
+            "*": { "texture": "toggle_on", "render_method": "opaque" }
+          }
+        }
+      }
+    ]
+  }
+}
+```
+
+`RP/textures/terrain_texture.json`: 키가 `material_instances`의 `texture` 값이다. 경로에 확장자를 쓰지 않는다.
+
+```json
+{
+  "resource_pack_name": "wiki",
+  "texture_name": "atlas.terrain",
+  "texture_data": {
+    "toggle_off": { "textures": "textures/blocks/toggle_off" },
+    "toggle_on": { "textures": "textures/blocks/toggle_on" }
+  }
+}
+```
+
+`RP/texts/en_US.lang`:
+
+```lang
+tile.wiki:toggle_block.name=Toggle Block
+```
+
+`BP/scripts/main.js`: 컴포넌트는 startup에서 등록한다. 상태는 `block.permutation.getState`로 읽는다(`Block`에는 `getState`가 없다).
+
+```javascript
+import { system } from "@minecraft/server";
+
+system.beforeEvents.startup.subscribe(({ blockComponentRegistry }) => {
+  blockComponentRegistry.registerCustomComponent("wiki:toggle", {
+    onPlayerInteract({ block }) {
+      const isOn = block.permutation.getState("wiki:on");
+      block.setPermutation(block.permutation.withState("wiki:on", !isOn));
+    },
+  });
+});
+```
+
+- `blocks.json`은 쓰지 않는다. 지오메트리를 쓰는 블록에서 `blocks.json`은 `sound`만 유효하고, `textures`를 두면 `trying to override the Geometry component with blocks.json settings` 오류가 난다.
+- `wiki:toggle`은 base `components`에만 두고 퍼뮤테이션에는 `material_instances`만 둔다(MCPE-234714, 아래 표).
+- `onPlayerInteract`가 있으면 그 블록에 대고 하는 일반 사용과 설치가 막혀, 옆에 블록을 놓으려면 웅크려야 한다.
+
+### 커스텀 지오메트리로 바꾸기
+
+모양을 바꾸려면 RP `models/blocks/*.geo.json`에 지오메트리를 두고 BP에서 식별자로 가리킨다. 아래 반 칸 높이 블록은 측정 애드온 `addons/json-ui-claims`의 블록 지오메트리 형태(`format_version` 1.12.0, `models/blocks/`, 면별 UV, `"minecraft:geometry": "geometry.<이름>"`)와 [블록 7절](../content/blocks.mdx#충돌선택-박스)의 박스 값을 합친 것이다. 이 조합으로 돌린 기록은 없다.
+
+`RP/models/blocks/half_block.geo.json`: 면마다 16x16 텍스처의 (0,0)부터 면 크기만큼을 쓴다. UV는 `texture_width`/`texture_height`로 나눈 비율로 텍스처에 대응된다.
+
+```json
+{
+  "format_version": "1.12.0",
+  "minecraft:geometry": [
+    {
+      "description": { "identifier": "geometry.half_block", "texture_width": 16, "texture_height": 16 },
+      "bones": [
+        {
+          "name": "root",
+          "pivot": [ 0, 0, 0 ],
+          "cubes": [
+            {
+              "origin": [ -8, 0, -8 ], "size": [ 16, 8, 16 ],
+              "uv": {
+                "north": { "uv": [ 0, 0 ], "uv_size": [ 16, 8 ] },
+                "south": { "uv": [ 0, 0 ], "uv_size": [ 16, 8 ] },
+                "east": { "uv": [ 0, 0 ], "uv_size": [ 16, 8 ] },
+                "west": { "uv": [ 0, 0 ], "uv_size": [ 16, 8 ] },
+                "up": { "uv": [ 0, 0 ], "uv_size": [ 16, 16 ] },
+                "down": { "uv": [ 0, 0 ], "uv_size": [ 16, 16 ] }
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
+```
+
+BP 블록의 `components`에서 지오메트리를 바꾸고 박스를 모양에 맞춘다.
+
+```json
+{
+  "minecraft:geometry": "geometry.half_block",
+  "minecraft:collision_box": { "origin": [ -8, 0, -8 ], "size": [ 16, 8, 16 ] },
+  "minecraft:selection_box": { "origin": [ -8, 0, -8 ], "size": [ 16, 8, 16 ] }
+}
+```
+
+## 꼭 맞춰야 하는 것
+
+- 블록 파일 `format_version`은 `1.26.30`처럼 게임 버전 형식으로 쓴다. `"26.30"`은 동작하지 않고, 게임보다 새 버전이면 `Unexpected version for the loaded data`가 난다 `{단일 보고}`.
+- 기능마다 필요한 블록 `format_version`: 커스텀 컴포넌트 1.21.90 이상, `connection_rule`과 새 트레이트 1.26.0 이상, `minecraft:tags` 배열 1.26.20 이상. 블록 파일의 값만 중요하다.
+- 구조: `description` 안에 `identifier`, `menu_category`, `states`, `traits`. `permutations`는 `minecraft:block` 바로 아래. 컴포넌트는 모두 `components` 안. `components` 밖의 컴포넌트는 오류 없이 무시된다.
+- 식별자에 네임스페이스를 붙이고 대문자를 쓰지 않는다. 상태 이름에도 네임스페이스가 필요하다(`wiki:on`).
+- `menu_category.category`는 소문자다(`construction`). 대문자나 `menu_catagory` 오타는 크리에이티브에서 조용히 숨긴다. 숨길 때는 `"none"`.
+- 상태 하나의 값은 최대 16개다. 상태의 모든 조합이 퍼뮤테이션으로 만들어진다.
+- 퍼뮤테이션 `condition`은 자기 상태만 읽는다(`q.block_state('ns:name')`). 같은 조건을 반복하지 않는다.
+- 트레이트 상태(`minecraft:cardinal_direction`, `minecraft:block_face` 등)는 `traits`에서 켜야 읽을 수 있다. 켜지 않으면 `making use of non-registered block state`가 난다.
+- `minecraft:geometry`가 있는 블록은 `minecraft:material_instances`가 있어야 한다. format 1.26.20 블록에 `material_instances`만 있고 `geometry`가 없으면 로그 없이 블록이 등록되지 않는다 `{실측}`.
+- `material_instances` 키는 면 이름(`up`, `down`, `north`, `south`, `east`, `west`), 뼈나 Blockbench 면 이름, 기본값 `*`이다. 필드는 `texture`(`textures` 아님), `render_method`, `face_dimming`, `ambient_occlusion`, `tint_method`, `isotropic`이다.
+- `texture` 값은 `RP/textures/terrain_texture.json`의 `texture_data` 키다(경로 아님). 바닐라 텍스처도 이 파일에 정의해야 한다.
+- 한 블록의 인스턴스끼리 `render_method`를 섞을 수 없다(`MaterialInstances can't mix and match`).
+- 바닐라 지오메트리는 `minecraft:` 접두사까지 쓴다(`minecraft:geometry.full_block`, `minecraft:geometry.cross`).
+- 커스텀 모델은 큐브만, 회전을 포함해 축마다 약 30px(단위 칸 밖으로 14px)까지다. 크기는 transformation 전에 검사된다(MCPE-236317).
+- 면마다 명시적 UV를 둔다. UV가 없는 면은 버려져 구멍이 된다.
+- 좌표는 소수 첫째 자리까지 쓴다. 둘째 자리는 틈과 렌더 오류를 만든다.
+- `minecraft:collision_box`는 박스 하나나 최대 16개 배열이다 `{실측}`. 박스가 덮는 영역은 `origin` 기준 x, z가 -8에서 8, y가 0에서 24까지다 `{실측}`.
+- `minecraft:selection_box`는 `origin`/`size` 객체 하나만 받고 높이 상한은 16이다. 배열이나 `min`/`max`는 거부되어 블록이 등록되지 않는다 `{실측}`.
+- 박스를 끄려면 `false`를 쓴다. `collision_box: []`는 충돌 없음이 아니라 꽉 찬 충돌이다.
+- 태그: format 1.26.20 이상은 `"minecraft:tags": ["ns:tag"]` 배열, 그 아래는 `"tag:ns:name": {}` 컴포넌트다. 맞지 않는 형식은 블록 등록 자체를 실패시킨다 `{실측}`.
+- `bone_visibility`는 `minecraft:geometry` 객체 안에 두고, 1.26.20 이상에서는 값을 `"true"`/`"false"` 문자열이나 Molang으로 쓴다(MCPE-238524).
+- `ambient_occlusion`은 1.26.20 이상에서 숫자(0~10)다. 불리언은 엉뚱한 `invalid string` 오류를 낸다.
+- 커스텀 컴포넌트는 `components`에 `"ns:id": {}`로 직접 쓰고, `system.beforeEvents.startup`의 `blockComponentRegistry.registerCustomComponent`로 등록한다. BP manifest에 `script` 모듈과 `@minecraft/server` 2.0.0 이상이 필요하고, 컴포넌트 파일은 엔트리에서 import한다.
+- 퍼뮤테이션에 커스텀 컴포넌트를 하나라도 두면 base의 커스텀 컴포넌트가 무시된다(MCPE-234714). 그때는 모든 퍼뮤테이션에 모든 커스텀 컴포넌트를 다시 적는다.
+- 커스텀 컴포넌트 매개변수의 중첩 깊이는 최대 2다.
+- 블록 이름 lang 키는 `tile.<ns>:<id>.name`이고 RP `texts/en_US.lang`에 둔다.
+
+## 자주 틀리는 것
+
+| 증상 | 원인 | 고치는 법 |
+| --- | --- | --- |
+| `/give`가 구문 오류를 내고 로그는 비어 있다 | `material_instances`만 있고 `minecraft:geometry`가 없다 | `minecraft:geometry.full_block`이나 커스텀 지오메트리를 더한다 `{실측}` |
+| 블록이 크리에이티브에 없다 | `menu_category`가 `description` 밖에 있거나 값에 대문자, 오타가 있다 | `description` 안에 소문자 `category`로 둔다 |
+| 텍스처가 보라색과 검정 격자다 | `texture` 값이 `terrain_texture.json` 키와 다르거나, 경로에 `.png`를 썼거나, JSON이 BOM 파일이다 | 키를 맞추고 확장자를 빼고 UTF-8(BOM 없음)로 저장한다 |
+| `trying to override the Geometry component with blocks.json settings` | 지오메트리 블록에 `blocks.json` `textures`를 뒀다 | `blocks.json`에는 `sound`만 둔다 |
+| 서브청크의 커스텀 블록이 한꺼번에 안 보이고 `A block must have baked material data in order to tessellate` | 한 블록의 지오메트리가 너무 크거나 잘못됐다 | 모델을 약 30px 안으로 줄이고 큐브만 쓴다 |
+| `Total length of parts for schematic ... greater than 1 + 14/16ths` | 모델이 단위 칸 밖으로 14px를 넘는다 | 모델을 나누거나 멀티블록, 엔티티를 쓴다 |
+| `is not included within the unit cube` | poly_mesh나 locator를 썼다 | 큐브로 바꾼다 |
+| Blockbench에서는 멀쩡한데 게임에서 면에 구멍이 난다 | 박스 UV만 있고 면별 UV가 없다 | 면별 `uv`, `uv_size`를 쓰고 안 보일 면은 지운다 |
+| 투명 픽셀이 검게 보인다 | `opaque`에 투명 픽셀이 있다 | `alpha_test`, `alpha_test_single_sided`, `blend` 중에서 고른다 |
+| `MaterialInstances can't mix and match` | 인스턴스마다 `render_method`가 다르다 | 한 블록은 한 렌더 방식으로 맞춘다 |
+| `collision_box: too many input elements, expected no more than 16` | 박스가 17개 이상이다 | 16개 이하로 줄인다 `{실측}` |
+| 박스 값을 바꾼 뒤 `Block type ... not found` | 박스가 허용 영역 밖이거나 `selection_box`를 배열로 썼다 | 충돌은 높이 24, 선택은 높이 16 안에 두고 선택 박스는 객체 하나로 쓴다 `{실측}` |
+| `child 'x:y' not valid here` 또는 `component found in input but not present in Schema` | 커스텀 컴포넌트가 등록되지 않았다(스크립트 오류, `itemComponentRegistry`에 등록, 옛 `format_version`, manifest에 script 모듈 없음) | 등록 조건을 맞춘다. 스크립트가 로드되어야 오류가 사라진다 |
+| `Block custom component 'x' is not being used by a block` | `format_version`이 낮거나 컴포넌트 위치가 틀렸다 | 블록 format 1.21.90 이상, `components` 안에 둔다 |
+| 커스텀 컴포넌트가 어떤 상태에서만 안 불린다 | 퍼뮤테이션에 다른 커스텀 컴포넌트가 있어 base 것이 무시됐다(MCPE-234714) | 모든 퍼뮤테이션에 모든 커스텀 컴포넌트를 적는다 |
+| `Identifier must have a namespace / Failed to create Block State Description` | 상태 이름에 네임스페이스가 없다 | `ns:name`으로 쓴다 |
+| `making use of non-registered block state` | 트레이트를 켜지 않고 트레이트 상태를 읽었다 | `traits`의 `enabled_states`에 넣는다 |
+| 태그를 넣었더니 블록이 등록되지 않는다 | 태그 형식이 블록 `format_version`과 맞지 않는다 | 1.26.20 이상은 `minecraft:tags` 배열, 그 아래는 `tag:` 컴포넌트 `{실측}` |
+| `TypeError: not a function`(`block.getState`) | `Block`에는 `getState`가 없다 | `block.permutation.getState`를 쓴다 `{실측}` |
+| 스크립트나 블록 JSON을 고쳤는데 반영되지 않는다 | 등록은 startup에서만 일어나고 `/reload`는 startup을 다시 돌리지 않는다 | 월드를 나갔다 다시 들어간다 |
+| 블록 옆에 블록을 놓을 수 없다 | `onPlayerInteract`가 일반 사용과 설치를 막는다 | 웅크려 놓거나, 막지 않으려면 `world.beforeEvents.playerInteractWithBlock`을 쓴다 |
+| 로그 맨 아래가 `Unexpected version for the loaded data` | 앞선 진짜 오류에 딸린 줄이다 | 로그를 위로 올려 그 블록의 첫 오류를 본다 |
+
+## 버전 조건
+
+- 1.26.6x 릴리스: 블록 기능은 블록 파일 `format_version`으로 열린다. 1.21.90 블록은 숫자만 1.26.0으로 올려도 새 트레이트가 동작했다.
+- format 1.26.20부터 새 파서가 쓰인다. `ambient_occlusion`은 숫자, `bone_visibility` 값은 문자열, 태그는 `minecraft:tags` 배열이다. 오류 메시지에 위치 정보가 없다.
+- format 1.26.60 이상에서 `collision_box`를 `min`/`max`로 쓰려면 Upcoming Creator Features가 필요하다. `origin`/`size`는 실험 없이 된다 `{실측}`.
+- `minecraft:block_entity`의 `dynamic_properties`는 26.50부터 실험이 아니다. `container`는 Upcoming Creator Features와 format 1.26.20 이상이 필요하고, 토글 없이 만든 월드에서는 크리에이티브에서 사라진다.
+- 수직과 수평 멀티블록(`minecraft:multi_block`)은 26.50에서 안정이다.
+- 27.0.20 프리뷰에서는 `onPlayerInteract`와 `beforeOnPlayerPlace`가 그 컴포넌트를 둔 퍼뮤테이션에서만 불린다(MCPE-225746 수정). 26.70 프리뷰에서 이 작업을 바꾸는 사실은 위키에 없다.
+
+## 확인 방법
+
+1. BP는 `development_behavior_packs`, RP는 `development_resource_packs`에 넣고 월드 설정에서 두 팩을 켠다. BP manifest가 RP UUID에 의존하면 RP는 함께 추가된다.
+2. 설정의 크리에이터 항목에서 Content Log GUI를 켜고 월드에 들어간다.
+3. 크리에이티브 목록의 지정한 분류에서 블록을 찾거나 `/give @s wiki:toggle_block`을 쓴다. `/give`가 구문 오류를 내면 블록이 등록되지 않은 것이다.
+4. 블록을 놓고 쓴다. 예제라면 쓸 때마다 텍스처가 `toggle_off`와 `toggle_on` 사이에서 바뀐다.
+5. 오류가 있으면 콘텐츠 로그를 위에서부터 읽는다. 블록 오류는 첫 줄이 블록이 무효라는 것, 둘째가 어느 컴포넌트, 셋째가 진짜 이유, 넷째가 `format_version`에 맞지 않는 데이터다.
+6. 지오메트리나 텍스처만 바꿨으면 `/reload all`을 쓴다. 블록 JSON, 컴포넌트 등록, 스크립트 구조를 바꿨으면 월드를 나갔다 다시 들어간다.
+7. 누락 레지스트리 경고(`block named X used in a blocks.json file does not exist in the registry`)는 블록 JSON 로드가 실패했거나 팩이 완전히 다시 읽히지 않았다는 뜻이다. 앞의 블록 오류를 먼저 본다.
+8. 충돌 박스는 플레이어를 위에서 떨어뜨려 서는 높이로, 선택 박스는 외곽선으로 본다.
+
+## 더 읽을 곳
+
+- [블록](../content/blocks.mdx): [format_version](../content/blocks.mdx#format_version), [파일 위치와 이름](../content/blocks.mdx#파일-위치와-이름), [커스텀 컴포넌트](../content/blocks.mdx#3-커스텀-컴포넌트스크립트), [상태, 트레이트, 퍼뮤테이션](../content/blocks.mdx#4-상태-트레이트-퍼뮤테이션), [멀티블록](../content/blocks.mdx#5-멀티블록), [블록 엔티티](../content/blocks.mdx#6-블록-엔티티-컨테이너-동적-속성), [액자와 선반](../content/blocks.mdx#커스텀-블록을-액자-선반처럼), [지오메트리와 박스](../content/blocks.mdx#7-지오메트리-크기-충돌선택-박스), [material_instances](../content/blocks.mdx#material_instances), [태그와 기타 컴포넌트](../content/blocks.mdx#14-기타-컴포넌트), [불가능한 것](../content/blocks.mdx#16-블록으로-불가능한-것과-엔티티-대안)
+- [블록 커뮤니티 보고: 정의와 커스텀 컴포넌트](../content/blocks-reports-definition.mdx), [지오메트리, 렌더링, 채굴, 배치](../content/blocks-reports-rendering.mdx)
+- [블록 렌더링](../rendering/block-rendering.mdx#render-method-선택): render method 선택, AO와 조명 버그
+- [텍스처와 아틀라스](../rendering/textures-and-atlases.mdx#아틀라스와-크기): `terrain_texture.json`, 크기 규칙, 플립북
+- [모델과 지오메트리](../rendering/models-and-geometry.mdx#폴더와-식별자): 지오메트리 폴더와 식별자
+- [엔티티, 아이템, 커스텀 컴포넌트](../scripting/entities-and-components.mdx#커스텀-컴포넌트): 핸들러 목록, 매개변수
+- [콘텐츠와 렌더링 주장 실측](../design/content-rendering-claims.mdx#11-위키-예제-실측): 최소 예제의 실측 기록

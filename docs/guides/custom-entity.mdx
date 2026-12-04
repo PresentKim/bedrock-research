@@ -1,0 +1,406 @@
+---
+title: 커스텀 엔티티 만들기
+description: 행동 팩 엔티티 파일, 리소스 팩 클라이언트 엔티티와 렌더 컨트롤러, 지오메트리, 애니메이션, 스폰 규칙과 스폰 알, 손에 든 아이템까지 커스텀 엔티티 하나를 만드는 데 필요한 사실을 한 페이지에 모은 가이드
+sidebar_position: 8
+sources:
+  - private-research
+  - bedrock-wiki
+  - ms-learn
+  - bedrock-samples
+  - repo-guide
+---
+
+커스텀 엔티티는 두 파일이 같은 `identifier`로 이어진 것이다. 행동 팩(BP) `entities/*.json`은 서버가 쓰는 동작(체력, 충돌, 상호작용, 이벤트, 속성)을 정하고, 리소스 팩(RP) `entity/*.json`(클라이언트 엔티티)은 겉모습을 정한다. 클라이언트 엔티티는 머티리얼, 텍스처, 지오메트리, 애니메이션을 **짧은 이름**으로 가져오고, 렌더 컨트롤러가 그 짧은 이름을 골라 그린다. 이 페이지에는 규칙 ID가 없다(규칙 ID는 JSON UI에만 있다). 확신 수준은 각 항목 끝의 표기로 판단한다.
+
+## 언제 쓰나
+
+| 하려는 일 | 이 가이드의 방법 | 맞지 않으면 |
+| --- | --- | --- |
+| 새 몹, 장식, 표시용 엔티티를 더한다 | BP 엔티티 + RP 클라이언트 엔티티 + 렌더 컨트롤러 + 지오메트리 | - |
+| 상태에 따라 텍스처나 모델을 바꾼다 | `client_sync` 속성을 렌더 컨트롤러가 `query.property`로 읽는다 | 태그는 클라이언트가 읽지 못한다. 태그를 속성으로 옮긴다 |
+| 바닐라 몹의 동작을 바꾼다 | 같은 `minecraft:` 식별자로 BP 파일을 덮어쓴다 | 하드코딩된 동작은 컴포넌트를 지워도 남는다([엔티티](../content/entities.mdx#컴포넌트-그룹-의미)) |
+| 64블록보다 멀리서 보여야 하는 큰 모델 | 이 가이드로는 안 된다. 커스텀 엔티티는 약 64~70블록 밖에서 그려지지 않는다 | 플레이어 곁의 프록시 엔티티, 파티클([모델과 지오메트리](../rendering/models-and-geometry.mdx#먼-거리-렌더링)) |
+| 떠 있는 글 | 엔티티로 만들면 충돌과 밀림 문제가 있다 | Script API TextPrimitive |
+| 플레이어 모델이나 애니메이션 바꾸기 | 이 가이드가 아니다 | 설치된 게임의 최신 `player.entity.json`에서 시작한다([엔티티](../content/entities.mdx#14-플레이어-엔티티)) |
+| 복잡한 판단과 상태 기계 | 이벤트로 할 수 있는 일은 명령 대기열, 그룹 추가와 제거, 속성 설정뿐이다 | `queue_command`로 `scriptevent`를 보내 Script API에서 처리한다 |
+
+## 최소 예제
+
+상호작용할 때마다 int 속성 `wiki:skin`이 0, 1, 2로 돌고 렌더 컨트롤러가 그 값으로 텍스처 세 장 중 하나를 고르는 엔티티다. 엔티티, 클라이언트 엔티티, 렌더 컨트롤러, lang은 [렌더 컨트롤러의 int 속성 예제](../rendering/render-controllers.mdx#예제-int-속성으로-텍스처-고르기)를 그대로 옮겼고, 그 예제는 텍스처를 빨강, 초록, 파랑으로 두고 돌렸을 때 상호작용마다 빨강, 초록, 파랑, 빨강으로 바뀌었다 `{실측}`(2026-11-27 Windows 1.26.65). 지오메트리는 [모델과 지오메트리](../rendering/models-and-geometry.mdx#개념-짧은-이름으로-이어지는-세-파일)의 예에서 식별자만 바꿨고(실측 예제가 쓴 방식), 두 manifest는 `addons/item-icon-slots`의 형태다.
+
+```text
+BP/
+  manifest.json
+  entities/skin_mob.json
+RP/
+  manifest.json
+  entity/skin_mob.entity.json
+  render_controllers/skin_mob.render_controllers.json
+  models/entity/skin_mob.geo.json
+  textures/entity/skin_mob_0.png
+  textures/entity/skin_mob_1.png
+  textures/entity/skin_mob_2.png
+  texts/en_US.lang
+```
+
+`BP/manifest.json`: `data` 모듈 하나. 이 예제에는 스크립트가 필요 없다. UUID는 팩마다 새로 만들고, BP와 RP의 헤더 UUID는 달라야 한다.
+
+```json
+{
+  "format_version": 2,
+  "header": {
+    "name": "Skin mob BP",
+    "description": "Custom entity example",
+    "uuid": "a41cd728-1558-4056-9fb4-25a105fd6b87",
+    "version": [1, 0, 0],
+    "min_engine_version": [1, 21, 90]
+  },
+  "modules": [
+    { "type": "data", "uuid": "85ac1028-29aa-4f18-96ff-4c8a243737bf", "version": [1, 0, 0] }
+  ],
+  "dependencies": [
+    { "uuid": "b1ce02bd-4a60-4a1b-97e5-3df80d75f5ce", "version": [1, 0, 0] }
+  ]
+}
+```
+
+`RP/manifest.json`:
+
+```json
+{
+  "format_version": 2,
+  "header": {
+    "name": "Skin mob RP",
+    "description": "Custom entity example",
+    "uuid": "b1ce02bd-4a60-4a1b-97e5-3df80d75f5ce",
+    "version": [1, 0, 0],
+    "min_engine_version": [1, 21, 90]
+  },
+  "modules": [
+    { "type": "resources", "uuid": "67d16138-9175-479f-8f00-379091c9ec51", "version": [1, 0, 0] }
+  ]
+}
+```
+
+`BP/entities/skin_mob.json`: `description`에 식별자와 속성, `components`에 늘 켜진 컴포넌트, `events`에 이벤트를 둔다.
+
+```json
+{
+  "format_version": "1.26.40",
+  "minecraft:entity": {
+    "description": {
+      "identifier": "wiki:skin_mob",
+      "is_spawnable": true,
+      "is_summonable": true,
+      "properties": {
+        "wiki:skin": { "type": "int", "range": [0, 2], "default": 0, "client_sync": true }
+      }
+    },
+    "components": {
+      "minecraft:type_family": { "family": ["wiki_mob"] },
+      "minecraft:collision_box": { "width": 0.6, "height": 1.8 },
+      "minecraft:health": { "value": 20, "max": 20 },
+      "minecraft:interact": {
+        "interactions": [
+          {
+            "on_interact": {
+              "filters": { "test": "is_family", "subject": "other", "value": "player" },
+              "target": "self",
+              "event": "wiki:next_skin"
+            }
+          }
+        ]
+      }
+    },
+    "events": {
+      "wiki:next_skin": {
+        "set_property": { "wiki:skin": "math.mod(query.property('wiki:skin') + 1, 3)" }
+      }
+    }
+  }
+}
+```
+
+`RP/entity/skin_mob.entity.json`: 자산을 짧은 이름으로 가져오고 렌더 컨트롤러를 부른다.
+
+```json
+{
+  "format_version": "1.10.0",
+  "minecraft:client_entity": {
+    "description": {
+      "identifier": "wiki:skin_mob",
+      "materials": { "default": "entity_alphatest" },
+      "textures": {
+        "skin_0": "textures/entity/skin_mob_0",
+        "skin_1": "textures/entity/skin_mob_1",
+        "skin_2": "textures/entity/skin_mob_2"
+      },
+      "geometry": { "default": "geometry.skin_mob" },
+      "render_controllers": ["controller.render.skin_mob"]
+    }
+  }
+}
+```
+
+`RP/render_controllers/skin_mob.render_controllers.json`:
+
+```json
+{
+  "format_version": "1.10.0",
+  "render_controllers": {
+    "controller.render.skin_mob": {
+      "arrays": {
+        "textures": {
+          "Array.skins": ["Texture.skin_0", "Texture.skin_1", "Texture.skin_2"]
+        }
+      },
+      "geometry": "Geometry.default",
+      "materials": [ { "*": "Material.default" } ],
+      "textures": [ "Array.skins[query.property('wiki:skin')]" ]
+    }
+  }
+}
+```
+
+`RP/models/entity/skin_mob.geo.json`: 본 하나, 큐브 하나.
+
+```json
+{
+  "format_version": "1.12.0",
+  "minecraft:geometry": [
+    {
+      "description": {
+        "identifier": "geometry.skin_mob",
+        "texture_width": 64,
+        "texture_height": 64,
+        "visible_bounds_width": 2,
+        "visible_bounds_height": 2.5,
+        "visible_bounds_offset": [0, 1.25, 0]
+      },
+      "bones": [
+        { "name": "body", "pivot": [0, 12, 0],
+          "cubes": [ { "origin": [-4, 12, -2], "size": [8, 12, 4], "uv": [16, 16] } ] }
+      ]
+    }
+  ]
+}
+```
+
+`RP/texts/en_US.lang`:
+
+```text
+entity.wiki:skin_mob.name=Skin Mob
+```
+
+텍스처 PNG 세 장은 직접 그린다. UV는 `texture_width`/`texture_height`로 나눈 비율로 대응되므로 PNG 크기가 64x64가 아니어도 그려진다 `{실측}`. 완전히 투명하지 않은 반투명 픽셀은 쓰지 않는다.
+
+### 컴포넌트 그룹으로 상태 바꾸기
+
+켜고 끌 동작은 `components`가 아니라 `component_groups`에 두고 이벤트의 `add`, `remove`로 넣고 뺀다. [엔티티 페이지](../content/entities.mdx#개념-컴포넌트-컴포넌트-그룹-이벤트)의 첫 예제에서 옮긴 형태다.
+
+```json
+{
+  "component_groups": {
+    "wiki:interacted": { "minecraft:scale": { "value": 2 } }
+  },
+  "events": {
+    "wiki:on_interact": { "add": { "component_groups": [ "wiki:interacted" ] } },
+    "minecraft:entity_spawned": {
+      "randomize": [
+        { "weight": 95, "add": { "component_groups": [ "minecraft:cow_adult" ] } },
+        { "weight": 5,  "add": { "component_groups": [ "minecraft:cow_baby" ] } }
+      ]
+    }
+  }
+}
+```
+
+이벤트 응답은 `add`, `remove`, `randomize`(가중치로 항목 하나), `sequence`(필터로 분기), `queue_command`(틱 끝에 실행, `/` 없이), `set_property`다. 기본 그룹은 `minecraft:entity_spawned`에서 넣는다.
+
+### 애니메이션과 애니메이션 컨트롤러 연결
+
+애니메이션(`RP/animations/`)과 컨트롤러(`RP/animation_controllers/`)는 클라이언트 엔티티의 `animations`에 짧은 이름으로 등록하고 `scripts.animate`에 그 짧은 이름을 넣어야 돈다. [애니메이션 페이지](../rendering/animations-and-controllers.mdx#예제-지상과-비행의-두-상태)의 예(Bedrock Wiki)다.
+
+```json
+{
+  "animations": {
+    "blade_controller": "controller.animation.helicopter.blade",
+    "flying": "animation.helicopter.flying"
+  },
+  "scripts": {
+    "animate": [ { "blade_controller": "q.has_rider" } ]
+  }
+}
+```
+
+```json
+{
+  "format_version": "1.10.0",
+  "animation_controllers": {
+    "controller.animation.helicopter.blade": {
+      "initial_state": "ground",
+      "states": {
+        "ground": { "transitions": [ { "flying": "!q.is_on_ground" } ] },
+        "flying": {
+          "animations": ["flying"],
+          "transitions": [ { "ground": "q.is_on_ground" } ]
+        }
+      }
+    }
+  }
+}
+```
+
+변수는 `scripts.initialize`에서 만들고 `scripts.pre_animation`에서 갱신한다. 둘 다 문자열 배열이다.
+
+### 스폰 규칙과 스폰 알
+
+`is_spawnable: true`면 스폰 알이 자동으로 생긴다. 알의 모양은 클라이언트 엔티티 `description`의 `spawn_egg`로 정한다. 바닐라 `pig.entity.json`(format 1.10.0)은 `item_texture.json` 키를 쓰고, `snow_golem.v1.0.entity.json`(format 1.8.0)은 두 색을 쓴다.
+
+```json
+{ "spawn_egg": { "texture": "spawn_egg_pig" } }
+```
+
+```json
+{ "spawn_egg": { "base_color": "#d9f2f2", "overlay_color": "#81a4a4" } }
+```
+
+자연 스폰에는 `BP/spawn_rules/` 파일이 필요하다. 없으면 알과 명령으로만 나온다. 바닐라 `spawn_rules/pig.json`에서 식별자를 바꾸고 바이옴 조건을 하나로 줄인 형태다. 바닐라는 `minecraft:spawns_on_block_filter`에 문자열 하나를 쓴다.
+
+```json
+{
+  "format_version": "1.8.0",
+  "minecraft:spawn_rules": {
+    "description": {
+      "identifier": "wiki:skin_mob",
+      "population_control": "animal"
+    },
+    "conditions": [
+      {
+        "minecraft:spawns_on_surface": {},
+        "minecraft:spawns_on_block_filter": "minecraft:grass_block",
+        "minecraft:brightness_filter": { "min": 7, "max": 15, "adjust_for_weather": false },
+        "minecraft:weight": { "default": 10 },
+        "minecraft:herd": { "min_size": 1, "max_size": 3 },
+        "minecraft:biome_filter": {
+          "any_of": [
+            { "test": "has_biome_tag", "operator": "==", "value": "animal" }
+          ]
+        }
+      }
+    ]
+  }
+}
+```
+
+시험할 때는 `minecraft:weight`를 약 200으로 올린다(1이면 드물다). 위 예제 엔티티에 스폰 알과 스폰 규칙을 붙여 돌린 기록은 없다.
+
+### 손에 든 아이템 그리기
+
+엔티티가 아이템을 들게 하려면 세 가지가 필요하다: BP의 `"minecraft:equipment": {}`, 지오메트리의 `rightItem` 본(부모는 `rightArm`), 클라이언트 엔티티의 `"enable_attachables": true`. 아이템은 명령으로 넣는다. 아래 본 구조는 `addons/item-icon-slots`의 홀더 엔티티에서 옮겼다. 몸이 보이지 않는 클라이언트 엔티티에 `enable_attachables`를 주고 주 손에 아이템을 들리면 아이템만 공중에 그려졌다 `{실측}`.
+
+```json
+{
+  "bones": [
+    { "name": "root", "pivot": [ 0, 0, 0 ] },
+    { "name": "rightArm", "parent": "root", "pivot": [ 0, 12, 0 ] },
+    { "name": "rightItem", "parent": "rightArm", "pivot": [ 0, 6, 0 ] }
+  ]
+}
+```
+
+```text
+replaceitem entity @e[type=wiki:skin_mob] slot.weapon.mainhand 0 minecraft:diamond_sword
+```
+
+스크립트에서는 `entity.runCommand("replaceitem entity @s slot.weapon.mainhand 0 <아이템>")`을 쓴다. 플레이어가 아닌 엔티티의 장비는 스크립트 컴포넌트로 읽거나 쓸 수 없다. 클라이언트 엔티티의 `held_item_scale`(0보다 커야 한다)로 크기를, `hide_held_items`(식)로 숨김을 정한다 `{코드}`. `enable_attachables`가 없는 여우는 어태처블이 있는 아이템을 물었을 때 아이템 아이콘으로 그렸다 `{실측}`.
+
+## 꼭 맞춰야 하는 것
+
+- BP 엔티티와 클라이언트 엔티티의 `identifier`가 글자까지 같다. 소문자로 쓰고, 네임스페이스는 `minecraft:`가 아닌 것을 쓴다(`minecraft:`는 바닐라를 덮어쓴다).
+- 폴더: BP는 `entities/`, `spawn_rules/`. RP는 `entity/`(`entities` 아님), `models/entity/`, `render_controllers/`, `animations/`, `animation_controllers/`.
+- 네임스페이스는 엔티티 `identifier`에만 쓴다. `geometry.bm65:name`처럼 지오메트리 식별자에 넣으면 오류이고, 클라이언트 엔티티 안의 애니메이션, 머티리얼 이름에도 넣지 않는다. 애니메이션 이름에는 콜론을 쓰지 않는다.
+- 클라이언트 엔티티의 `geometry` 값이 `.geo.json`의 `description.identifier`와 같다.
+- 렌더 컨트롤러가 쓰는 `Geometry.x`, `Texture.x`, `Material.x`의 `x`가 클라이언트 엔티티에 짧은 이름으로 정의돼 있다. 렌더 컨트롤러 이름이 클라이언트 엔티티 `render_controllers`에 들어 있다.
+- 렌더 컨트롤러 파일은 `format_version`과 `render_controllers` 래퍼를 가진다. `textures`는 배열, `geometry`는 문자열이다.
+- 단순 엔티티(지오메트리, 텍스처, 머티리얼이 각각 `default` 하나)는 바닐라 `controller.render.default`를 쓸 수 있다. 다른 바닐라 렌더 컨트롤러 ID(`controller.render.npc`)를 재사용하면 깨진 보고가 있다 `{단일 보고}`.
+- 렌더 컨트롤러의 `textures` 항목은 11개까지 쓴다. 12개부터 소환 직후 클라이언트가 멈췄다 `{실측}`.
+- `animations`는 객체(짧은 이름: ID), `scripts.animate`는 짧은 이름의 배열이다. 조건은 `{ "짧은이름": "식" }`. 키나 이름에 공백을 넣지 않는다.
+- 애니메이션 ID는 `animation.` 접두사, 컨트롤러 ID는 `controller.animation.` 접두사로 시작한다. 컨트롤러 상태의 `animations`는 배열이고 그 안의 이름은 클라이언트 엔티티의 짧은 이름이다.
+- 클라이언트 엔티티 format 1.10.0 이상에서는 `description` 아래 `animation_controllers` 키를 쓰지 않는다. 컨트롤러도 `animations`에 넣는다.
+- 본과 애니메이션 이름은 공백 없는 소문자로 쓴다. 머리 회전 애니메이션은 본 이름이 정확히 `head`여야 한다.
+- 속성: `description.properties`에 `type`, `default`, `client_sync: true`를 둔다. enum은 2~16개 값, 값 이름은 영문자로 시작하고 32자 이하다. int와 float의 `range`는 최댓값이 최솟값보다 커야 한다. bool에는 `range`를 주지 않는다. 엔티티당 32개까지다 `{실측}`.
+- 모든 `behavior.*` 컴포넌트에는 `priority`가 있다(낮을수록 먼저).
+- 이벤트는 `events` 안에 두고, 이벤트 참조는 `{ "event": "name" }` 객체다. `queue_command`에는 `/`를 붙이지 않고, 애니메이션 컨트롤러 `on_entry`/`on_exit` 명령에는 붙인다.
+- 객체여야 하는 컴포넌트는 `{}`로 쓴다. `"minecraft:fire_immune": true` 같은 옛 형식은 format을 올리면 엔티티를 지운다. `minecraft:scale`은 `{ "value": 0.5 }`다.
+- 컴포넌트 값에는 Molang을 쓰지 않는다(상수만 받는다). 값을 바꾸려면 컴포넌트 그룹을 쓴다.
+- 같은 컴포넌트를 여러 그룹에 두면 하나만 동작하고, `minecraft:timer`는 엔티티당 하나만 유효하다. 그룹을 빼도 `components`의 값으로 돌아가지 않는다.
+- `/summon`과 스크립트 `spawnEntity`에는 `is_summonable: true`가 필요하다.
+- 손에 든 아이템은 `"enable_attachables": true`(철자 정확히)와 `rightItem`/`leftItem` 본이 있어야 그려진다.
+- lang 키는 `entity.<ns:id>.name=이름`, 스폰 알은 `item.spawn_egg.entity.<ns:id>.name=이름`이다. `=` 양옆에 공백을 두지 않고, 게임 언어마다 lang 파일을 둔다.
+
+## 자주 틀리는 것
+
+| 증상 | 원인 | 고치는 법 |
+| --- | --- | --- |
+| 그림자와 충돌만 있는 투명 몹, 스폰 알도 투명 | 클라이언트 엔티티의 `animations`/`animate` 형태가 틀렸거나 렌더 컨트롤러 `textures`가 배열이 아니다 | 위 형태로 고치고, 손으로 고친 파일이면 Blockbench에서 다시 내보낸다 |
+| `found in the input, but is not present in the Schema` | 엔티티 `format_version`이 컴포넌트보다 낮거나, 이벤트나 리스너를 엉뚱한 위치에 뒀거나, 스키마에 없는 이름이다 | 최신 format으로 올리고 이벤트를 `events` 안에 둔다. 거부되는 이름은 [엔티티 17절](../content/entities.mdx#17-컴포넌트-멤버와-검증-규칙-windows-126651-코드와-실측)을 본다 |
+| format을 올리자 엔티티가 사라지고 `expected an object` | `true`로 쓴 옛 형식 컴포넌트 | `{}`로 바꾼다 |
+| `Error parsing render Controllers` | 1.8.0식 옛 렌더 컨트롤러 형식, 래퍼 없음 | 위 형식으로 고친다 |
+| `Mesh Material doesn't exist` | 렌더 컨트롤러가 쓴 머티리얼 이름이 클라이언트 엔티티에 없다 | `materials`에 짧은 이름을 정의한다 |
+| geometry not found, 모델이 안 보임 | 폴더가 `models/entity/`가 아니거나, JSON 오류이거나, 식별자가 다르다 | 경로와 식별자를 맞추고 JSON을 고친다 |
+| 엔티티가 맵 중앙에 있는 것처럼 보이거나 안 보임 | 큰 피벗 오프셋, 거의 투명한 텍스처 픽셀, 변환하지 않은 옛 지오메트리 | 피벗과 텍스처를 확인하고 Blockbench로 변환한다 |
+| 텍스처가 바뀌지 않는다 | 속성에 `client_sync: true`가 없다. enum은 `default`도 없으면 RP 쿼리가 모두 실패한다 | 둘 다 둔다 |
+| `Too many properties on the definition (Limit is 32)` | 속성 33개 이상 | 비트로 묶거나 엔티티를 나눈다 `{실측}` |
+| `/playanimation`으로는 되는데 게임에서 재생되지 않음 | 짧은 이름이 `scripts.animate`에 없다 | `animate`에 넣는다 |
+| `unknown variable` | `pre_animation`에서 만든 변수를 먼저 읽었다 | `scripts.initialize`에서 초기화한다 |
+| 애니메이션이 조용히 깨진다 | 전환식의 `&&` 누락, 끝의 `;`, 남은 따옴표, `NaN` 키프레임 | 식을 고치고 `NaN`을 `0`으로 바꾼다 |
+| 렌더 컨트롤러의 `math.random`이 깜빡인다 | 매 프레임 다시 굴린다 | `scripts.initialize`에서 한 번 정하거나 BP 속성 `default`에 `math.random_integer`를 쓴다 |
+| 그룹을 지웠는데 기본값으로 돌아가지 않음 | 그룹 제거는 완전 제거다 | 원래 값을 가진 그룹을 다시 넣는다 |
+| 자연 스폰되지 않는다 | `spawn_rules`가 없거나, 바이옴 필터가 없거나, weight가 낮다 | 규칙을 두고 시험 때 weight를 올린다 |
+| `/summon`이 실패한다 | `is_summonable`이 false | true로 둔다 |
+| 이름이 `entity.wiki:x.name`처럼 키로 보인다 | lang 줄이 없거나 값이 비었다. 빈 값은 키가 없는 것과 같다 `{실측}` | 게임 언어마다 lang 파일에 값을 쓴다 |
+| 손에 든 아이템이 안 보이거나 엔티티가 투명해진다 | `enable_attachables` 누락이나 철자 오류, 본 이름 오류 | 철자와 `rightItem` 본을 맞춘다 |
+| 몇십 블록 밖에서 사라진다 | 엔티티 렌더 거리 약 64블록 한계 | 늘릴 수 없다. 뒤에서 사라지면 `visible_bounds_*`를 키운다 |
+| 소환 직후 클라이언트가 멈춘다 | 렌더 컨트롤러 `textures` 항목 12개 이상 | 11개 이하로 나눈다 `{실측}` |
+| 파일을 고쳤는데 반영되지 않는다 | 새 엔티티와 컨트롤러 파일은 `/reload all`로 읽히지 않는다 | 게임을 완전히 다시 켠다 |
+
+## 버전 조건
+
+- 엔티티 `format_version`은 최신 값을 쓴다(위키 기준 `1.26.40`, 예제도 이 값). Windows 1.26.65.1에서 format 1.26.60 엔티티는 모르는 멤버와 컴포넌트를 `not present in the Schema` 오류로 거부하고 엔티티를 로드하지 않는다. format 1.26.50의 구 파서는 일부 가짜 키를 로그 없이 무시한다 `{실측}`.
+- format 1.26.50에서 `minecraft:interact`의 `interactions`는 배열이어야 한다.
+- `minecraft:remove_in_peaceful`은 1.26.65.1에서 스키마에 없다는 오류로 거부된다 `{실측, 코드}`.
+- 26.70 프리뷰(1.26.70.21)에 아토믹 클라이언트 엔티티가 나왔다는 보고가 있다 `{미검증}`. 이 작업의 방법을 바꾸는 다른 사실은 위키에 없다.
+
+## 확인 방법
+
+1. BP를 `development_behavior_packs`, RP를 `development_resource_packs`에 넣고 게임을 다시 켠다. 월드 설정에서 두 팩을 켠다. 새 엔티티 파일과 컨트롤러는 게임을 완전히 다시 켜야 읽힌다.
+2. 설정의 크리에이터 항목에서 Content Log GUI를 켠다.
+3. `/summon wiki:skin_mob`로 소환하고, 크리에이티브 인벤토리의 스폰 알도 확인한다. 예제라면 상호작용마다 텍스처가 `skin_0`, `skin_1`, `skin_2`, `skin_0` 순서로 바뀐다.
+4. 안 되면 로그에서 이 줄을 찾는다.
+
+   | 로그 문구 | 뜻 |
+   | --- | --- |
+   | `this component was found in the input, but is not present in the Schema` | 없는 컴포넌트이거나 format이 낮다 |
+   | `this member was found in the input, but is not present in the Schema` | 컴포넌트 안의 없는 멤버다 |
+   | `child '...' not valid here` | 오타나 잘못된 위치의 키다 |
+   | `expected an object` | 객체여야 할 컴포넌트를 값으로 썼다 |
+   | `Error parsing render Controllers` | 렌더 컨트롤러 형식 오류 |
+   | `Mesh Material doesn't exist` | 머티리얼 짧은 이름이 없다 |
+   | `Failed to resolve query ...` | 없는 쿼리이거나 그 자리에서 쓸 수 없는 쿼리다 |
+   | `unrecognized token` | 식에 Molang이 모르는 글자가 있다(`%` 등) |
+
+5. JSON 오류는 줄 번호와 함께 로그에 나온다. 세부 없는 `[Actor][error]-error parsing entity/x.json:`이고 JSON이 맞으면 게임을 다시 켜거나 팩을 다시 가져온다.
+6. 이벤트가 발동하는지는 이벤트에 `queue_command`로 `say`를 넣어 본다.
+
+## 더 읽을 곳
+
+- [엔티티 (동작 쪽)](../content/entities.mdx): [컴포넌트, 그룹, 이벤트 개념](../content/entities.mdx#개념-컴포넌트-컴포넌트-그룹-이벤트), [파일 기초와 오류](../content/entities.mdx#1-파일-기초-format_version-오류-해결), [이벤트](../content/entities.mdx#이벤트), [속성과 변형](../content/entities.mdx#3-속성properties과-변형variant), [스폰 규칙](../content/entities.mdx#10-스폰-규칙-디스폰-지속성), [장비](../content/entities.mdx#장비), [애니메이션 연결](../content/entities.mdx#12-클라이언트-엔티티-애니메이션과-컨트롤러-동작-관점), [검증 규칙](../content/entities.mdx#17-컴포넌트-멤버와-검증-규칙-windows-126651-코드와-실측)
+- [엔티티와 아이템 부록](../content/entities-items-appendix.mdx): 버전별 변화와 미해결 질문
+- [렌더 컨트롤러](../rendering/render-controllers.mdx): [기본 형태와 오류](../rendering/render-controllers.mdx#기본-형태와-오류), [텍스처 배열과 변형](../rendering/render-controllers.mdx#텍스처-배열과-변형), [part_visibility](../rendering/render-controllers.mdx#part_visibility)
+- [애니메이션과 애니메이션 컨트롤러](../rendering/animations-and-controllers.mdx#클라이언트-엔티티-연결)
+- [모델과 지오메트리](../rendering/models-and-geometry.mdx): [폴더와 식별자](../rendering/models-and-geometry.mdx#폴더와-식별자), [보이는 범위와 컬링](../rendering/models-and-geometry.mdx#보이는-범위와-컬링)
+- [텍스처와 아틀라스](../rendering/textures-and-atlases.mdx#이름과-참고): 텍스처 경로 규칙
+- [어태처블과 아이템 렌더링](../rendering/attachables-and-items.mdx#맥락마다-아이템이-그려지는-방식): 엔티티가 든 아이템의 그리기
+- [엔티티, 아이템, 커스텀 컴포넌트](../scripting/entities-and-components.mdx#엔티티와-플레이어): 스크립트에서 엔티티 다루기
+- [콘텐츠와 렌더링 주장 실측](../design/content-rendering-claims.mdx#11-위키-예제-실측): 최소 예제의 실측 기록

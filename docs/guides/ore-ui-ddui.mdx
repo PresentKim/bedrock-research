@@ -1,0 +1,233 @@
+---
+title: Ore UI 페이지 바꾸기와 서버 DDUI
+description: 팩이 Ore UI에서 바꿀 수 있는 것과 없는 것, 버튼 스타일 다리, 스크립트와 서버가 띄우는 DDUI 화면, 페이지 환경과 흔한 실패를 한 페이지에 모은 가이드
+sidebar_position: 11
+sources:
+  - repo-ore-ui-loading
+  - repo-ore-ui-customizer
+  - bedrock-wiki
+  - gameface-docs
+  - gameface-guide
+  - venice-unleashed-docs
+  - bedrock-protocol-docs
+  - gophertunnel
+  - ms-learn
+  - private-research
+  - repo-guide
+---
+
+Ore UI는 설치 폴더의 해시 붙은 HTML, JS, CSS 번들을 Coherent Gameface가 그리는 UI다. 게임 중 Ore UI 화면(사망, 침대, DDUI 폼, 거래 등)은 모두 `gameplay.html` 하나다. 26.64부터 리소스 팩은 Ore UI 파일을 바꿀 수 없다(ALT-11). 그래서 지금 팩과 서버가 Ore UI에 닿는 길은 셋뿐이다. JSON UI 버튼 정의 두 개가 넘어가는 버튼 스타일 다리(ALT-15), `pack://` 텍스처(ALT-12), 그리고 스크립트나 서버가 띄우는 DDUI 화면이다.
+
+## 언제 쓰나
+
+| 하려는 일 | 이 가이드의 방법 | 맞지 않으면 |
+| --- | --- | --- |
+| 게임 중 Ore UI 버튼(사망 화면 등)의 글자색, 배경, 테두리를 바꾼다 | 리소스 팩에서 `common_buttons.light_text_button`과 `common_buttons.focus_border`가 쓰는 변수와 텍스처를 바꾼다(ALT-15) | 게임 밖 메뉴에는 이 다리가 없다 |
+| Ore UI가 쓰는 게임 텍스처를 바꾼다 | 같은 경로의 텍스처를 리소스 팩에 둔다(ALT-12) | 번들 자체 이미지(`hbui/assets`)와 글꼴은 바뀌지 않는다 |
+| 값이 바뀌면 따라 바뀌는 폼을 스크립트로 띄운다 | `@minecraft/server-ui`의 `CustomForm`과 `Observable*`(DDUI) | 폼 모양(크기, 배경, 위치, 글꼴)은 바꿀 수 없다. 모양이 중요하면 [서버 폼 재스킨하기](./reskin-server-form.mdx) |
+| Ore UI 화면의 배치, 동작, CSS, HTML을 바꾼다 | 안 된다. 26.64부터 암호화 팩과 `content.zipe` 팩도 막혔다(ALT-11) | JSON UI 화면이면 [바닐라 화면 수정하기](./modify-vanilla-screen.mdx) |
+| 바닐라 DDUI 레이아웃(`ddui/root`)을 팩으로 바꾼다 | 안 된다. 엔진이 내장 팩의 레이아웃만 읽는다(ALT-16) | `CustomForm`의 요소와 `visible`로 구성한다 |
+| 진짜 상자, 화로, 인벤토리를 Ore UI로 연다 | 안 된다. 클라이언트 개발자 옵션이 켜져야 하고 서버가 켤 통로가 없다 | [상자 UI와 인벤토리 메뉴 만들기](./chest-and-inventory-menus.mdx) |
+| 글꼴, `routes.json`, HUD를 바꾼다 | 이 가이드로는 안 된다. 글꼴과 `routes.json`은 설치 폴더에서만 읽고 HUD는 Ore UI가 아니다 | HUD는 [HUD에 서버 데이터 표시하기](./hud-server-data.mdx) |
+| 직접 패킷을 보내는 서버(Dragonfly 등)가 폼을 띄운다 | 바닐라 폼 패킷을 쓴다 | [서버 소프트웨어가 보내는 원시 폼](../server-ui/modal-forms.mdx#6-서버-소프트웨어가-보내는-원시-폼). DDUI 패킷 규칙은 아래 꼭 맞춰야 하는 것에 있다 |
+
+## 최소 예제
+
+두 팩이다. 리소스 팩은 밝은 버튼 글자색을 바꿔 JSON UI 일시정지 화면과 Ore UI 사망 화면의 버튼을 함께 바꾸고, 행동 팩은 나침반을 쓰면 `CustomForm`을 띄운다. 리소스 팩의 `ui/_global_variables.json`은 [로딩 경로의 탐침 팩](../ore-ui/loading-paths.mdx#탐침-팩과-결과-실측)과 같은 세 변수를 바꾸고(Windows 1.26.52 서버 팩으로 실측, 색 값은 바닐라 `[r, g, b]` 형식으로 정한 예), `manifest.json`은 [HUD와 타이틀 채널 10절](../server-ui/hud-and-titles.mdx#10-예제-접두사가-맞을-때만-hud-라벨-보이기)의 실측 형식이다. 행동 팩의 폼 코드는 [DDUI 가이드 1장](../ore-ui/ddui-server-guide.mdx#1-공식-ddui스크립트-문서)의 MS Learn 예를 줄였고, 나침반 이벤트는 [Script API 시작과 이벤트 처리](./script-api-events.mdx)의 실측 예제에서 왔다. 행동 팩은 게임에서 돌리지 않았다 `{문서}`.
+
+```text
+my_oreui_button_rp/
+  manifest.json
+  ui/
+    _global_variables.json
+my_ddui_bp/
+  manifest.json
+  scripts/
+    main.js
+```
+
+`my_oreui_button_rp/manifest.json`:
+
+```json
+{
+  "format_version": 3,
+  "header": {
+    "name": "Ore UI button colors",
+    "description": "Changes light button text colors in JSON UI and Ore UI",
+    "uuid": "78fec73b-e30a-466c-89ed-314440b3c3e1",
+    "version": "1.0.0",
+    "min_engine_version": "1.26.40"
+  },
+  "modules": [
+    { "type": "resources", "uuid": "19419cf9-25ba-4ea5-92ac-2a6e073466d7", "version": "1.0.0" }
+  ],
+  "metadata": { "authors": ["Example"] }
+}
+```
+
+`my_oreui_button_rp/ui/_global_variables.json`: 등록 없이 자동으로 읽힌다(FILE-04). 바닐라 값은 기본과 잠김이 `[0.3, 0.3, 0.3]`, hover와 눌림이 `[1.0, 1.0, 1.0]`이다.
+
+```json
+{
+  "$light_button_default_text_color": [ 1.0, 0.0, 0.0 ],
+  "$light_button_hover_text_color": [ 0.0, 1.0, 0.0 ],
+  "$light_button_pressed_text_color": [ 0.0, 0.0, 1.0 ]
+}
+```
+
+`my_ddui_bp/manifest.json`:
+
+```json
+{
+  "format_version": 2,
+  "header": {
+    "name": "DDUI form example",
+    "description": "Opens a CustomForm when a compass is used",
+    "uuid": "38ead4c8-b15a-404a-bf8b-041bc8f6b178",
+    "version": [1, 0, 0],
+    "min_engine_version": [1, 26, 30]
+  },
+  "modules": [
+    {
+      "type": "script",
+      "language": "javascript",
+      "uuid": "906a5683-3c9b-439b-b394-8b2260229513",
+      "version": [1, 0, 0],
+      "entry": "scripts/main.js"
+    }
+  ],
+  "dependencies": [
+    { "module_name": "@minecraft/server", "version": "2.11.0" },
+    { "module_name": "@minecraft/server-ui", "version": "2.3.0" }
+  ]
+}
+```
+
+`my_ddui_bp/scripts/main.js`:
+
+```javascript
+import { world } from "@minecraft/server";
+import { CustomForm, ObservableBoolean, ObservableString } from "@minecraft/server-ui";
+
+world.afterEvents.itemUse.subscribe(({ source, itemStack }) => {
+  if (itemStack.typeId !== "minecraft:compass") return;
+
+  const musicEnabled = new ObservableBoolean(true, { clientWritable: true });
+  const status = new ObservableString("Music is on");
+  musicEnabled.subscribe(() => {
+    status.setData(musicEnabled.getData() ? "Music is on" : "Music is off");
+  });
+
+  new CustomForm(source, "Game Settings")
+    .closeButton()
+    .label(status)
+    .divider()
+    .toggle("Music Enabled", musicEnabled)
+    .button("Say state", () => world.sendMessage(`Music: ${musicEnabled.getData()}`))
+    .show()
+    .then(() => console.warn(`Closed. Music: ${musicEnabled.getData()}`))
+    .catch((e) => console.error(e, e.stack));
+});
+```
+
+- 토글을 바꾸면 `musicEnabled`가 바뀌고, 그 `subscribe`가 라벨의 `status`를 바꿔 열린 폼의 라벨이 따라 바뀐다. 라벨에는 관찰값 자체를 넘긴다.
+- 버튼 콜백은 누르는 즉시 돌고 폼은 열려 있다.
+- 리소스 팩의 버튼 색이 DDUI 폼 버튼에도 입혀지는지는 재지 않았다. 다리 공급자가 `gameplay.html` 앱 전체를 감싸 DDUI 화면도 받으므로 그렇게 볼 뿐이다 `{코드, 추론}`.
+
+## 꼭 맞춰야 하는 것
+
+리소스 팩(버튼 스타일 다리)
+
+- 넘어가는 정의는 둘뿐이다. `common_buttons.light_text_button`의 하위 컨트롤 `default`, `hover`, `pressed`, `locked`에서 `$new_ui_button_texture`(배경, 나인슬라이스 포함), `$text_color`, `$border_color`를, `common_buttons.focus_border`에서 `texture`를 가져간다. 다른 정의와 속성은 Ore UI에 닿지 않는다(ALT-15).
+- 값은 팩 스택이 합친 JSON UI 정의에서 변수를 끝까지 풀어 얻는다. 그래서 `ui/_global_variables.json`의 `$light_button_*_text_color`나 바닐라 텍스처 `textures/ui/button_borderless_light.png`, `button_borderless_lighthover.png`, `button_borderless_lightpressed.png`를 바꾸면 반영된다(ALT-15).
+- `ui/_global_variables.json`은 그 경로 그대로 두고 `_ui_defs.json`에 등록하지 않는다(FILE-04).
+- 글자색은 0에서 1 사이 `[r, g, b]`다. Ore UI에서 `color: rgb(...)`가 되고, `$border_color`는 테두리 텍스처에 곱하는 색 필터가 된다 `{코드}`.
+- 다리는 게임 중 번들에만 있다. 게임 밖 메뉴 번들은 facet 이름만 선언하고 쓰지 않는다 `{코드}`.
+- 텍스처는 `pack://경로.png`로 요청되고 신뢰하지 않는 서버 팩의 텍스처로도 풀린다(ALT-12). 바닐라 `close_button_default`는 `pack://`로 읽히지 않았고 `_light`는 읽혔다 `{실측}`.
+
+스크립트 DDUI(`CustomForm`)
+
+- `@minecraft/server-ui` 2.1.0 이상이어야 `CustomForm`, `MessageBox`, `ObservableString`, `ObservableNumber`, `ObservableBoolean`, `ObservableUIRawMessage`가 있다. `@minecraft/server`와 짝을 맞춘다(2.11.0 + 2.3.0, 2.10.0 + 2.2.0) `{커뮤니티 확인}`.
+- 생성은 `new CustomForm(player, title)`이고 `show()`에는 인자가 없다. `ActionFormData`의 `.show(player)`와 다르다.
+- 관찰값은 `new ObservableBoolean(값, { clientWritable: true })`처럼 만든다. UI가 값을 바꾸게 하려면 `clientWritable: true`이고, 이 옵션은 만든 뒤 바꿀 수 없다 `{커뮤니티 확인}`.
+- `toggle`은 `ObservableBoolean`, `slider`와 `dropdown`은 `ObservableNumber`, `textField`는 `ObservableString`을 받는다(바닐라 metadata `server-ui-bindings` 2.1.0).
+- 갱신되게 하려면 관찰값 자체를 넘긴다. `obs.getData() + "..."`는 한 번만 평가된다. 라벨 관찰값은 문자열이어야 한다.
+- 관찰값의 자기 `subscribe` 안에서 같은 관찰값에 `setData`하지 않는다. 필요하면 `system.run`으로 감싼다 `{커뮤니티 확인}`.
+- 표시한 뒤에는 요소를 더할 수 없다. 나중에 보일 요소는 미리 만들고 `visible`에 `ObservableBoolean`을 준다. `visible: false`도 레이아웃 자리를 차지한다.
+- 관찰값은 폼에 묶이지 않는다. 여러 플레이어 폼에 같은 관찰값을 주면 값이 함께 바뀌므로 플레이어마다 만든다.
+- 한 플레이어에게 폼은 한 번에 하나다. 닫은 직후 다른 `CustomForm`을 열려면 최소 1틱 미룬다.
+- `§` 색 코드는 `label`, `header`, 제목에서만 된다. 버튼, 토글, 드롭다운 글에서는 되지 않는다 `{커뮤니티 확인}`.
+- `image`와 버튼 이미지는 자기 리소스 팩에 복사한 텍스처를 그 팩의 헤더 UUID와 함께, 확장자까지 적어 쓴다. 바닐라 팩 텍스처 참조는 26.40.30 무렵부터 되지 않는다 `{커뮤니티 확인}`.
+
+직접 패킷을 보내는 서버(DDUI 데이터 통로)
+
+- 화면 열기는 `ClientBoundDataDrivenUIShowScreen`(`ScreenID: "minecraft:custom_form"`), 데이터는 `ClientBoundDataStore`, 닫기는 `ClientBoundDataDrivenUICloseScreen`이다. 클라이언트는 `ServerBoundDataStore`와 `ServerBoundDataDrivenScreenClosed`로 답한다 `{실측, 코드}`.
+- `Change.UpdateCount`는 속성마다 커지기만 하면 된다. `Update.PropertyUpdateCount`는 그 속성의 마지막 `Change.UpdateCount`와 같아야 하고, `Update.PathUpdateCount`만 올린다. 속성 판까지 올린 `Update`는 무시된다 `{실측}`.
+- 한 프레임에 같은 속성을 두 번 바꾸면 클라이언트는 가장 새 값만 준다. 몰리는 갱신은 합치거나 속성을 나눠 보낸다 `{실측}`.
+- `FormID`는 폼마다 새로 쓰고, 닫힘 패킷의 `FormID`가 지금 폼과 같을 때만 닫힘으로 처리한다. 클라이언트는 앞 폼의 닫힘을 새 폼이 열린 뒤에 알린다 `{기록}`.
+- 바닐라 `custom_form` 루트가 읽는 데이터(`title`, `closeButton`, `layout`)의 전체 형식은 이 위키에 정리되어 있지 않다. 폼을 띄우기만 할 서버는 바닐라 폼 패킷을 쓴다.
+
+26.63 이하 클라이언트에서 페이지를 바꿀 때만
+
+- 신뢰되는 팩만 Ore UI 파일을 대신한다. 평문 팩은 신뢰되지 않고, 서버가 아무 32바이트 키로 암호화해 보낸 팩이나 루트에 0바이트 `content.zipe`를 둔 로컬 팩이 신뢰되었다. 팩 UUID와 서명은 보지 않는다(ALT-11) `{실측, 코드}`.
+- 팩 안 위치는 `hbui/<파일>`이다. `gameplay.html`에 적는 바닐라 번들 이름의 해시는 판과 플랫폼마다 다르므로 설치본 `data/gui/dist/hbui/gameplay.html`에서 맞춘다. 틀리면 게임 중 Ore UI 전체가 뜨지 않는다.
+- 팩 파일을 고치면 팩 `version`을 올린다. 같은 UUID와 버전이면 클라이언트가 받아 둔 것을 쓴다.
+- Gameface는 브라우저가 아니다. 일반 `div`에 `click`이 오지 않아 `mousedown`을 쓰고, `fetch`와 외부 HTTP 요청, `@media`, 그리드, `<audio>`, 캔버스(`getContext`)가 없다. 단축 속성 안의 `calc()`와 CSS 변수는 무시된다.
+- 크기는 `rem`으로 쓴다. 페이지의 `html` 글자 크기가 5 x GUI 배율(px)이라 1 GUI 픽셀은 `0.2rem`이다. 텍스처는 `pack://경로.png?filtering=point`로 흐리지 않게 그린다.
+- 아이템 아이콘은 `geo-item://<바닐라 이름>?width=&height=`이고 이름에 `:`를 넣지 않는다. 커스텀 아이템과 블록은 `bag`에 URL 인코딩한 `{"#item_id_aux": 런타임 ID x 65536 + 메타}`를 준다 `{실측}`.
+
+## 자주 틀리는 것
+
+| 증상 | 원인 | 고치는 법 |
+| --- | --- | --- |
+| 팩의 `hbui/*.css`나 `gameplay.html`이 쓰이지 않는다 | 26.64부터 리소스 팩의 Ore UI 접근이 막혔다. 그 전 판에서는 평문 팩이 신뢰되지 않았다 | 버튼 다리와 텍스처로 할 수 있는 만큼만 바꾸고, 나머지는 JSON UI 화면을 고친다(ALT-11, ALT-15) |
+| `ddui/root/custom_form.json`을 넣어도 폼 모양이 그대로다 | DDUI 레이아웃은 내장 팩에서만 읽는다 | `CustomForm` 요소로 구성하거나 JSON UI 서버 폼을 재스킨한다(ALT-16) |
+| JSON UI 화면 수정이 어떤 화면에서 안 보인다 | 그 화면이 Ore UI로 열렸다 | JSON UI 쪽 패널을 `ignored: true`로 숨겨 보고, 화면이 그대로면 Ore UI다(ALT-13) |
+| 다른 색 변수(`$title_text_color` 등)를 바꿔도 Ore UI가 그대로다 | 다리는 두 정의만 넘긴다 | `light_text_button`과 `focus_border`가 쓰는 값만 바꾼다(ALT-15) |
+| 메뉴(게임 밖) Ore UI 버튼은 바뀌지 않는다 | 메뉴 번들에는 다리가 없다 | 바꿀 수 없다 |
+| `Could not find export 'CustomForm'` | `@minecraft/server-ui`가 2.1.0보다 낮다 | 2.1.0 이상과 맞는 `@minecraft/server`로 올린다 |
+| `Invalid constructor called` 또는 `not a function` | 26.30 이전의 `CustomForm.create(...)`와 지금의 `new CustomForm(...)`을 바꿔 썼다 | 지금 판은 `new CustomForm(player, title)` |
+| 라벨이 `[object Object]`이거나 바뀌지 않는다 | 관찰값을 문자열과 이어 붙였거나 `getData()` 결과를 넘겼다 | 문자열 관찰값 하나를 따로 두고 `subscribe`에서 갱신한다 |
+| `Unexpected data type ... Expected string and received number` | 라벨에 숫자 관찰값을 줬다 | 문자열 관찰값을 쓴다 |
+| `cannot show form because another is open` | 앞 폼을 닫은 같은 틱에 새 폼을 열었다 | `system.runTimeout`으로 1틱 이상 미루거나 한 폼 안에서 `visible`로 페이지를 바꾼다 |
+| 폼이 뜨지 않는다 | 다른 UI가 열려 있다(`DataDrivenScreenClosedReason.UserBusy`) | 결과의 사유를 보고 지연 뒤 다시 연다 |
+| 폼 이미지가 비어 있다 | 바닐라 팩 텍스처를 참조했다 | 자기 리소스 팩에 복사하고 그 팩 UUID를 준다 |
+| 서버가 보낸 경로 갱신(`Update`)이 반영되지 않는다 | `PropertyUpdateCount`를 갱신마다 올렸다 | 마지막 `Change.UpdateCount`와 같게 둔다 |
+| 새 폼이 열리자마자 닫힘 처리된다 | 앞 폼의 늦은 닫힘 패킷을 새 폼의 닫힘으로 받았다 | 닫힘 패킷의 `FormID`가 지금 폼일 때만 처리한다 |
+| Dragonfly 서버에서 접속이 끊긴다 | 열지 않은 `FormID`에 데이터가 든 `ModalFormResponse`가 왔다 | 화면 종류마다 열고 닫아도 접속이 남는지 게임에서 확인한다 |
+| (26.63 이하) 게임 중 Ore UI 전체가 뜨지 않는다 | `gameplay.html`의 바닐라 번들 이름(해시)이 그 판, 그 플랫폼과 다르다 | 설치본의 `gameplay.html`에서 이름을 다시 맞춘다 |
+
+## 버전 조건
+
+- 26.64부터 리소스 팩은 Ore UI 파일을 바꿀 수 없다. 서버가 암호화해 보낸 팩과 `content.zipe` 팩 모두 해당한다(ALT-11). 26.64 이후 판의 판정 방식은 분석하지 않았다.
+- 버튼 스타일 다리와 `pack://` 텍스처는 Windows 1.26.52에서 잰 결과이고 26.64에서 다시 시험하지 않았다. 지금 판에서 쓰기 전에 아래 확인 방법으로 본다.
+- DDUI는 26.30(`@minecraft/server-ui` 2.1.0)에 정식이 되었다. 그 전 판은 Beta APIs와 `CustomForm.create(...)` 형태였다. 26.60에서 `@minecraft/server` 2.11.0과 `@minecraft/server-ui` 2.3.0이 정식이다.
+- 26.70 프리뷰: `CustomForm.multiButtonRow`가 `@minecraft/server-ui` 2.4.0 정식이 되었고 2.5.0-beta에서 `CustomForm` 생성자가 `options` 인자를 받는다. `CustomFormOptions.useNewUI`는 internal과 alpha 바인딩에만 있어 일반 제작자는 쓸 수 없다 `{문서}`.
+- 27.0.20 프리뷰에서 Ore UI 파일이 `gui/dist/hbui`에서 새 `ore-ui` 폴더로 옮겨졌다는 보고가 있다. 이 위키는 그 설치본을 열어 보지 않았다.
+
+## 확인 방법
+
+1. 리소스 팩을 `development_resource_packs`에, 행동 팩을 `development_behavior_packs`에 넣는다. 처음 넣었으면 게임을 다시 켠다. 치트를 켠 월드의 편집 화면에서 두 팩을 켠다(DBG-18).
+2. 설정의 크리에이터 항목에서 Content Log GUI를 켠다(DBG-01). 행동 팩의 모듈 버전 오류는 월드 로드 때 나온다.
+3. 일시정지 화면을 연다. JSON UI 버튼 글자가 빨강이고 hover에서 초록이면 리소스 팩이 읽힌 것이다.
+4. `/kill`로 사망 화면을 연다. 이 화면은 Ore UI다. 버튼 글자가 빨강이고 hover에서 초록이면 다리가 동작한다. 바닐라 색이면 이 판에서 다리가 막혔거나 화면이 다른 경로로 그려진 것이다.
+5. 리스폰한 뒤 나침반을 쓴다. `CustomForm`이 열리고, 토글을 끄면 라벨이 `Music is off`로 바뀌고, Say state를 누르면 채팅에 값이 나와야 한다. 폼 버튼 글자색도 본다.
+6. 폼을 닫으면 콘텐츠 로그에 `Closed. Music: ...`가 찍힌다. 폼이 뜨지 않으면 로그에서 `Could not find export`, 버전 오류, `cannot show form`을 찾는다.
+7. 어떤 화면이 Ore UI인지 모르면 그 화면의 JSON UI 패널을 `ignored: true`로 숨긴 팩을 켠다. 화면이 그대로 보이면 Ore UI다(ALT-13).
+
+## 더 읽을 곳
+
+- [Ore UI 개요](../ore-ui/overview.mdx): [결론표](../ore-ui/overview.mdx#결론표), [평문 팩이 Ore UI에 닿는 세 통로](../ore-ui/overview.mdx#평문-팩이-ore-ui에-닿는-세-통로)
+- [로딩 경로와 신뢰 판정](../ore-ui/loading-paths.mdx): [탐침 팩과 결과](../ore-ui/loading-paths.mdx#탐침-팩과-결과-실측), [규칙 요약](../ore-ui/loading-paths.mdx#6-규칙-요약). NB-17, NB-18, NB-19, NB-20
+- [Ore UI 페이지 바꾸기](../ore-ui/modifying-pages.mdx#6-팩에서-바꿀-수-없는-것)
+- [페이지 환경](../ore-ui/page-environment.mdx): [불러올 수 있는 리소스](../ore-ui/page-environment.mdx#1-페이지가-불러올-수-있는-리소스-실측), [기기와 판에 묶인 것](../ore-ui/page-environment.mdx#7-기기와-판에-묶인-것-기록)
+- [서버 주도 DDUI 가이드](../ore-ui/ddui-server-guide.mdx): [공식 DDUI](../ore-ui/ddui-server-guide.mdx#1-공식-ddui스크립트-문서), [패킷](../ore-ui/ddui-server-guide.mdx#4-패킷-실측-코드), [데이터 저장소 쓰기 규칙](../ore-ui/ddui-server-guide.mdx#5-데이터-저장소-쓰기-규칙-실측)
+- [서버 주도 Ore UI 화면 운영 노트](../ore-ui/server-case.mdx#8-지킬-것)
+- [아이콘(geo-item)과 컨테이너 UI](../ore-ui/geo-item-and-containers.mdx): NB-21, NB-22
+- [마인크래프트 UI 스타일 지침](../ore-ui/style.mdx): [단위](../ore-ui/style.mdx#2-단위), [Gameface에서 지킬 것](../ore-ui/style.mdx#7-gameface에서-지킬-것)
+- [Ore UI 엔진 발견](../internals/ore-ui-engine-findings.mdx)
+- [JSON UI가 맞지 않을 때](../json-ui/alternatives.mdx#ore-ui-화면): ALT-11, ALT-12, ALT-13, ALT-15, ALT-16
+- [server-ui, server-net, server-admin, GameTest](../scripting/server-net-and-admin.mdx): DDUI 커뮤니티 노트
+- [서버 폼 API와 폼 종류](../server-ui/modal-forms.mdx#9-모듈-판과-클라이언트-바인딩): 모듈 판별 `CustomForm` 멤버
+- [파일과 정의](../json-ui/files-and-definitions.mdx#파일-등록과-로드): FILE-04
+- [디버깅, 검증, 버전 관리](../json-ui/debugging-and-versions.mdx#로그-읽기): DBG-01, DBG-18

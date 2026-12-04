@@ -1,0 +1,242 @@
+---
+title: Script API 시작과 이벤트 처리
+description: 행동 팩에 스크립트 모듈을 넣고 이벤트를 구독해 월드를 바꾸고, 커스텀 커맨드와 동적 속성을 쓰고, 오류를 찾는 데 필요한 것을 한 페이지에 모은 가이드
+sidebar_position: 10
+sources:
+  - private-research
+  - ms-learn
+  - bedrock-wiki
+  - bedrock-samples
+---
+
+행동 팩(BP)에 JavaScript를 넣어 이벤트에 반응하고 월드, 엔티티, 플레이어를 바꾸는 작업이다. 스크립트는 manifest의 `script` 모듈 하나가 가리키는 entry 파일에서 시작하고, 게임은 매 틱(1/20초)마다 스크립트 틱을 한 번 돌린다. 이 위키의 규칙 ID는 JSON UI만 다루므로 이 가이드의 항목에는 규칙 ID가 없고, 신뢰도는 항목 끝의 [검증 수준 표기](../index.mdx#검증-수준-표기)로 판단한다.
+
+## 언제 쓰나
+
+| 하려는 일 | 이 가이드의 방법 | 맞지 않으면 |
+| --- | --- | --- |
+| 플레이어 행동(아이템 사용, 블록 파괴, 입장)에 반응해 월드를 바꾼다 | `world.afterEvents`를 구독하고 콜백에서 바로 쓴다 | - |
+| 행동을 막거나 피해량을 바꾼다 | `world.beforeEvents`에서 `event.cancel = true`나 쓰기 가능한 필드를 쓰고, 나머지 월드 변경은 `system.run`으로 미룬다 | after 이벤트는 취소할 수 없다 |
+| 플레이어가 치는 명령을 받는다 | `system.beforeEvents.startup`에서 커스텀 커맨드를 등록한다 | 채팅 가로채기(`chatSend`)는 beta 전용이다 |
+| 주기적으로 검사하거나 큰 작업을 나눈다 | `system.runInterval`, `system.runJob` | 이동, 점프, 수면 시작 같은 이벤트는 없으므로 폴링한다 |
+| 값을 월드에 남긴다 | 동적 속성(`setDynamicProperty`) | ItemStack 자체나 엔티티는 동적 속성에 넣을 수 없다. 구조물 저장을 쓴다([알려진 제한과 우회법](../scripting/pitfalls.mdx#알려진-제한과-우회법)) |
+| 값을 화면(HUD, 폼)에 그린다 | 이 가이드로는 부족하다 | [HUD에 서버 데이터 표시하기](./hud-server-data.mdx), [서버 폼 재스킨하기](./reskin-server-form.mdx), [Ore UI 페이지 바꾸기와 서버 DDUI](./ore-ui-ddui.mdx) |
+| 리소스 팩만으로 로직을 돌린다 | 안 된다. 리소스 팩에는 `scripts` 폴더를 둘 수 없다 | 행동 팩을 함께 만든다 |
+| Realms나 로컬 월드에서 HTTP를 쓴다 | 안 된다. `@minecraft/server-net`은 BDS 전용이다 | [server-ui, server-net, server-admin, GameTest](../scripting/server-net-and-admin.mdx) |
+| 다른 애드온의 스크립트를 부른다 | import할 수 없다. 팩마다 런타임이 따로다 | `system.sendScriptEvent`와 `system.afterEvents.scriptEventReceive` |
+
+## 최소 예제
+
+나침반을 쓸 때마다 그 플레이어의 횟수를 플레이어 동적 속성에 1 올리고, `ActionFormData` 폼으로 보여 주는 행동 팩이다. 두 번째 버튼은 횟수를 지운다. `scripts/main.js`와 의존성 짝은 [동적 속성 예제](../scripting/dynamic-properties-and-storage.mdx#예제-플레이어별-횟수를-폼에-보이기)를 그대로 옮겼고(2026-11-27 Windows 1.26.65 실측: 1, 2, 지운 뒤 1), manifest의 나머지는 그 예제가 따른 [Script API 개요의 최소 예제](../scripting/overview-and-modules.mdx#최소-동작-예제)다.
+
+```text
+my_script_pack/
+  manifest.json
+  scripts/
+    main.js
+```
+
+`manifest.json`: `format_version` 2라서 `header`와 모듈의 `version`, `min_engine_version`은 배열이다. 의존성 `version`은 manifest 형식과 무관하게 늘 문자열이다. UUID 두 개는 팩마다 새로 만든다.
+
+```json
+{
+  "format_version": 2,
+  "header": {
+    "name": "My Script Pack",
+    "description": "Compass use counter",
+    "uuid": "2527cbd4-ce3c-415f-9db5-85cc679d762e",
+    "version": [1, 0, 0],
+    "min_engine_version": [1, 21, 100]
+  },
+  "modules": [
+    {
+      "type": "script",
+      "language": "javascript",
+      "uuid": "c2e58bd1-8cd5-4a4a-906e-35dca793ad84",
+      "version": [1, 0, 0],
+      "entry": "scripts/main.js"
+    }
+  ],
+  "dependencies": [
+    { "module_name": "@minecraft/server", "version": "2.7.0" },
+    { "module_name": "@minecraft/server-ui", "version": "2.0.0" }
+  ]
+}
+```
+
+`scripts/main.js`:
+
+```javascript
+import { world } from "@minecraft/server";
+import { ActionFormData } from "@minecraft/server-ui";
+
+const USES_KEY = "wiki:compass_uses";
+
+world.afterEvents.itemUse.subscribe(({ source, itemStack }) => {
+  if (itemStack.typeId !== "minecraft:compass") return;
+
+  const uses = (source.getDynamicProperty(USES_KEY) ?? 0) + 1;
+  source.setDynamicProperty(USES_KEY, uses);
+
+  new ActionFormData()
+    .title("Compass counter")
+    .body(`You have used the compass ${uses} times.`)
+    .button("Close")
+    .button("Reset count")
+    .show(source)
+    .then((r) => {
+      if (r.canceled) return;
+      if (r.selection === 1) source.setDynamicProperty(USES_KEY, undefined);
+    })
+    .catch((e) => {
+      console.error(e, e.stack);
+    });
+});
+```
+
+- 구독은 모듈 최상위에서 해도 된다. 폼 `show`는 월드를 바꾸는 호출이라 after 이벤트인 `itemUse`에서 연다.
+- 동적 속성은 선언 없이 쓰고, 없는 키는 `undefined`라 `?? 0`으로 읽는다. 값을 `undefined`로 주면 지워진다.
+- 횟수는 폼을 열기 전에 올리므로, 다른 UI가 열려 있어 폼이 `UserBusy`로 취소돼도 횟수는 오른다.
+- 블록이나 아이템을 정의하는 팩이면 `modules`에 `data` 모듈을 함께 둔다. 한 팩에 `data`와 `resources`는 같이 둘 수 없다.
+
+### 같은 팩에 더하는 다른 형태
+
+before 이벤트에서 쓰기를 미루는 형태(공식 문서 예, [흔한 실수 5가지](../scripting/pitfalls.mdx#흔한-실수-5가지)):
+
+```javascript
+world.beforeEvents.playerInteractWithBlock.subscribe((e) => {
+  const p = e.player;
+  system.run(() => { if (p.isValid) p.setOnFire(5); });
+});
+```
+
+취소는 이벤트 객체에 직접 쓴다.
+
+```javascript
+world.beforeEvents.playerBreakBlock.subscribe((event) => {
+  if (event.block.typeId === "minecraft:bedrock") event.cancel = true;
+});
+```
+
+구독 해제에는 `subscribe`가 돌려준 같은 참조가 필요하다.
+
+```javascript
+const handler = world.afterEvents.playerSpawn.subscribe((e) => { /* ... */ });
+world.afterEvents.playerSpawn.unsubscribe(handler);
+```
+
+월드 접근은 `worldLoad` 안에서 시작하고, 등록(커스텀 커맨드, 커스텀 컴포넌트)은 `startup`에서만 한다.
+
+```javascript
+system.beforeEvents.startup.subscribe((init) => {
+  // 레지스트리 등록만 한다
+});
+
+world.afterEvents.worldLoad.subscribe(() => {
+  world.sendMessage("World loaded");
+});
+```
+
+커스텀 커맨드(공식 문서의 등록 예를 줄인 것, 게임에서 돌리지 않았다). 권한 열거형은 바닐라 metadata(`server-bindings` 2.10.0)의 이름 `CommandPermissionLevel`을 쓴다.
+
+```javascript
+import { system, CommandPermissionLevel, CustomCommandStatus } from "@minecraft/server";
+
+system.beforeEvents.startup.subscribe((init) => {
+  init.customCommandRegistry.registerCommand(
+    {
+      name: "wiki:uses",
+      description: "Show compass uses",
+      permissionLevel: CommandPermissionLevel.Any,
+      cheatsRequired: false,
+    },
+    (origin) => {
+      const uses = origin.sourceEntity?.getDynamicProperty("wiki:compass_uses") ?? 0;
+      return { status: CustomCommandStatus.Success, message: `Compass uses: ${uses}` };
+    }
+  );
+});
+```
+
+콜백은 restricted execution이다. 동적 속성 읽기는 되는 범위로 보지만 `{추론}`, 월드를 바꾸는 일은 `system.run`으로 미룬다.
+
+## 꼭 맞춰야 하는 것
+
+- `modules`의 스크립트 모듈은 `"type": "script"`, 소문자 `"language": "javascript"`, 실제 파일을 가리키는 `"entry"`를 가진다. entry 파일이 없거나 비면 "could not load main"이다.
+- 한 팩에 스크립트 모듈은 하나다. 둘을 적으면 `skipped, only one script module allowed per pack` 경고와 함께 첫 모듈만 로드된다 `{실측}`.
+- `dependencies`는 최상위 배열이다. `modules` 안에 넣지 않는다.
+- 스크립트 모듈 의존성 항목은 `module_name`과 `version`만 쓴다. 같은 항목에 팩 `uuid`를 함께 적지 않는다. UUID로 쓴 의존성은 deprecated 경고를 낸다 `{실측}`.
+- 의존성 `version`은 늘 점으로 구분한 문자열이다(`"2.7.0"`). `"*"`는 안정판에서 무효다.
+- `format_version` 2는 `header`와 모듈 `version`, `min_engine_version`을 배열로, 3은 문자열로 쓴다. 섞으면 `TypeError: cannot read property 'startup' of undefined`가 날 수 있다. format 3은 `metadata.authors`가 사실상 필수다.
+- `min_engine_version`은 출시된 버전이다. 게임보다 높거나 아직 나오지 않은 값이면 팩이 가져와지지 않는다. 핫픽스 번호 없이 0으로 끝나는 값(`[1, 26, 10]`)을 쓴다.
+- 버전 접미사가 `beta`이거나 major가 0이면 월드에 Beta APIs 실험이 켜져 있어야 한다. `internal` 접미사는 일반 팩에서 거부된다 `{코드}`.
+- `@minecraft/server`와 `@minecraft/server-ui`는 짝을 맞춘다. 동작한 짝: 2.7.0 + 2.0.0(이 예제), 2.10.0 + 2.2.0(26.50), 2.11.0 + 2.3.0(26.60 이후 최신 안정) `{커뮤니티 확인}`.
+- 팩과 모듈 UUID는 업데이트해도 바꾸지 않고 `header.version`만 올린다. 동적 속성은 스크립트 모듈 UUID별로 격리되어, UUID를 바꾸면 이전 값이 보이지 않는다.
+- 게임은 `.js`만 실행한다. TypeScript는 JS로 컴파일하고 entry는 컴파일된 파일을 가리킨다.
+- import는 상대 경로에 `.js` 확장자까지 쓴다. `.json` import, 폴더 import, 다른 애드온의 스크립트 import는 안 된다.
+- 모듈 최상위는 early execution이다. 이벤트 구독과 `system.run` 계열은 되지만 `world.getDimension`, `world.getAllPlayers`, 동적 속성 쓰기, 폼 생성은 실패한다. `world.afterEvents.worldLoad`나 `system.run` 안으로 옮긴다.
+- before 이벤트 콜백과 커스텀 커맨드 콜백은 restricted execution이다. 읽기와 `world.sendMessage`, `setDynamicProperty`는 되고, 월드를 바꾸는 호출은 `system.run(() => { ... })`으로 미룬 뒤 그 안에서 `isValid`를 다시 본다.
+- 취소는 `event.cancel = true`로 쓴다. `({ cancel }) => { cancel = true }`는 사본만 바꾼다. `cancel`은 콜백을 끝내지 않으므로 뒤 코드를 건너뛰려면 `return`한다.
+- 미룬 `system.run` 콜백 안에서는 이미 이벤트가 끝났으므로 취소할 수 없다.
+- 콜백은 이벤트 객체 하나를 받는다. 이름은 이벤트마다 다르다(`itemUse`는 `source`, `entityHurt`는 `hurtEntity`).
+- 커스텀 커맨드는 `system.beforeEvents.startup`에서만 등록하고, 이름에 네임스페이스(`ns:cmd`)를 붙인다. 열거형은 `registerEnum`을 먼저 부르고 매개변수 `name`을 열거형 이름과 같게 한다.
+- 커스텀 커맨드 콜백은 동기적으로 `{ status, message }`나 `undefined`를 돌려준다. async 콜백은 안 된다. `message`는 문자열이다.
+- `cheatsRequired`의 기본값은 참이라, 치트 없는 월드와 Realms에서 커맨드가 보이지 않는다 `{커뮤니티 확인}`.
+- 동적 속성 값은 `boolean`, `number`, `string`, `Vector3`다. 객체는 `JSON.stringify`로 바꾼다. 문자열 하나는 32,767바이트까지다.
+- ItemStack은 사본이다. `setLore`, `setDynamicProperty` 뒤에 `container.setItem(slot, item)`으로 되돌려 써야 남는다.
+
+## 자주 틀리는 것
+
+| 증상 | 원인 | 고치는 법 |
+| --- | --- | --- |
+| 스크립트가 전혀 돌지 않고 로그도 없다 | 최상위 예외(잘못된 import 경로, 문법 오류)로 entry가 조용히 멈췄다 | entry 맨 위에 `console.warn`을 두어 실행 여부를 보고, import 경로를 고친다 |
+| `requested invalid version [...] of [@minecraft/server]` | 이 게임에 없는 모듈 버전이다 | 같은 로그의 `Available versions:` 목록에서 고른다 |
+| `requesting dependency on beta APIs [...], but the Beta APIs experiment is not enabled.` | beta 버전이나 `"beta"`를 썼는데 실험이 꺼졌다 | 월드 생성 때 Beta APIs를 켜거나 stable 버전을 쓴다 |
+| `version conflict for module [@minecraft/server-bindings]` | server와 server-ui 버전 짝이 맞지 않는다 | 위 짝 가운데 하나로 맞춘다 |
+| `cannot read property 'subscribe' of undefined` | 이름이 바뀌었거나 없어진 이벤트, 또는 stable 모듈에서 beta 전용 이벤트(`chatSend`)를 썼다 | [마이그레이션 표](../scripting/events.mdx#이름이-바뀌거나-사라진-이벤트-마이그레이션-표)에서 새 이름을 찾는다 |
+| `Native function [...] cannot be used in restricted execution.` | before 이벤트나 커맨드 콜백에서 월드를 바꿨다 | `system.run`으로 미룬다 |
+| `Native function [...] cannot be used in early execution.` | 모듈 최상위나 `startup`에서 월드에 접근했다 | `worldLoad` 안이나 `system.run` 안으로 옮긴다 |
+| `Could not find export '...'` | 인터페이스(`Vector3`, `StartupEvent` 등)를 `.js`에서 import했다(26.40 이후), 또는 모듈 버전이 너무 낮다 | 타입 전용 이름은 import하지 않는다. 모듈 버전을 올린다 |
+| 새로 만든 파일이 `Import not found` | `/reload`는 새 파일을 읽지 않는다 | 월드에 다시 들어가거나 게임을 다시 켠다 |
+| 업데이트 뒤 동적 속성이 사라졌다 | 팩이나 모듈 UUID를 바꿨다 | 원래 UUID로 되돌리면 다시 보인다. 업데이트는 `version`만 올린다 |
+| `Maximum string size exceeded` | 동적 속성 문자열이 32,767바이트를 넘었다 | 여러 키로 나눈다 |
+| 아이템 lore나 동적 속성이 남지 않는다 | ItemStack 사본만 고쳤다 | `container.setItem(slot, item)`으로 되돌려 쓴다 |
+| `playerInteractWithBlock` before에서 아이템이 두 번 쓰인다 | 누르고 있는 동안 반복해서 발생한다 | `if (!event.isFirstEvent) return;` |
+| `playerJoin`에서 플레이어 객체가 없다 | `playerJoin`은 id와 이름뿐이다 | `playerSpawn`의 `initialSpawn`을 쓰고, 메시지와 폼은 지연 뒤 `isValid`를 본다 |
+| 커스텀 커맨드가 목록에 없다 | `cheatsRequired` 기본값 참, 또는 Realms에서 `Admin` 이상을 썼다 | `cheatsRequired: false`, Realms는 `GameDirectors` |
+| `cannot change parameters ... during reload` | 커맨드 매개변수를 바꾸고 `/reload`했다 | 월드를 완전히 다시 연다 |
+| `console.log`가 보이지 않는다 | GUI Log Level이 Warn이다 | `console.warn`을 쓰거나 레벨을 Info로 둔다 |
+| `InternalError: interrupted`로 스크립트가 멈춘다 | 한 틱의 긴 동기 작업에 watchdog이 걸렸다 | `system.runJob`으로 나누고 핫 루프의 로그와 할당을 줄인다 |
+| `/reload` 뒤 `Native class [...] not registered for JSClassID` | 낡은 문맥이 남았다 | `/reload all`을 쓰거나 다시 들어간다 |
+| TypeScript 출력이 `ReferenceError: 'exports' is not defined` | `module`이 `nodenext`라 CommonJS로 나왔다 | `module`을 `es2020`류로 둔다 |
+
+## 버전 조건
+
+- Windows 1.26.65.1 클라이언트의 `@minecraft/server` 최신 stable은 `2.11.0`, beta는 `2.12.0-beta`다 `{코드}`. 짝이 되는 `@minecraft/server-ui`는 `2.3.0` stable, `2.4.0-beta`다.
+- 의존성 `"version": "beta"`는 그 게임의 최신 beta로 풀린다. 업데이트마다 번호를 고치지 않아도 되지만 Beta APIs 실험이 필요하고 API가 바뀌면 깨진다. 고정한 `x.y.z-beta.*`는 업데이트마다 깨진다.
+- `3.0.0-alpha`는 실험을 모두 끈 월드에서도 로드됐다 `{실측}`. 최신 2.x beta와 같은 내용이라고 단정할 수 없으므로 출시 팩에는 stable을 쓴다.
+- 2.0.0부터 모듈 최상위가 early execution이고 `worldInitialize`가 없다(`startup`과 `worldLoad`). 1.x 문서와 AI가 만든 코드는 `runCommandAsync`, `isValid()`, `world.events` 같은 옛 API를 쓴다.
+- 26.70 프리뷰에는 `@minecraft/server` `2.12.0-rc`와 `2.13.0-beta`가 있고, 커스텀 커맨드 결과의 `message`가 RawMessage를 받는다. npm의 `beta` 태그는 안정판 게임의 beta를 가리키므로 프리뷰 타입은 `npm i @minecraft/server@2.13.0-beta.1.26.70-preview.26`처럼 전체 버전을 적는다.
+- 블록 동적 속성은 블록 JSON `format_version` 1.26.50과 `"minecraft:block_entity": {"dynamic_properties": true}`가 있어야 한다.
+
+## 확인 방법
+
+1. 팩을 `development_behavior_packs`에 넣고 월드 편집 화면의 행동 팩 목록에서 켠다. beta 버전을 쓰면 월드 생성 때 Beta APIs도 켠다.
+2. 설정의 크리에이터 항목에서 Content Log GUI와 Content Log File을 켜고 GUI Log Level을 Info로 둔다. 파일은 `%APPDATA%\Minecraft Bedrock\logs\`(프리뷰는 `Minecraft Bedrock Preview`)에 남는다.
+3. 월드에 들어가 로그를 본다. 버전, 의존성, 모듈 오류는 월드 로드 때 나온다. 아무것도 없으면 entry 맨 위의 `console.warn`이 찍히는지 본다.
+4. 예제라면 나침반을 쓴다. 폼에 1이 보이고, 다시 쓰면 2, Reset count 뒤 다시 쓰면 1이다.
+5. 기존 파일을 고쳤으면 `/reload`로 스크립트만 다시 읽는다. 파일을 새로 만들거나 manifest를 바꿨으면 월드에 다시 들어가거나 게임을 다시 켠다.
+6. 오류가 어느 줄인지 모르면 VS Code 확장 Minecraft Bedrock Edition Debugger(`mojang-studios.minecraft-debugger`)로 붙는다. `launch.json`의 `targetModuleUuid`는 스크립트 모듈 UUID, 포트는 19144이고, 게임에서 `/script debugger connect`를 친다. Windows는 루프백 예외가 한 번 필요하다.
+7. 렉이 의심되면 `/script profiler start`, 몇 분 플레이, `/script profiler stop` 순으로 `.cpuprofile`을 만들어 VS Code로 연다.
+
+## 더 읽을 곳
+
+- [Script API 개요와 실행 모델](../scripting/overview-and-modules.mdx): [실행 권한 3종](../scripting/overview-and-modules.mdx#실행-권한-3종), [틱 모델과 `system.run` 계열](../scripting/overview-and-modules.mdx#틱-모델과-systemrun-계열), [Scripting V2의 시작 흐름](../scripting/overview-and-modules.mdx#scripting-v2의-시작-흐름), [매니페스트 구성](../scripting/overview-and-modules.mdx#매니페스트-구성), [파일 구성과 import](../scripting/overview-and-modules.mdx#파일-구성과-import), [Watchdog](../scripting/overview-and-modules.mdx#watchdog)
+- [모듈 버전과 beta, 버전별 변화](../scripting/versions-and-beta.mdx): [매니페스트에서 버전 지정](../scripting/versions-and-beta.mdx#매니페스트에서-버전-지정), [버전별 변화](../scripting/versions-and-beta.mdx#버전별-변화)
+- [이벤트와 전투](../scripting/events.mdx): [필터와 구독 해제](../scripting/events.mdx#필터와-구독-해제), [플레이어 입장 처리](../scripting/events.mdx#플레이어-입장-처리), [마이그레이션 표](../scripting/events.mdx#이름이-바뀌거나-사라진-이벤트-마이그레이션-표)
+- [커스텀 커맨드](../scripting/commands.mdx): [권한 수준](../scripting/commands.mdx#권한-수준), [권한 문제](../scripting/commands.mdx#권한-문제)
+- [동적 속성과 데이터 저장](../scripting/dynamic-properties-and-storage.mdx#동적-속성dynamic-property)
+- [디버깅, 성능, 도구](../scripting/debugging-and-tooling.mdx): [콘텐츠 로그와 console](../scripting/debugging-and-tooling.mdx#콘텐츠-로그와-console), [VS Code 디버거](../scripting/debugging-and-tooling.mdx#vs-code-디버거), [프로파일러](../scripting/debugging-and-tooling.mdx#프로파일러)
+- [패턴 레시피, 알려진 제한, 미해결 질문](../scripting/pitfalls.mdx#알려진-제한과-우회법)
+- [manifest.json](../basics/manifest.mdx): [스크립트 모듈 의존성 버전](../basics/manifest.mdx#스크립트-모듈-의존성-버전), [format_version 2와 3 차이](../basics/manifest.mdx#format_version-2와-3-차이), [min_engine_version](../basics/manifest.mdx#min_engine_version)
+- [서버 폼 API와 폼 종류](../server-ui/modal-forms.mdx): 폼 응답과 `UserBusy`
