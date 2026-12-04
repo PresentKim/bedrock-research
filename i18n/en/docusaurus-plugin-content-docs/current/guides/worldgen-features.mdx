@@ -26,7 +26,7 @@ Add-on worldgen splits into two systems. A feature decides "what to place and ho
 
 ## Minimal example
 
-A behavior pack that adds one ore and one jigsaw structure. The feature rule and the jigsaw structure file are taken from the examples in [worldgen section 1](../content/worldgen-and-features.mdx#1-concept-and-minimal-example) and [section 8](../content/worldgen-and-features.mdx#height-projection-terrain-adaptation); the ore feature follows the shape of the MS Learn `minecraft:ore_feature` example; the template pool and structure set are written from the field tables of the MS Learn jigsaw reference and the rules in [Files and minimal setup](../content/worldgen-and-features.mdx#files-and-minimal-setup). There is no record of running these files together in game. The name part of each identifier matches its file name (required for the feature rule, a safe choice for the others).
+A behavior pack that adds one ore and one jigsaw structure. The feature rule and the jigsaw structure file are taken from the examples in [worldgen section 1](../content/worldgen-and-features.mdx#1-concept-and-minimal-example) and [section 8](../content/worldgen-and-features.mdx#height-projection-terrain-adaptation); the ore feature follows the shape of the MS Learn `minecraft:ore_feature` example; the template pool and structure set are written from the field tables of the MS Learn jigsaw reference and the rules in [Files and minimal setup](../content/worldgen-and-features.mdx#files-and-minimal-setup). A pack with these files verbatim (the `.mcstructure` was a 5x4x5 oak plank hut generated as NBT) worked on Windows 1.26.65 `{measured}`: `/place feature wiki:my_ore_feature` placed 9 diamond blocks (with the x, z +8 offset, [How to check](#how-to-check) step 3), `/place structure wiki:hut` placed the whole hut, and `/locate structure wiki:hut` found a naturally generated hut 705 blocks away. The name part of each identifier matches its file name (required for the feature rule, optional for the others).
 
 ```text
 my_worldgen_bp/
@@ -191,9 +191,10 @@ my_worldgen_bp/
 
 - Features, feature rules, structures and jigsaw files all go in the BP. In the RP they fail silently.
 - Folder names: `features/`, `feature_rules/`, `structures/`, `worldgen/structures/`, `worldgen/structure_sets/` (plural), `worldgen/template_pools/`, `worldgen/processors/`. `world_gen`, `worldgen/jigsaw_structures` and singular `structure_set` do not work.
-- The feature rule file name equals the name part of its identifier (MCPE-242144). For feature file names, one answer says there is no rule and another says they must match, so match them `{conflict}`.
+- The feature rule file name equals the name part of its identifier (MCPE-242144). When they differ, the Content Log shows `[FeatureRegistry] ... | not_matching | Feature rule identifier 'mismatch_rule' does not match filename 'not_matching'` and entering the world shows "At least one of your resource or behavior packs failed to load." `/place featurerule` still succeeded; whether such a rule generates naturally was not measured `{measured}`.
+- A feature file name may differ from the identifier. `wiki:odd_ore` in `features/some_other_name.json` loaded with no error and was placed with `/place feature wiki:odd_ore` `{measured}`.
 - `places_feature` equals the feature identifier character for character. Pointing at a missing ID is an error.
-- A feature generates naturally, and is registered and validated, only when a feature rule references it. A feature without a rule is only usable with `/place` (MCPE-242142).
+- A feature is registered only when at least one feature rule references it (MCPE-242142). A feature without a rule cannot be used even with `/place feature`, which fails with `Syntax error: Unexpected "wiki:rule_less_ore"`. To use it only with `/place` and no natural placement, reference it from a rule with `iterations` 0 `{measured}`.
 - A missing `format_version` gives `no valid version passed`; one that does not fit the feature type gives `description missing places_feature`.
 - Do not use the `minecraft:` prefix on new features and rules. Use the vanilla identifier only to change vanilla.
 - The biome filter is `"test": "has_biome_tag"`. `has_tag` fails silently. Filter by tag, not by biome ID. Group several biomes with `any_of`.
@@ -221,7 +222,7 @@ my_worldgen_bp/
 | The biome filter is ignored | `has_tag` or a biome ID was used | Use `has_biome_tag` with a tag |
 | `unknown variable variable.worldz` | y comes before x and z in `coordinate_eval_order` | Put y last |
 | A structure or tree is cut at a chunk border (no log) | It exceeds the 3x3 chunk limit | Shrink it to 16x16 or less and place it at x and z 8, or use jigsaw |
-| An ore is shifted by +8 or a large ore stops on one side | `ore_feature` bug (MCPE-242122) | Give it a +8, +8 offset with a scatter |
+| An ore is shifted by +8 or a large ore stops on one side | `ore_feature` bug (MCPE-242122). `/place feature` places with the same x, z +8 offset `{measured}` | Give it a +8, +8 offset with a scatter |
 | Square borders remain after changing a feature | Old chunks saved on disk | Create a new world. Deleting only the db files and keeping the seed also works |
 | Nothing generates on superflat | Superflat does not run biomes, structure sets or feature rules | Look in a normal world or test with `/place` |
 | `structure not found` | There is no namespace folder under `structures/` | Move it to `structures/<namespace>/<name>.mcstructure` |
@@ -240,7 +241,7 @@ my_worldgen_bp/
 ## Version conditions
 
 - Data-driven jigsaw has been stable since the 1.21.50.26 preview, and the last format change was around 1.21.100, so use `"1.21.100"`.
-- For the `format_version` of `structure_template_feature`, the wiki notes say `1.13.0` and the MS Learn reference says it requires 1.20.30 or higher `{conflict}`. `rotate_around_center` needs format 1.26.20 or higher and its bug was fixed in 1.26.30. `ground_level` still has the same problem.
+- `structure_template_feature` with `format_version` `1.13.0` and with `1.20.30` both placed the whole structure with `/place feature` on 1.26.65 `{measured}`. `rotate_around_center` needs format 1.26.20 or higher and its bug was fixed in 1.26.30. `ground_level` still has the same problem.
 - `multi_block_feature` is 1.26.40, and the `conditional_list` feature became stable on 2026-09-15 (26.50).
 - From 1.26.10, `query.get_level_seed_based_fraction` fails in features with `does not exist or not supported in this context` (MCPE-240790, MCPE-242120).
 - Custom dimensions left experimental in 26.30, and from 26.50 the BP accepts JSON definitions in `dimensions/`. The only generator is `void`, so feature rules and structure sets do not run naturally there.
@@ -253,7 +254,7 @@ my_worldgen_bp/
 
 1. Put the pack in `development_behavior_packs` and restart the game. Turn on the Content Log under Creator in Settings.
 2. Create a new world after each change. New features and jigsaws do not apply to chunks that were already generated. Write down the seed to compare with the same seed.
-3. In chat, run `/place feature wiki:my_ore_feature` and `/place featurerule wiki:my_ore_feature_rule` to see the placement. `/place` cannot run from command blocks or functions. It also works in loaded chunks of a superflat world. The result of `/place feature` can differ from natural placement, and the placed result sometimes stays invisible until the world is reopened.
+3. In chat, run `/place feature wiki:my_ore_feature` and `/place featurerule wiki:my_ore_feature_rule` to see the placement. `ore_feature` places +8 away on x and z from the given coordinates, so put the test stone box around X+8, Z+8. With the box centered on X, Z the command says "Feature could not be placed at this location." and places nothing `{measured}`. `/place` cannot run from command blocks or functions. It also works in loaded chunks of a superflat world. The result of `/place feature` can differ from natural placement, and the placed result sometimes stays invisible until the world is reopened.
 4. Look at natural generation in new chunks of a normal world. The example ore shows as diamond block veins in stone between y -32 and 64. While testing, set large values such as `scatter_chance` 100 and `iterations` 1, then lower them later.
 5. Place the jigsaw with `/place structure wiki:hut ~~~`, and check piece connections with `/place structure ... keepJigsaws=true` or `/place jigsaw <pool> <target> <depth> ~~~ true`. The `terrain_matching` projection does not work with `/place`.
 6. Find a naturally generated jigsaw in plains with `/locate structure wiki:hut`. `/locate` finds only jigsaw structures and custom biomes, not structures placed by features.
