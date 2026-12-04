@@ -87,7 +87,24 @@ sources: [private-research, bedrock-wiki, bedrock-samples, repo-guide]
 
 표기: `{코드}`는 Android 1.26.52.3 클라이언트 바이너리를 읽은 결론, `{실측}`은 2026-11-17 시험 팩으로 게임에서 본 결과다(출처: repo-guide).
 
-- 엔진은 아이템을 그리는 맥락을 이름 10개로 나눈다: `gui`, `firstperson_righthand`, `firstperson_lefthand`, `thirdperson_righthand`, `thirdperson_lefthand`, `ground`, `fixed`(액자), `head`, `embedded`, `shelf`. 이것이 블록 지오메트리 `item_display_transforms`의 열 이름이고, 항목마다 `translation`, `rotation`, `scale`, `rotation_pivot`, `scale_pivot`을 받는다(`gui`만 `fit_to_frame`을 더 받는다). 모르는 이름은 조용히 무시된다. 값 범위는 이동 -80~80, 회전 -360~360, 크기 0~4다. `embedded`는 지오메트리 형식 1.21.110 이상에서 받지만 쓰이는 곳은 찾지 못했다. `shelf`는 형식 1.26.40 미만 파일에서 거부되고, 그때 선반은 `fixed`를 쓰는 것으로 보인다. 바닐라 모델은 `embedded`, `shelf`를 쓰지 않는다. Windows 1.26.65에서 액자 렌더러는 공용 아이템 그리기 함수에 맥락 번호 6(`fixed`)을, 선반 렌더러는 9(`shelf`)를 넘긴다(위 순서대로 0부터 센 번호). 이 맥락 변환은 블록 모양으로 그려지는 아이템에만 쓰이고, 평면 아이콘 아이템의 위치와 크기는 렌더러 상수다. `{코드}`
+- 엔진은 아이템을 그리는 맥락을 이름 10개로 나눈다: `gui`, `firstperson_righthand`, `firstperson_lefthand`, `thirdperson_righthand`, `thirdperson_lefthand`, `ground`, `fixed`(액자), `head`, `embedded`, `shelf`. 이것이 블록 지오메트리 `item_display_transforms`의 열 이름이고, 항목마다 `translation`, `rotation`, `scale`, `rotation_pivot`, `scale_pivot`을 받는다(`gui`만 `fit_to_frame`을 더 받는다). 모르는 이름은 조용히 무시된다. 값 범위는 이동 -80~80, 회전 -360~360, 크기 0~4다. `embedded`는 지오메트리 형식 1.21.110 이상에서, `shelf`는 1.26.40 이상에서 받는다. 바닐라 모델은 `embedded`, `shelf`를 쓰지 않는다. 이 맥락 변환은 블록 모양으로 그려지는 아이템에만 쓰이고, 평면 아이콘 아이템의 위치와 크기는 렌더러 상수다. `{코드}`
+- 맥락마다 그리는 곳(Windows 1.26.65, 위 순서대로 0부터 센 번호): 0 `gui`는 인벤토리 아이콘과 블록 썸네일, 1·2는 1인칭 주 손·보조 손, 3·4는 엔티티가 든 주 손·보조 손 아이템(지오메트리의 `rightitem`, `leftitem` 뼈), 5 `ground`는 바닥 아이템 엔티티, 6 `fixed`는 액자, 7 `head`는 머리 갑옷 칸(`head` 뼈), 8 `embedded`는 화분 속 식물로 보인다(추론), 9 `shelf`는 선반이다. 금고, 장식 단지, 구리 골렘, 알레이 입, 여우 입, 판다, 돌고래는 이 변환을 읽지 않는다. `{코드}`
+- 지오메트리가 어떤 맥락을 선언하지 않으면 다른 맥락으로 대신하지 않고 그 맥락의 기본값을 쓴다. `fixed`만 선언한 블록 아이템은 선반에서 `fixed`가 아니라 `shelf` 기본값으로 그려졌다. 기본값은 아래와 같고 기준점(`rotation_pivot`, `scale_pivot`)은 모두 0이다. 이 표의 값을 10개 맥락에 모두 적은 블록과 아무것도 적지 않은 블록이 인벤토리, 1인칭, 3인칭, 액자, 선반에서 똑같이 그려졌다. `{코드, 실측}` (2026-12-04 Windows 1.26.65)
+
+| 맥락 | `translation` | `rotation` | `scale` |
+| --- | --- | --- | --- |
+| `gui` | 0, 0, 0 | 30, 45, 0 | 0.625 |
+| `firstperson_righthand` | 0, 0, 0 | 0, 45, 0 | 0.4 |
+| `firstperson_lefthand` | 0, 0, 0 | 0, -135, 0 | 0.4 |
+| `thirdperson_righthand` | 0, 2.5, 0 | 70, 45, 0 | 0.375 |
+| `thirdperson_lefthand` | 0, 2.5, 0 | 70, 45, 0 | 0.375 |
+| `ground` | 0, 3, 0 | 0, 0, 0 | 0.25 |
+| `fixed` | 0, 0, 0 | 0, 0, 0 | 0.5 |
+| `head` | 0, 0, 0 | 0, 0, 0 | 1 |
+| `embedded` | 0, 0, 0 | 0, 0, 0 | 0.75 |
+| `shelf` | 0, 0, 0 | 0, 0, 0 | 0.5 |
+
+- 공식 문서의 기본값 표는 `gui` 회전을 [30, 225, 0], 3인칭 회전을 [75, 45, 0]으로 적고 `embedded`, `shelf`는 없다. 1.26.65에서는 위 표가 맞았다. 문서 값 [30, 225, 0]이면 비대칭 모양의 아이콘이 좌우로 뒤집혀 보여야 하는데, 표 값을 적은 블록과 아무것도 적지 않은 블록의 아이콘이 같았다. `{실측}`
 - 이 변환은 아이템의 블록에서만 가져온다. 블록으로 그려지지 않는 아이템과 어태처블에는 적용할 길이 없다. 아이템 컴포넌트 중 판으로 그릴지 3D 모델로 그릴지를 고르는 것도 없다. `{코드}`
 - 지금 액자, 선반, 바닥 같은 맥락에 그려지는 중인지 알려 주는 쿼리는 없다. 어태처블이 구분할 수 있는 것은 `c.is_first_person`, `c.item_slot`(`head`, `torso`, `body`, `main_hand`, `off_hand`, 다리와 발 칸은 빈 문자열로 보인다), `q.is_in_ui`("UI의 일부로 그려지는 중"), `q.owner_identifier`/`q.is_owner_identifier_any`뿐이다. `{코드}`
 - 아이템을 드는 쪽의 클라이언트 엔티티 키는 `enable_attachables`, `hide_held_items`(식), `held_item_scale`(0보다 커야 한다), `held_item_ignores_lighting`, `hide_armor`다. `{코드}`
@@ -97,7 +114,7 @@ sources: [private-research, bedrock-wiki, bedrock-samples, repo-guide]
 - 블록 앞면에 아이템을 보이는 홀더 엔티티는 면에서 조금 앞에 둔다. 면과 같은 깊이면 아이템이 블록 안에 묻혀 보이지 않는다. 맞았던 값은 블록 중심에서 면 쪽으로 주 손 0.05, 보조 손 0.025블록 더 나간 자리이고, 앞을 보게 하는 엔티티 yaw는 north 180, east -90, west 90, south 0이다. 본 구조와 손 자세를 상쇄하는 값은 [인벤토리 메뉴](../server-ui/inventory-menus.mdx)의 5.2절에 있다. `{기록}`
 - 홀더 자세는 팩을 다시 보내지 않고 서버에서 바로 맞출 수 있다. 회전 세 값(5도 단위, -180~180)을 엔티티 `variant`에, 크기(1~255 %)와 오프셋(-16~15 px)을 `mark_variant`에 묶어 보내고, 애니메이션이 `query.variant > 0 ? (풀어 낸 값) : (기본값)`으로 읽는다. 바꾼 값은 팩 재로드 없이 곧바로 보인다. 묶은 수는 2^24 아래로 둔다([렌더 컨트롤러](./render-controllers.mdx)의 변형 값 절). `{기록}`
 - 3인칭 손에서 막대기와 뼈처럼 비스듬히 쥐는 모양으로 그려지는 아이템에 대나무도 있다 `{실측}`(2026-11-10). 블레이즈 막대는 같은 무리로 짐작할 뿐 확인하지 않았다. 기본 자세 본(`rightitem_pose`) 아래에 보정 본을 두면 애니메이션 회전이 기본 회전에 더해지지 않고 따로 곱해진다. Java 에디션과의 회전 차이 [0, -90, 55]를 거꾸로 적용하자 막대기가 아래로 납작하게 누워 숨어 버려 쓸 수 없었다. `{기록}`
-- 블록으로 그려지는 아이템에서 `head` 변환(갑옷 거치대 머리 칸)과 `ground` 변환(바닥 아이템)이 먹었다. 아이콘만 있는 아이템은 바닥에서 납작한 판이다. 액자와 선반에 넣은 아이템도 보였지만 맥락별 변환 차이는 가까이서 확인하지 않았다. `{실측}`
+- 블록으로 그려지는 아이템에서 `head` 변환(갑옷 거치대 머리 칸)과 `ground` 변환(바닥 아이템)이 먹었다. 아이콘만 있는 아이템은 바닥에서 납작한 판이다. 액자에서는 `fixed`, 선반에서는 `shelf`, 3인칭 손에서는 `thirdperson_righthand` 변환이 먹었다(2026-12-04, Windows 1.26.65, 서버가 보낸 커스텀 블록). `{실측}`
 - `minecraft:render_offsets`: 해석 코드는 엔진에 남아 있지만(`main_hand`/`off_hand` 아래 `first_person`/`third_person`의 `position`, `rotation`, `scale`) 형식 1.21.90 아이템에서는 콘텐츠 로그에 "minecraft:render_offsets has been deprecated and is not available in json format 1.21.90"이 나고 컴포넌트가 거부된다. 형식 1.16.100 아이템은 "use json format version 1.20.0 or higher"로 등록 자체가 안 되어 스크립트 `new ItemStack`이 "Invalid item identifier"를 던진다. 형식 1.20.0~1.21.80은 확인하지 않았다. `{실측}`
 - 커스텀 블록이 안에 든 아이템을 액자나 선반처럼 그리게 하는 것은 1.26.6x까지 JSON으로 할 수 없다. [블록](../content/blocks.mdx)의 블록 엔티티 절을 본다.
 
