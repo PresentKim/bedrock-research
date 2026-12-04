@@ -63,6 +63,7 @@ Go에서 `world.CustomBlock`을 구현하면 Dragonfly가 블록 정의를 클�
 - AI·이동·상호작용은 전부 Go로 구현한다.
 - 엔티티가 `item.Carrier`를 구현하면 들고 있는 아이템이 클라이언트로 전송되고 지오메트리의 `rightItem` 본에 그려진다.
 - 주의: 지오메트리를 바꿔도 팩 버전이 같으면 클라이언트가 캐시를 쓴다. 팩 버전을 내용 해시로 자동 계산해 해결한다([resource-pack-delivery.mdx](resource-pack-delivery.mdx)).
+- 블록 종류처럼 커스텀 엔티티에 바닐라 엔티티 클래스를 고르게 하는 길은 찾지 못했다. `AvailableActorIdentifiers`의 `idlist` 항목에는 `rid`, `id`, `bid`, `hasspawnegg`, `summonable`이 있고 클라이언트가 `bid`도 엔티티 식별자로 읽어 저장한다 [코드]. 그런데 `bid`를 `minecraft:falling_block`으로 준 커스텀 엔티티는 떨어지는 블록으로 그려지지 않았다. 클라이언트 엔티티 정의가 없으면 아무것도 보이지 않았고, 수레 정의를 붙이자 `bid` 없는 엔티티와 똑같이 수레로 그려졌다 [실측, Windows 1.26.65, 각 1회]. 아이템에는 블록 종류에 해당하는 장치 자체가 없다 [코드].
 
 ## 클라이언트 컴포넌트 더하기 (접속 때 항목 고치기)
 
@@ -94,7 +95,56 @@ Windows 1.26.65 클라이언트, Dragonfly master(프로토콜 1.26.60) 서버�
 - **빛**: `minecraft:light_emission`의 `emission`은 Byte로 보낸다. Byte로 보낸 블록은 밤에 주변 바닥을 밝혔고, Int로 보낸 블록(Dragonfly 기본)은 밝히지 않았다 [실측]. `minecraft:light_dampening`의 `lightLevel`도 클라이언트가 Byte로 읽는다 [코드, 게임 확인 전].
 - **도구 태그**: 블록 항목 최상위의 `blockTags` 문자열 목록에 넣는다. 다이아몬드 곡괭이로 클라이언트가 캐기를 마친 시간은 `blockTags: ["minecraft:is_pickaxe_item_destructible"]` 블록 548ms, 같은 태그를 `tag:minecraft:is_pickaxe_item_destructible` 컴포넌트로 넣은 블록 4453ms, 태그 없는 블록 4449ms였다 [실측, 각 1회]. 바닐라 데이터 기반 블록 항목도 태그를 `blockTags`로 보낸다.
 - **블록 종류(`vanilla_block_data.block_archetype`)**: 커스텀 네임스페이스 블록에도 먹는다. 바닐라 반 블록 항목을 복제해 `{type: "slab_block", double_slab_block, is_double}`를 보내자 geometry 없이 반 블록 높이로 보였다. 같은 방식의 `stair_block`(`base_block`)은 꽉 찬 블록으로 보였다. 둘 다 텍스처는 알 수 없는 블록 텍스처였다 [실측].
-  - 블록 종류를 줄 때는 `properties`를 보내지 않는다. 바닐라 항목처럼 `properties` 없이 보내고 서버에 바닐라와 같은 상태(반 블록은 `minecraft:vertical_half`)를 등록하자 월드가 정상이었다. `properties`를 함께 보내자 블록 런타임 ID가 어긋나 공기가 불과 용암으로 보였다 [실측]. 클라이언트가 블록 종류에서 상태를 스스로 만드는 것으로 본다 [추론].
+  - 블록 종류를 줄 때는 `properties`를 보내지 않는다. 바닐라 항목처럼 `properties` 없이 보내고 서버에 바닐라와 같은 상태(반 블록은 `minecraft:vertical_half`)를 등록하자 월드가 정상이었다. `properties`를 함께 보내자 블록 런타임 ID가 어긋나 공기가 불과 용암으로 보였다 [실측]. 클라이언트가 블록 종류에서 상태를 스스로 만든다 [코드, 아래 표].
+
+### 블록 종류 28개가 바꾸는 것
+
+Windows 1.26.65 클라이언트 바이너리에서 읽었다 [코드]. 원형마다 게임 실측은 선반, 표지판, 반 블록, 계단만 했다.
+
+- 종류 이름은 28개다: `bush_block`, `button_block`, `carpet_block`, `crop_block`, `dirt_block`, `door_block`, `double_sapling_block`, `farm_block`, `fence_block`, `fence_gate_block`, `flower_bed_block`, `hanging_sign_block`, `leaves_block`, `log_block`, `mushroom_block`, `path_block`, `planks_block`, `pressure_plate_block`, `pumpkin_block`, `sapling_block`, `shelf_block`, `sign_block`, `slab_block`, `stair_block`, `stripped_log_block`, `trapdoor_block`, `wall_foliage_block`, `wall_sign_block`.
+- 실험 기능, 형식 버전, 네임스페이스 검사가 없다. 목록에 없는 `type`은 조용히 무시되고 보통 블록이 된다.
+- 블록 엔티티와 전용 렌더러가 붙는 것은 `shelf_block`(선반), `sign_block`, `wall_sign_block`(표지판), `hanging_sign_block`(매다는 표지판) 넷뿐이다. 나머지 24개는 동작만 바꾸고 모양은 정의의 지오메트리로 그린다 [추론].
+- 표지판 세 종류는 나무 종류가 참나무로 고정이다. 참나무 표지판 텍스처로 그려지고 참나무 표지판 아이템이 된다([블록 문서](../content/blocks.mdx#커스텀-블록을-액자-선반처럼)).
+- `dirt_block`, `farm_block`, `log_block`, `stripped_log_block`, `planks_block`, `pumpkin_block`, `mushroom_block`은 보낸 재질 대신 종류마다 정해진 재질을 쓴다.
+- `door_block`, `button_block`, `pressure_plate_block`, `fence_block`, `fence_gate_block`, `path_block`은 정의의 충돌 상자를, `door_block`, `trapdoor_block`, `button_block`, `fence_block`, `fence_gate_block`, `path_block`은 선택 상자를 쓰지 않는다(자기 모양 함수로 덮음) [추론].
+- `mushroom_block`은 큰 버섯 블록이 아니라 작은 버섯 식물이다. `planks_block`은 이름 키가 `tile.planks.oak.name`이 되는 것 말고 하는 일이 없다.
+
+종류마다 클라이언트가 더하는 상태와 읽는 키:
+
+| 종류 | 클라이언트가 더하는 상태 | 블록 종류 compound에서 읽는 키 | 생기는 동작 |
+| --- | --- | --- | --- |
+| `shelf_block` | `powered_shelf_type`, `powered_bit`, `minecraft:cardinal_direction` | 없음 | 선반 블록 엔티티, 아이템 3칸 그리기 |
+| `sign_block` | `ground_sign_direction` | `wall_sign_block`(쓰는 곳 못 찾음) | 서 있는 표지판, 16방향 |
+| `wall_sign_block` | `facing_direction` | 없음 | 벽 표지판 |
+| `hanging_sign_block` | `facing_direction`, `ground_sign_direction`, `hanging`, `attached_bit` | 없음 | 매다는 표지판 |
+| `slab_block` | `minecraft:vertical_half` | `double_slab_block`, `is_double` | 반 블록, `is_double`이면 꽉 찬 블록이 `double_slab_block`의 아이템을 떨어뜨림 |
+| `stair_block` | `weirdo_direction`, `upside_down_bit`, `minecraft:corner` | `base_block`(필수, 없는 블록이면 만들지 않음) | 계단 충돌과 설치 |
+| `carpet_block` | 없음 | 없음 | 높이 1/16, 받침이 없으면 부서짐 |
+| `door_block` | `open_bit`, `upper_block_bit`, `door_hinge_bit`, `minecraft:cardinal_direction` | 없음 | 두 칸 문, 열기, 레드스톤 |
+| `trapdoor_block` | `direction`, `upside_down_bit`, `open_bit` | 없음 | 다락문 |
+| `button_block` | `facing_direction`, `button_pressed_bit` | `is_projectile_sensitive` | 버튼, 화살로 눌림 |
+| `pressure_plate_block` | `redstone_signal` | 없음 | 모든 엔티티에 반응하는 압력판 |
+| `fence_block` | 없음(연결은 정의의 `minecraft:connection_*` 상태를 읽음) | 없음 | 울타리 모양과 높은 충돌 |
+| `fence_gate_block` | `open_bit`, `in_wall_bit`, `minecraft:cardinal_direction` | 없음 | 울타리 문 |
+| `path_block` | 없음 | `base_block`, `block_to_till_into` | 높이 15/16, 덮이면 `base_block`, 괭이로 `block_to_till_into` |
+| `dirt_block` | 없음 | `block_to_till_into` | 괭이로 갈기, 물 아래 뼛가루로 해초 |
+| `farm_block` | `moisturized_amount`를 씀 | `base_block` | 농지의 수분과 마르기, 밟으면 되돌아감 |
+| `log_block` | `pillar_axis`를 씀 | `stripped_block`(만들 때 찾으므로 먼저 등록) | 축 설치, 도끼로 벗기기, 잎 썩음 갱신 |
+| `stripped_log_block` | `pillar_axis`를 씀 | 없음 | 축 설치 |
+| `planks_block` | 없음 | 없음 | 없음 |
+| `pumpkin_block` | 정의의 `minecraft:cardinal_direction`을 씀 | `is_lit`, `is_carved` | 앞면 텍스처, 골렘 만들기 판정 |
+| `bush_block` | 없음 | 없음 | 충돌 없음, 흙 위에서만 버팀, 뼛가루로 번짐 |
+| `crop_block` | `growth`(`max_age`+1개) | `seed_item`, `growth_points_threshold`, `min_growth_light_level`, `max_age`, `min_survival_light_level`, `min_bonemeal_age_increase`, `max_bonemeal_age_increase`, `grows_into_block`, `grows_into_feature`, `placement_surface` | 성장, 빛 조건, 뼛가루, 다 자라면 블록이나 지형 생성물로 |
+| `sapling_block` | `age_bit` | `single_sapling_tree`, `single_sapling_tree_with_beehive`, `quadruple_sapling_tree` | 나무로 자람 |
+| `double_sapling_block` | `growth`, `upper_block_bit` | 위와 같음 | 두 칸 식물, 나무로 자람 |
+| `flower_bed_block` | `growth`(4개) | `has_stems`, `visual_height` | 꽃잎 쌓기 |
+| `wall_foliage_block` | `minecraft:cardinal_direction`, `size_count`가 2 이상이면 `growth` | `size_count`, `is_bonemealable`, `bounciness`, `fall_damage_multiplier` | 벽에 붙는 식물, 튕김, 낙하 피해 배율 |
+| `leaves_block` | `update_bit`, `persistent_bit` | `sapling` | 잎 썩음, 설치한 잎 유지, 그래픽 설정에 따른 렌더 층 |
+| `mushroom_block` | 없음 | `feature_to_bonemeal_into` | 작은 버섯, 번짐, 뼛가루로 지형 생성물 |
+
+`crop_block` 키의 기본값은 `growth_points_threshold` 25, `min_growth_light_level` 9, `max_age` 7, `min_survival_light_level` 8, `min_bonemeal_age_increase` 2, `max_bonemeal_age_increase` 4다. `placement_surface`가 비었거나 `supports_crops`면 농지, `supports_vegetation`이면 흙 종류, 그 밖의 값은 블록 이름으로 본다.
+
+서버는 클라이언트가 더하는 상태와 같은 수의 상태를 등록해야 블록 런타임 ID가 맞는다. 클라이언트는 같은 이름의 상태가 이미 있으면 더하지 않지만, 값 개수가 다르면 어떻게 되는지는 재지 않았다. 선반은 상태를 하나만 등록하고 이름을 런타임 ID 맨 뒤로 정렬되게 골라 피했다(블록 문서).
 - **아이템 `max_stack_size`**: `item_properties`에서 빼면 클라이언트가 그 아이템을 정상으로 다루지 않았다. 다른 커스텀 아이템에 합쳐졌고, 다시 나누자 둘 다 다른 아이템이 되었다 [실측, 1회]. 클라이언트는 `item_properties`의 키 대부분을 없으면 0으로 덮어 읽는다 [코드]. 늘 넣는다.
 
 ## 이름과 번역

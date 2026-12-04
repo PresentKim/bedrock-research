@@ -63,6 +63,7 @@ One entry in `textures/flipbook_textures.json` animates one tile of `terrain_tex
 - AI, movement and interaction are all implemented in Go.
 - If the entity implements `item.Carrier`, the held item is sent to the client and drawn on the `rightItem` bone of the geometry.
 - Caution: even if you change the geometry, the client uses its cache when the pack version is the same. Solve this by computing the pack version automatically from a content hash ([resource-pack-delivery.mdx](resource-pack-delivery.mdx)).
+- No way was found to make a custom entity pick a vanilla entity class the way a block archetype does. An `idlist` entry of `AvailableActorIdentifiers` has `rid`, `id`, `bid`, `hasspawnegg` and `summonable`, and the client reads and stores `bid` as an entity identifier too [code]. But a custom entity with `bid` set to `minecraft:falling_block` was not drawn as a falling block. Without a client entity definition nothing showed; with a minecart definition attached it was drawn as a minecart, the same as an entity without `bid` [measured, Windows 1.26.65, once each]. Items have no counterpart of block archetypes at all [code].
 
 ## Adding client components (editing entries at join)
 
@@ -94,7 +95,56 @@ The definition NBT sent over the network often differs in key layout or type fro
 - **Light**: send `emission` of `minecraft:light_emission` as a Byte. A block sent with a Byte lit the floor around it at night; a block sent with an Int (the Dragonfly default) did not [measured]. The client also reads `lightLevel` of `minecraft:light_dampening` as a Byte [code, not yet checked in game].
 - **Tool tags**: put them in the `blockTags` string list at the top level of the block entry. With a diamond pickaxe the client finished breaking a block with `blockTags: ["minecraft:is_pickaxe_item_destructible"]` in 548 ms, a block with the same tag as a `tag:minecraft:is_pickaxe_item_destructible` component in 4453 ms, and a block with no tag in 4449 ms [measured, once each]. Vanilla data-driven block entries also send tags as `blockTags`.
 - **Block archetype (`vanilla_block_data.block_archetype`)**: it works on a custom namespace block. Cloning a vanilla slab entry and sending `{type: "slab_block", double_slab_block, is_double}` showed a half-block height without any geometry. A `stair_block` (`base_block`) sent the same way showed a full cube. Both showed the unknown block texture [measured].
-  - Do not send `properties` with an archetype. Sending the entry without `properties`, as vanilla entries do, and registering the same states as the vanilla block on the server (`minecraft:vertical_half` for slabs) kept the world intact. Sending `properties` as well shifted the block runtime IDs, and air showed as fire and lava [measured]. The client appears to build the states from the archetype itself [inferred].
+  - Do not send `properties` with an archetype. Sending the entry without `properties`, as vanilla entries do, and registering the same states as the vanilla block on the server (`minecraft:vertical_half` for slabs) kept the world intact. Sending `properties` as well shifted the block runtime IDs, and air showed as fire and lava [measured]. The client builds the states from the archetype itself [code, table below].
+
+### What the 28 block archetypes change
+
+Read from the Windows 1.26.65 client binary [code]. Of these, only the shelf, sign, slab and stair were measured in game.
+
+- There are 28 type names: `bush_block`, `button_block`, `carpet_block`, `crop_block`, `dirt_block`, `door_block`, `double_sapling_block`, `farm_block`, `fence_block`, `fence_gate_block`, `flower_bed_block`, `hanging_sign_block`, `leaves_block`, `log_block`, `mushroom_block`, `path_block`, `planks_block`, `pressure_plate_block`, `pumpkin_block`, `sapling_block`, `shelf_block`, `sign_block`, `slab_block`, `stair_block`, `stripped_log_block`, `trapdoor_block`, `wall_foliage_block`, `wall_sign_block`.
+- There is no experiment, format version or namespace check. A `type` not in the list is silently ignored and the block becomes a plain block.
+- Only four get a block entity and a dedicated renderer: `shelf_block` (shelf), `sign_block` and `wall_sign_block` (sign), `hanging_sign_block` (hanging sign). The other 24 change behaviour only, and their look comes from the definition's geometry [inferred].
+- The three sign archetypes fix the wood type to oak. They are drawn with the oak sign texture and give the oak sign item ([Blocks page](../content/blocks.mdx#custom-blocks-like-item-frames-and-shelves)).
+- `dirt_block`, `farm_block`, `log_block`, `stripped_log_block`, `planks_block`, `pumpkin_block` and `mushroom_block` use a fixed material per archetype instead of the sent material.
+- `door_block`, `button_block`, `pressure_plate_block`, `fence_block`, `fence_gate_block` and `path_block` ignore the definition's collision box, and `door_block`, `trapdoor_block`, `button_block`, `fence_block`, `fence_gate_block` and `path_block` ignore its selection box (their own shape functions replace them) [inferred].
+- `mushroom_block` is the small mushroom plant, not the huge mushroom block. `planks_block` does nothing except make the name key `tile.planks.oak.name`.
+
+States the client adds and keys it reads, per archetype:
+
+| Archetype | States the client adds | Keys read from the archetype compound | Behaviour gained |
+| --- | --- | --- | --- |
+| `shelf_block` | `powered_shelf_type`, `powered_bit`, `minecraft:cardinal_direction` | none | shelf block entity, 3 drawn item slots |
+| `sign_block` | `ground_sign_direction` | `wall_sign_block` (no reader found) | standing sign, 16 directions |
+| `wall_sign_block` | `facing_direction` | none | wall sign |
+| `hanging_sign_block` | `facing_direction`, `ground_sign_direction`, `hanging`, `attached_bit` | none | hanging sign |
+| `slab_block` | `minecraft:vertical_half` | `double_slab_block`, `is_double` | slab; with `is_double`, a full block that drops the `double_slab_block` item |
+| `stair_block` | `weirdo_direction`, `upside_down_bit`, `minecraft:corner` | `base_block` (required; no block is built if it does not exist) | stair collision and placement |
+| `carpet_block` | none | none | 1/16 high, breaks without support |
+| `door_block` | `open_bit`, `upper_block_bit`, `door_hinge_bit`, `minecraft:cardinal_direction` | none | two-block door, opening, redstone |
+| `trapdoor_block` | `direction`, `upside_down_bit`, `open_bit` | none | trapdoor |
+| `button_block` | `facing_direction`, `button_pressed_bit` | `is_projectile_sensitive` | button, pressed by arrows |
+| `pressure_plate_block` | `redstone_signal` | none | pressure plate triggered by any entity |
+| `fence_block` | none (reads the definition's `minecraft:connection_*` states) | none | fence shape and tall collision |
+| `fence_gate_block` | `open_bit`, `in_wall_bit`, `minecraft:cardinal_direction` | none | fence gate |
+| `path_block` | none | `base_block`, `block_to_till_into` | 15/16 high, becomes `base_block` when covered, `block_to_till_into` with a hoe |
+| `dirt_block` | none | `block_to_till_into` | hoe tilling, seagrass from bone meal under water |
+| `farm_block` | uses `moisturized_amount` | `base_block` | farmland moisture and drying, reverts when trampled |
+| `log_block` | uses `pillar_axis` | `stripped_block` (looked up at creation, so register it first) | axis placement, axe stripping, leaf decay updates |
+| `stripped_log_block` | uses `pillar_axis` | none | axis placement |
+| `planks_block` | none | none | none |
+| `pumpkin_block` | uses the definition's `minecraft:cardinal_direction` | `is_lit`, `is_carved` | front face texture, golem building check |
+| `bush_block` | none | none | no collision, survives only on dirt, spreads with bone meal |
+| `crop_block` | `growth` (`max_age`+1 values) | `seed_item`, `growth_points_threshold`, `min_growth_light_level`, `max_age`, `min_survival_light_level`, `min_bonemeal_age_increase`, `max_bonemeal_age_increase`, `grows_into_block`, `grows_into_feature`, `placement_surface` | growth, light rules, bone meal, turns into a block or feature at max age |
+| `sapling_block` | `age_bit` | `single_sapling_tree`, `single_sapling_tree_with_beehive`, `quadruple_sapling_tree` | grows into a tree |
+| `double_sapling_block` | `growth`, `upper_block_bit` | same as above | two-block plant, grows into a tree |
+| `flower_bed_block` | `growth` (4 values) | `has_stems`, `visual_height` | stacking petals |
+| `wall_foliage_block` | `minecraft:cardinal_direction`, plus `growth` when `size_count` is 2 or more | `size_count`, `is_bonemealable`, `bounciness`, `fall_damage_multiplier` | wall-attached plant, bounce, fall damage scaling |
+| `leaves_block` | `update_bit`, `persistent_bit` | `sapling` | leaf decay, placed leaves persist, render layer by graphics setting |
+| `mushroom_block` | none | `feature_to_bonemeal_into` | small mushroom, spreading, feature from bone meal |
+
+`crop_block` key defaults: `growth_points_threshold` 25, `min_growth_light_level` 9, `max_age` 7, `min_survival_light_level` 8, `min_bonemeal_age_increase` 2, `max_bonemeal_age_increase` 4. An empty `placement_surface` or `supports_crops` means farmland, `supports_vegetation` means dirt types, and any other value is read as a block name.
+
+The server must register as many states as the client adds, or block runtime IDs shift. The client does not add a state whose name already exists, but what happens when the value counts differ was not measured. For the shelf, registering one state and picking a name that sorts last in the runtime ID list avoided the problem (Blocks page).
 - **Item `max_stack_size`**: without it in `item_properties` the client did not handle the item normally. It merged into another custom item, and splitting the stack again turned both into the other item [measured, once]. The client reads most `item_properties` keys unconditionally and writes 0 when one is missing [code]. Always include it.
 
 ## Names and translation

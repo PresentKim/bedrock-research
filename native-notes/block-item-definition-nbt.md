@@ -57,7 +57,7 @@ The block name is checked for the "minecraft" namespace (0x0f8ac1a8, immediate c
 | can_occlude_vibrations | Byte | | WRITER-ONLY |
 | requires_correct_tool_for_drops | Byte | | WRITER-ONLY |
 
-Archetype type names (A:0x1055c998): bush_block, button_block, carpet_block, crop_block, dirt_block, door_block, double_sapling_block, farm_block, fence_block, fence_gate_block, flower_bed_block, hanging_sign_block, leaves_block, log_block, path_block, planks_block, pressure_plate_block, pumpkin_block, sapling_block, shelf_block, sign_block, slab_block, stair_block, stripped_log_block, trapdoor_block, wall_foliage_block, wall_sign_block.
+Archetype type names (A:0x1055c998): bush_block, button_block, carpet_block, crop_block, dirt_block, door_block, double_sapling_block, farm_block, fence_block, fence_gate_block, flower_bed_block, hanging_sign_block, leaves_block, log_block, path_block, planks_block, pressure_plate_block, pumpkin_block, sapling_block, shelf_block, sign_block, slab_block, stair_block, stripped_log_block, trapdoor_block, wall_foliage_block, wall_sign_block. Windows 1.26.65 has 28: the same list plus mushroom_block (creation map built at W:0x143181770, network reader map at W:0x1431825f0, writer map at W:0x143181ff0, member keys registered at W:0x149958d20). What each archetype changes is in docs/server/custom-items-and-blocks.mdx.
 
 The four writer-only keys also appear in the JSON cereal schema for VanillaBlockData (A:0x11b40000, with block_id, material, block_archetype). So JSON packs can set them, but a server cannot send them to the client through this packet.
 
