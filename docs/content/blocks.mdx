@@ -452,6 +452,7 @@ part.setPermutation(BlockPermutation.resolve(part.typeId, {
 - 선택 박스는 하나뿐이고 `origin`/`size` 객체만 받는다. 배열은 `selection_box: expected an object`로 거부되고 `min`/`max`는 Upcoming Creator Features를 켜도 스키마에 없다는 오류(`this member was found in the input, but is not present in the Schema`)로 거부된다. 범위는 `origin`과 `origin + size`가 (-8,0,-8)에서 (8,16,8)이라 높이 상한은 16이다. `size [16,24,16]`, `[16,25,16]`, `[16,17,16]`, `[16,16.5,16]`은 블록이 등록되지 않았다. 엔진이 범위 밖 박스를 자르지 않는다. 소수 크기(`size [8.5,8,8]`)와 음수 크기는 등록되고 음수 크기는 정규화된다 `{실측}`. 투사체는 선택 박스를 쓰므로 화살이 맞게 하려면 `selection_box`를 끄지 말아야 한다. 반대로 충돌만 두면 "투사체가 통과하는 방벽"을 만들 수 있다.
 - 밟기 판정: 충돌 높이가 약 3.2px(0.2블록) 이하면 "얇은" 블록이라 서 있을 수 없고 `onStepOn`/`onEntityFallOn`이 발생하지 않는다(측정 약 3.25px, 실무 4px 권장). 약 0.4블록 이상이어야 한다는 보고도 있다 `{충돌}`. 가시 블록은 4px 바닥 큐브 위에 가시를 올리거나 `onEntityFallOn`(낙하 거리 제공, 걷기에는 발생 안 함)이나 스크립트를 쓴다.
 - 엔티티는 꽉 찬 충돌 블록 위에서 스폰된다. 충돌 박스가 꽉 찼는지 알려 주는 API는 없다.
+- 비계나 가루눈처럼 엔티티와 상황에 따라 바뀌는 한 방향 충돌은 커스텀 블록에 데이터로 줄 수 없다. Java의 가루눈은 2.5블록 넘게 떨어지는 엔티티에 16x14.4x16, 바닥 위 0.99999 높이에 있고 웅크리지 않았으며 가루눈 위에 설 수 있는 엔티티(가죽 장화, 추운 바이옴 몹, 떨어지는 블록)에 16x16x16 박스를 주고 그 밖에는 충돌이 없다. 스크립트는 클라이언트 예측이 없고 박스가 엔티티마다 달라서 스크립트로 흉내 내기는 실용적이지 않다 `{단일 보고}`.
 - 도구: Kaioga의 Collision Box Editor(웹), Blockbench 플러그인 block_multi_collisions(자동 생성, 큐브 회전 무시).
 
 ### transformation
@@ -473,6 +474,7 @@ part.setPermutation(BlockPermutation.resolve(part.typeId, {
 
 - 형식 1.26.20 블록에 `minecraft:material_instances`만 있고 `minecraft:geometry`가 없으면 블록이 등록되지 않는다(텍스처가 팩 텍스처든 `stone`이든, `render_method: opaque`를 줘도 같다). 콘텐츠 로그(자세히)에는 아무것도 남지 않고 `/give`가 구문 오류를 낸다. `minecraft:geometry.full_block`을 더하면 등록된다. `material_instances`가 없는 블록(`display_name`만, `block_entity`만, 커스텀 컴포넌트만)은 등록된다. `{실측}`(Windows 1.26.65, 출처: repo-guide)
 - 지오메트리를 쓰는 블록은 반드시 `minecraft:material_instances`를 쓴다. 키는 면 이름(`up`, `down`, `north` 등, top/bottom 아님, `*`가 기본, Blockbench의 커스텀 면 이름도 가능)이다. 각 인스턴스의 필드는 `texture`(`textures` 아님), `render_method`, `face_dimming`(bool), `ambient_occlusion`(1.26.20 이상 숫자, 모래식 부분 어둡힘 `0.55`), `tint_method`, `isotropic`이다. 텍스처 이름은 `terrain_texture.json`의 키다(경로 아님). 바닐라 텍스처도 terrain_texture에 정의해야 하며 짧은 이름만으로는 안 된다.
+- `terrain_texture.json`의 짧은 이름은 다른 리소스 팩과 겹치지 않도록 네임스페이스를 붙인다(`"scorched_netherrack"` 대신 `"namespace:scorched_netherrack"`).
 - 한 블록의 인스턴스끼리 `render_method`를 섞을 수 없다(`MaterialInstances can't mix and match`). 불투명과 반투명이 섞인 블록은 불가능하다고 여겨지며 비콘식은 둘 다 blend로 둔다.
 - render method 선택: `alpha_test_to_opaque`는 멀리서 사라지는 문제를 고치며 잎에 쓴다. `alpha_test`는 컷아웃용이다. `blend`는 순서 문제가 있어 반투명 큐브를 마지막에 두거나 `alpha_test_single_sided`/`double_sided`를 쓴다. 복잡한 지오메트리에서 blend는 앞 블록 위에 그려진다. `double_sided` 블록은 렌더 거리 절반에서 사라진다. 투명 픽셀이 있는 opaque는 검게 보인다. 거미줄/외곽선 스타일은 `alpha_test_single_sided`다. 애드온 메이커 앱은 `blend`/`alpha_test`를 무시하므로 JSON을 손으로 쓴다. `render_method`는 blocks.json이 아니라 material instance 필드다.
 - material_instances 항목에는 `emissive` 키가 없다. 면 방향 어둡게 하기는 `face_dimming`, 그늘은 `ambient_occlusion`이 정한다(바닐라 JSON 스키마 `Material Instance`, format 1.26.20) `{바닐라}`. 진짜 발광은 Vibrant Visuals에서만 되고 VV/RTX 없이 빛나는 텍스처는 불가능하므로 플립북으로 착시를 만든다.
