@@ -97,7 +97,7 @@ attacker.spawnParticle("pdi:damage_glyph", pos, vars);
 ## 5. 함수 규칙 상세 (커뮤니티 조사 packs-versions 병합)
 
 - 줄바꿈은 LF(CRLF 아님)이고 명령은 `/`로 시작하지 않는다. 어기면 함수가 조용히 나타나지 않는다. bridge.로 만들거나 기존 함수를 복사하면 피할 수 있다. `{커뮤니티 확인}`
-- BP manifest/format이 1.17.0을 넘으면 `#` 주석이 동작하지 않으며 로드에 실패한 함수는 목록에 나오지 않는다. (본문 1절의 주석 예는 위키 관례이고, 이 보고와 충돌하면 주석을 지운다.)
+- BP manifest/format이 1.17.0을 넘으면 `#` 주석이 동작하지 않는다는 보고가 있어 1절의 주석 예와 갈린다 `{충돌}`. 로드에 실패한 함수는 목록에 나오지 않으니, 함수가 보이지 않으면 주석을 지워 본다.
 - `Unexpected @a / @e` 오류나 `execute` 파싱 실패는 manifest가 1.19.50 이전 문법으로 파싱되기 때문이다. `"format_version": 2` + `"min_engine_version": [1,19,50]` 이상으로 고치거나 옛 문법을 쓴다. 변환: `execute @a ~ ~ ~ <cmd>` = `execute as @a at @s positioned ~ ~ ~ run <cmd>`, `detect ~ ~ ~ air` = `if block ~ ~ ~ air`.
 - `tick.json`은 `functions/`에 두고 매 틱 실행할 함수를 나열한다. 여러 애드온의 tick.json 함수는 동시에 실행된다. 점수 보유자 플래그로 다른 함수를 조건부 호출하는 `main.mcfunction` 하나를 두는 구성이 권장된다(`execute if score map_1 wiki:q.is_active matches 1 run function maps/map_1/on`). tick.json 대 엔티티 `environment_sensor` 러너의 성능은 보고가 엇갈린다. tick.json 폴링은 이벤트 기반 스크립트보다 느리다.
 - 조건부 체인은 없으니 `execute if/unless`나 스코어보드로 대신한다. `/schedule`은 함수 안에서 쓸 수 있고 `/schedule on_area_loaded`는 청크 로드를 기다린다. 다만 tick 함수에서 부른 mcfunction 안의 `/schedule delay add <function> 60`이 실행되지 않고 같은 명령이 커맨드 블록에서는 동작한 사례가 있다(원인 미확인, 2026-11). `/schedule delay add`로 예약한 함수는 실행자 컨텍스트를 잃어 `@s`가 아무도 가리키지 않는다. 예약 전에 플레이어에게 태그를 붙이고 함수 안에서 `@a[tag=book]`처럼 태그로 대상을 고른다.
@@ -118,7 +118,7 @@ attacker.spawnParticle("pdi:damage_glyph", pos, vars);
 - 블록에는 `runCommand`가 없으므로 `block.dimension.runCommand("execute positioned x y z run function ...")`을 쓴다(`/setblock ... destroy`는 드롭, `block.below().setType("minecraft:air")`는 드롭 없음). `player.kick` API는 없어 `system.run` 안에서 `runCommand`로 `kick @s "reason"`을 쓴다. `Player.stopSound`는 beta이고 stable은 `runCommand("stopsound ...")`다.
 - 몹 장비 쓰기는 `entity.runCommand("replaceitem entity @s slot.armor.head 0 diamond_helmet")`(RP 엔티티에 `"enable_attachables": true`), 읽기는 `testfor @s[hasitem={item=...}]`로 한다. 구조물 로드는 비동기라 고정 틱 대기가 필요하고 큰 구조물(96x96)은 네이티브 호출을 크래시시킬 수 있어 jigsaw 조각으로 나눈다. `dimension.placeFeature(feature, location, true)`와 `Dimension.placeFeatureRule()`은 대량 사용이 비싸다. 엔티티는 `/place`를 실행할 수 없으니 `/scriptevent`로 스크립트에 요청한다.
 - `/connect` 또는 `/wsserver host:port`는 클라이언트가 실행하는 명령이라 스크립트의 `runCommand`로 실행할 수 없고 `successCount`가 항상 0이다. 스크립트에서 WebSocket/HTTP는 불가하다. server-net/server-admin은 BDS 전용이다. 2026-11 말 버전에서 `/connect` 연결이 경고를 띄우고 월드를 나가면 끊긴다는 보고가 있다. 변경 로그에는 없고 MCPE-244691로 보고됐다 `{단일 보고}`.
-- 도구: bridge.(웹 편집기)는 mcfunction 생성을 지원하고, VS Code 확장 MCBE Command Checker가 mcfunction을 검증하며, `MCDevKit.jsonte-vscode`는 .mcfunction 안의 injection을 지원한다. 위키의 긴 `/execute` 체인 글은 스크립팅이 있는 Bedrock에서는 쓸모가 제한적이라는 평이 있다. AI 답변은 Bedrock 명령과 Script API에서 믿기 어렵다.
+- 도구: bridge.(웹 편집기)는 mcfunction 생성을 지원하고, VS Code 확장 MCBE Command Checker가 mcfunction을 검증하며, `MCDevKit.jsonte-vscode`는 .mcfunction 안의 injection을 지원한다. 긴 `/execute` 체인은 스크립팅이 있는 Bedrock에서는 쓸모가 제한적이다. AI 답변은 Bedrock 명령과 Script API에서 믿기 어렵다.
 - 멀티플레이 동기화: 많은 엔티티에 계속 `tp`를 쓰면 호스트가 아닌 플레이어에게 렉으로 보인다. 셀렉터와 fork는 플레이어 수만큼 늘어나므로 명령 비용이 커진다.
 - BP 애니메이션 컨트롤러는 트리거 기반이라 싸고 스크립트는 상한이 높고 조합이 쉽다. 우클릭 함수 실행은 player.json 컨트롤러(`query.is_using_item && query.is_item_name_any('slot.weapon.mainhand', 'ns:item')`이 참이면 `on_entry`에서 `/function` 실행)로도 가능하다.
 
@@ -232,7 +232,7 @@ attacker.spawnParticle("pdi:damage_glyph", pos, vars);
 | `codebuilder_actorinfo` | `CodeBuilderActionInventory`와 액터 선택자 `target` |
 | `agent` | 하위 명령 묶음(이동, 회전, 파기, 설치, 수집, 전달, 텔레포트 등). 인자 이름 `srcSlotNum`, `dstSlotNum`, `quantity`, `item`, `position`, `y-rot`, `lookAtPosition`이 보인다 |
 
-### 7.4 별개 명령이 아닌 이름 정정
+### 7.4 별개 명령이 아닌 이름
 
 `spawnParticleEmitter`, `screenshake`, `transferserver`는 별개 명령이 아니라 `particle`, `camerashake`, `transfer`의 설명 키 이름이다. 등록 함수의 이름 값을 풀면 각각 `particle`, `camerashake`, `transfer`이고 설명 키만 `commands.spawnParticleEmitter.description`, `commands.screenshake.description`, `commands.transferserver.description`이다 `{코드}`. 그래서 바닐라 lang의 `commands.spawnParticleEmitter.description=Creates a particle emitter`는 `particle` 명령의 설명이다. 권한은 `particle` 1, `camerashake` 1, `transfer` 4로 공식 JSON과 같다.
 
