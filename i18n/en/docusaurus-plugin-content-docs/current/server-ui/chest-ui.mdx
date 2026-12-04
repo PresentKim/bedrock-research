@@ -96,28 +96,21 @@ These are the results from running the Cinnabar evaluator (code evidence reconst
 
 Conclusion: when the `%` group becomes null, the operation right outside it is dropped too, so the whole expression becomes `ID x 65536 (+ 32768)` as it is. This matches the vanilla `#item_id_aux` convention (ID x 65536 + data), so the pack works. In other words, it is not evidence that "`%` works"; it is a numeric conversion that happens to equal `(T - 0)` (EXP-38). Because the reason is accidental and a development build may hit an `Invalid expression` assert, use the proper expression that gives the same result, `(#form_button_texture - 0)` (EXP-16).
 
-### 2.3 How `* 1` changed to the `%` expression `{verified}`
+### 2.3 When the `* 1` expression broke
 
-| Time | Commit | `#item_id_aux` expression |
-| --- | --- | --- |
-| 2023-08-09 | `022ccf2` "Added Blocks and Item Renderer Support + Enchants" | `(#form_button_texture * 1)` |
-| 2024-12 ~ 2025-11 | `c80a963`, `010aac1`, `e095704`, `0dac8e2` | Still `* 1` |
-| 2026-01-06 | `7dbfd13` "1.21.131 Update - ... UI will now display items properly" | Chest slots replaced with the `%` expression |
-| 2026-02-01 | `deddb15` "fix inventory issues" | Inventory slots also replaced with the `%` expression |
-
-The operand of `* 1` is the original collection string that came from the button icon. This expression drew icons for over two years and broke around 1.21.130. So it is natural to think the meaning of string `* 1` changed around that time (before: numeric conversion, after: empty string) `{inferred}` (the basis for updating conflict C-04).
+The pack drew icons with `(#form_button_texture * 1)` (from commit `022ccf2`, 2023-08-09), and its 1.21.131 update commit `7dbfd13` (2026-01-06) switched the chest slots, and `deddb15` (2026-02-01) the inventory slots, to the `%` expression `{verified}`. The operand of `* 1` is the original collection string that came from the button icon, so string `* 1` is taken to give an empty string, not a numeric conversion, from around 1.21.130 `{inferred}`.
 
 ### 2.4 Enchant bit and data value
 
 The lower 16 bits of `#item_id_aux` are the data value (0~32767), and adding 32768 to it turns on the enchant glint: `ID x 65536 + data + (enchanted ? 32768 : 0)` (ANI-23). The data value table puts the data value in the lower 16 bits as in `-272 + (1 / 65536)` (respawn anchor charge level, redstone signal strength, color bars and so on).
 
-### 2.5 Difference from vanilla constants (unresolved, C-49)
+### 2.5 Difference from vanilla constants (unresolved)
 
 The `property_bag` constants of vanilla `beacon_screen.json` are netherite ingot 48627712 (742 x 65536), emerald 25427968 (388), diamond 17301504 (264), gold 17432576 (266), iron 17367040 (265). They are old legacy ID numbers. In the Chest-UI 26.40 runtime table, 264 is cod, 388 is sugar cane and 742 is a purple harness. It is not confirmed whether the static values and the runtime values use the same scheme. It would be settled by opening the beacon screen and looking at the icons.
 
 ## 3. Changes in the numeric item ID table `{verified}`
 
-These are the per-commit values of `typeIds.js` and `forms.js` (ANI-24, the data for judging conflict C-33).
+These are the per-commit values of `typeIds.js` and `forms.js` (ANI-24).
 
 | Commit | Target | Shift boundary | Apple | Diamond | Max ID |
 | --- | --- | --- | --- | --- | --- |
@@ -130,16 +123,16 @@ These are the per-commit values of `typeIds.js` and `forms.js` (ANI-24, the data
 
 - Up to 26.30, the 17 bundles (257~273), the breeze rod (274), the apple and so on came right after 256, so everything from 256 up shifted by the number of custom items.
 - In 26.40 the group that shifts moved to the end of the table: 850 `red_shrub`, 851 `shelf_mushroom`, 852~858 seven spears, 859~875 17 bundles, 876 `breeze_rod`, 877 `ominous_trial_key`, 878 `trial_key`, 879 `wind_charge`, 880 `apple`, 881 `glow_berries` (32 entries). The rest (diamond 306 and so on) do not shift.
-- The Bedrock Wiki's 26.50 table shifts only 852~883 (32 entries) and -1246~851 is stable. I could not confirm whether 850 and 851 in 26.40 are really part of the shifting group, or whether Chest-UI set the boundary 2 wider.
+- In 26.50 only 852~883 (32 entries) shift and -1246~851 is stable (source: bedrock-wiki). Whether 850 and 851 really shift in 26.40 is not confirmed.
 - Blocks (negative IDs) do not shift for custom blocks.
-- Verdict: conflict C-33 is not a dispute between sources but a version change. 256 for 26.30 and below, 850 for 26.40 (Chest-UI), 852 for 26.50 (wiki).
+- The shift boundary is 256 for 26.30 and below, 850 for 26.40 and 852 for 26.50.
 - The number of custom items from other add-ons must be written by hand in `constants.js` for the offset to be right. So where possible it is better to use a texture path.
 
 ## 4. Other techniques and problems
 
 - **Tooltip that follows the cursor**: Put `{"type": "custom", "renderer": "hover_text_renderer", "allow_clipping": false, "layer": 30}` inside the hover control and bind the tooltip text to `#hover_text`. It is created only in the hover state (INP-28).
 - **Unquoted strings**: `(not ((#title_text - §l§i§t) = #title_text))` and `(%.14s * #form_button_text)` in the furnace file gave the same result as with quotes (evaluator `{code}`, and working-pack evidence that the game accepted them). Text containing spaces or operator characters is cut off, so use quotes (EXP-36).
-- **The durability bar does not work in the evaluator model**: With `"$one": 1.0` and `(($clip_max - #ratio_1) / $clip_max)`, the text `1.0` gets inserted into the binding expression and becomes an integer, and integer division gives 0, so the bar is always full. A literal starting with a dot, as in `((99 - #ratio) * .0101)`, is safe (EXP-27, conflict C-48 unresolved).
+- **The durability bar does not work in the evaluator model**: With `"$one": 1.0` and `(($clip_max - #ratio_1) / $clip_max)`, the text `1.0` gets inserted into the binding expression and becomes an integer, and integer division gives 0, so the bar is always full. A literal starting with a dot, as in `((99 - #ratio) * .0101)`, is safe (EXP-27).
 - **Cannot coexist with other server form packs**: It redeclares `long_form` at the same path, so if you turn it on together with a pack such as upgrader, only the later one remains (MOD-21).
 
 ### Related rules
