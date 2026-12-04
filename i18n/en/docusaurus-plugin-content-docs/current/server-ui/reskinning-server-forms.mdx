@@ -76,6 +76,7 @@ Why this structure is safe.
 - A `"parent/child": {...}` path key overrides only part of a vanilla control's properties (`control_ids`).
 - Two factories with the same name (`server_form_factory`) exist. One builds the wrapped vanilla, the other builds my screen, and visibility shows only one.
 - If you identify the title by a **containment check** (the negation of `(#s - 'X') = #s`) rather than a prefix check (`'%.Ns'`), you can attach metadata (counts and so on) after the title. Example: `CUSTOMUI:BAT0153L0000` (153 tree records, 0 list records).
+- Overriding `control_ids` with a path key as in step 3 leaves only one pack's value when another pack overrides the same key (HOST-04, FILE-21). When several server form packs must work in one world, the HOST-51 approach, which leaves `control_ids` alone and only inserts its own router into `main_screen_content` with `modifications`, worked in a measurement with five packs on together.
 - `custom_form` is passed to vanilla as is (this add-on reskins only action forms).
 
 ### 2.3 Another approach: prefix match and `modifications`
@@ -91,7 +92,7 @@ Make markers long and unique so they do not collide with other packs and servers
 One server pack has 13 layouts under `long_form` in `server_form.json`, and only one shows by the title marker (Source: private research).
 
 - **Gate condition**: Each layout starts with `"visible": false` and puts a `#title_text` (global) containment check into `#visible` with `"binding_condition": "always"`. With `once`, a layout that briefly matched while the form changed to the next form stayed on top of the next form.
-- **Conditions for factory and grid length**: If the factory length inside a layout (`#form_button_contents` to `#collection_length`) was given `"binding_condition": "visible"`, a hidden layout did not build button slots. Using `visible` on a layout that is visible from the start made hidden layouts also build slots on the first frame, causing lag. With `always_when_visible` or omitted (default), the bindings of slots built on the first frame were not updated, so markers and text were empty (it became normal after changing or pressing the window).
+- **Conditions for factory and grid length**: If the factory length inside a layout (`#form_button_contents` to `#collection_length`) was given `"binding_condition": "visible"`, a hidden layout did not build button slots. Using `visible` on a layout that is visible from the start made hidden layouts also build slots on the first frame, causing lag. With `always_when_visible` or omitted (default), the bindings of slots built on the first frame were not updated, so markers and text were empty (it became normal after changing or pressing the window). This is the result for a structure that gates layout panels by visibility. Inside a router window built by a factory, giving the factory `visible` made every factory build 0 items, so use `always` in that structure (COL-36).
 - **Variables inside expressions**: A `$variable` inside a `source_property_name` expression is substituted. The value goes in as one string and is not parsed again as an expression (BND-33). This pack took a marker with quote characters (`"'§0§3§r'"`) as a variable, and the tab and back buttons did not show; the checker could not catch it either. The likely reason is that the quotes went in as text and did not match (*inference*). Put unquoted values in variables. This pack splits markers into `vis_*` templates that write the marker as literal text in each expression.
 - **Text comparison**: Comparing directly in the expression like `(not ((A - B) = 'z'))` flipped true and false. Putting it into a `#variable` first and comparing with `(not (#variable = 'z'))` gave the right result.
 
@@ -118,7 +119,7 @@ This is a method where a `stack_panel` holds layout candidate values in `propert
 
 ## 4. Button count and grid size `{measured}`
 
-- **`#form_button_length` lingers**: The client held this value at the button count of the largest form seen so far (93 via a debug label, still 93 after reconnecting). If you set `#maximum_grid_items` from this value, small forms get endless empty slots and an empty scroll appears under the grid. Even `always_when_visible` did not change it.
+- **`#form_button_length` lingers**: The client held this value at the button count of the largest form seen so far (93 via a debug label, still 93 after reconnecting). If you set `#maximum_grid_items` from this value, small forms get endless empty slots and an empty scroll appears under the grid. Even `always_when_visible` did not change it. It did not reproduce on Windows 1.26.65.1 (a 4-button form after a 30-button form gave `4`). The two measurements disagree, so sending the slot count separately through a data channel such as the body text is safer (COL-34) `{conflict}`.
 - **Putting the count before the body**: The server writes the grid slot count into the first 12 bytes of the body and the pack reads it.
   - At first: comparing a hexadecimal digit character (`'3'`) with `=` did not match (the character is `3` but the value was 0). Switching to a set of base-6 a~f letters (`§a§b§d§r`) matched.
   - Now: the server sends `§r§r§r042` and the pack puts `((('%.12s' * #form_text) - '§r') - 0)` directly into `#maximum_grid_items`. Bindings per grid went from 6 to 1.
@@ -215,7 +216,7 @@ This rewrites the techniques of Chest-UI (`115d95c`, CC BY 4.0) (Source: chest-u
 
 1. Reskin server forms by **wrapping + adding a factory**, not by editing (MOD-09).
 2. Make title markers long and unique, find them with a containment check, and hide them by attaching `§` to every letter (HOST-34).
-3. Gate layouts with `visible` and identify them with `binding_condition: always`. Put a `visible` condition on factory length.
+3. Gate layouts with `visible` and identify them with `binding_condition: always`. Put a `visible` condition on factory length inside layouts gated by visibility, and `always` inside a router window built by a factory (COL-36).
 4. A variable inside an expression is substituted as one string, so pass a marker through a variable only as an unquoted value (BND-33).
 5. Keep numeric values as strings with a letter prefix, and convert with `(#v - 0)` when a number is needed.
 6. With many slots, use fixed `collection_index` and fixed pixel sizes. The control count is the opening time.
