@@ -63,7 +63,7 @@ One entry in `textures/flipbook_textures.json` animates one tile of `terrain_tex
 - AI, movement and interaction are all implemented in Go.
 - If the entity implements `item.Carrier`, the held item is sent to the client and drawn on the `rightItem` bone of the geometry.
 - Caution: even if you change the geometry, the client uses its cache when the pack version is the same. Solve this by computing the pack version automatically from a content hash ([resource-pack-delivery.mdx](resource-pack-delivery.mdx)).
-- No way was found to make a custom entity pick a vanilla entity class the way a block archetype does. An `idlist` entry of `AvailableActorIdentifiers` has `rid`, `id`, `bid`, `hasspawnegg` and `summonable`, and the client reads and stores `bid` as an entity identifier too [code]. But a custom entity with `bid` set to `minecraft:falling_block` was not drawn as a falling block. Without a client entity definition nothing showed; with a minecart definition attached it was drawn as a minecart, the same as an entity without `bid` [measured, Windows 1.26.65, once each]. Items have no counterpart of block archetypes at all [code].
+- No way was found to make a custom entity pick a vanilla entity class the way a block archetype does. An `idlist` entry of `AvailableActorIdentifiers` has `rid`, `id`, `bid`, `hasspawnegg` and `summonable`, and the client reads and stores `bid` as an entity identifier too `{code (binary)}`. But a custom entity with `bid` set to `minecraft:falling_block` was not drawn as a falling block. Without a client entity definition nothing showed; with a minecart definition attached it was drawn as a minecart, the same as an entity without `bid` `{measured}` (Windows 1.26.65, once each). Items have no counterpart of block archetypes at all `{code (binary)}`.
 
 ## Adding client components (editing entries at join)
 
@@ -72,14 +72,14 @@ Custom item and block entries that Dragonfly builds contain only the components 
 Things worth adding this way:
 
 - Items: `minecraft:digger` (mining speed per block and tool tag), `minecraft:use_modifiers`, `minecraft:fuel`.
-  - The client sends air-use packets only for items it knows are usable. A custom item that must react to right-clicking the air needs `minecraft:use_modifiers` in its client entry (for example `use_duration` 0.05, `movement_modifier` 1). With this on one item, air clicks reached the server [measured, 2026-11-01].
-  - A custom fuel needs `minecraft:fuel` in its client entry before the client lets the player put it in a furnace fuel slot. Without it the server can burn it but the client refuses the slot [code, not yet checked in game].
+  - The client sends air-use packets only for items it knows are usable. A custom item that must react to right-clicking the air needs `minecraft:use_modifiers` in its client entry (for example `use_duration` 0.05, `movement_modifier` 1). With this on one item, air clicks reached the server `{measured}` (2026-11-01).
+  - A custom fuel needs `minecraft:fuel` in its client entry before the client lets the player put it in a furnace fuel slot. Without it the server can burn it but the client refuses the slot `{code (binary)}` (not yet checked in game).
 - Blocks: the tool tag of `BreakInfo` (the `blockTags` list at the top level of the entry; a `tag:` component has no effect, see the measurements below) and pickaxe tier, an interaction marker that sends the click to the server, per-permutation collision boxes and geometry bone visibility, and the render method name of the material (for example `alpha_test_single_sided` instead of `alpha_test`).
 - Block properties are sorted by name, to match the order in which the client numbers states.
 
 ### Measured in block and item definition NBT
 
-With a Windows 1.26.65 client and a Dragonfly master (protocol 1.26.60) server, only the definition NBT sent at join was changed (2026-11-18). The client is strict about NBT value types and treats a value of the wrong type as missing [code].
+With a Windows 1.26.65 client and a Dragonfly master (protocol 1.26.60) server, only the definition NBT sent at join was changed (2026-11-18). The client is strict about NBT value types and treats a value of the wrong type as missing `{code (binary)}`.
 
 The definition NBT sent over the network often differs in key layout or type from a BP JSON with the same content. Do not convert BP JSON to NBT as is; take the vanilla data-driven block entries (Dragonfly `world/data_driven_blocks.nbt`) or real packets as the model. Examples:
 
@@ -92,21 +92,21 @@ The definition NBT sent over the network often differs in key layout or type fro
 | `description.internal_vanilla_data.block_archetype: {"slab_block": {...}}` | `vanilla_block_data.block_archetype: {"type": "slab_block", ...}` |
 | `"minecraft:redstone_conductivity": {"redstone_conductor"}` | `{"redstoneConductor", "allowsWireToStepDown"}` |
 
-- **Light**: send `emission` of `minecraft:light_emission` as a Byte. A block sent with a Byte lit the floor around it at night; a block sent with an Int (the Dragonfly default) did not [measured]. The client also reads `lightLevel` of `minecraft:light_dampening` as a Byte [code, not yet checked in game].
-- **Tool tags**: put them in the `blockTags` string list at the top level of the block entry. With a diamond pickaxe the client finished breaking a block with `blockTags: ["minecraft:is_pickaxe_item_destructible"]` in 548 ms, a block with the same tag as a `tag:minecraft:is_pickaxe_item_destructible` component in 4453 ms, and a block with no tag in 4449 ms [measured, once each]. Vanilla data-driven block entries also send tags as `blockTags`.
-- **Block archetype (`vanilla_block_data.block_archetype`)**: it works on a custom namespace block. Cloning a vanilla slab entry and sending `{type: "slab_block", double_slab_block, is_double}` showed a half-block height without any geometry. A `stair_block` (`base_block`) sent the same way showed a full cube. Both showed the unknown block texture [measured].
-  - Do not send `properties` with an archetype. Sending the entry without `properties`, as vanilla entries do, and registering the same states as the vanilla block on the server (`minecraft:vertical_half` for slabs) kept the world intact. Sending `properties` as well shifted the block runtime IDs, and air showed as fire and lava [measured]. The client builds the states from the archetype itself [code, table below].
+- **Light**: send `emission` of `minecraft:light_emission` as a Byte. A block sent with a Byte lit the floor around it at night; a block sent with an Int (the Dragonfly default) did not `{measured}`. The client also reads `lightLevel` of `minecraft:light_dampening` as a Byte `{code (binary)}` (not yet checked in game).
+- **Tool tags**: put them in the `blockTags` string list at the top level of the block entry. With a diamond pickaxe the client finished breaking a block with `blockTags: ["minecraft:is_pickaxe_item_destructible"]` in 548 ms, a block with the same tag as a `tag:minecraft:is_pickaxe_item_destructible` component in 4453 ms, and a block with no tag in 4449 ms `{measured}` (once each). Vanilla data-driven block entries also send tags as `blockTags`.
+- **Block archetype (`vanilla_block_data.block_archetype`)**: it works on a custom namespace block. Cloning a vanilla slab entry and sending `{type: "slab_block", double_slab_block, is_double}` showed a half-block height without any geometry. A `stair_block` (`base_block`) sent the same way showed a full cube. Both showed the unknown block texture `{measured}`.
+  - Do not send `properties` with an archetype. Sending the entry without `properties`, as vanilla entries do, and registering the same states as the vanilla block on the server (`minecraft:vertical_half` for slabs) kept the world intact. Sending `properties` as well shifted the block runtime IDs, and air showed as fire and lava `{measured}`. The client builds the states from the archetype itself `{code (binary)}` (table below).
 
 ### What the 28 block archetypes change
 
-Read from the Windows 1.26.65 client binary [code]. Of these, only the shelf, sign, slab and stair were measured in game.
+Read from the Windows 1.26.65 client binary `{code (binary)}`. Of these, only the shelf, sign, slab and stair were measured in game.
 
 - There are 28 type names: `bush_block`, `button_block`, `carpet_block`, `crop_block`, `dirt_block`, `door_block`, `double_sapling_block`, `farm_block`, `fence_block`, `fence_gate_block`, `flower_bed_block`, `hanging_sign_block`, `leaves_block`, `log_block`, `mushroom_block`, `path_block`, `planks_block`, `pressure_plate_block`, `pumpkin_block`, `sapling_block`, `shelf_block`, `sign_block`, `slab_block`, `stair_block`, `stripped_log_block`, `trapdoor_block`, `wall_foliage_block`, `wall_sign_block`.
 - There is no experiment, format version or namespace check. A `type` not in the list is silently ignored and the block becomes a plain block.
-- Only four get a block entity and a dedicated renderer: `shelf_block` (shelf), `sign_block` and `wall_sign_block` (sign), `hanging_sign_block` (hanging sign). The other 24 change behaviour only, and their look comes from the definition's geometry [inferred].
+- Only four get a block entity and a dedicated renderer: `shelf_block` (shelf), `sign_block` and `wall_sign_block` (sign), `hanging_sign_block` (hanging sign). The other 24 change behaviour only, and their look comes from the definition's geometry `{inferred}`.
 - The three sign archetypes fix the wood type to oak. They are drawn with the oak sign texture and give the oak sign item ([Blocks page](../content/blocks.mdx#custom-blocks-like-item-frames-and-shelves)).
 - `dirt_block`, `farm_block`, `log_block`, `stripped_log_block`, `planks_block`, `pumpkin_block` and `mushroom_block` use a fixed material per archetype instead of the sent material.
-- `door_block`, `button_block`, `pressure_plate_block`, `fence_block`, `fence_gate_block` and `path_block` ignore the definition's collision box, and `door_block`, `trapdoor_block`, `button_block`, `fence_block`, `fence_gate_block` and `path_block` ignore its selection box (their own shape functions replace them) [inferred].
+- `door_block`, `button_block`, `pressure_plate_block`, `fence_block`, `fence_gate_block` and `path_block` ignore the definition's collision box, and `door_block`, `trapdoor_block`, `button_block`, `fence_block`, `fence_gate_block` and `path_block` ignore its selection box (their own shape functions replace them) `{inferred}`.
 - `mushroom_block` is the small mushroom plant, not the huge mushroom block. `planks_block` does nothing except make the name key `tile.planks.oak.name`.
 
 States the client adds and keys it reads, per archetype:
@@ -145,7 +145,76 @@ States the client adds and keys it reads, per archetype:
 `crop_block` key defaults: `growth_points_threshold` 25, `min_growth_light_level` 9, `max_age` 7, `min_survival_light_level` 8, `min_bonemeal_age_increase` 2, `max_bonemeal_age_increase` 4. An empty `placement_surface` or `supports_crops` means farmland, `supports_vegetation` means dirt types, and any other value is read as a block name.
 
 The server must register as many states as the client adds, or block runtime IDs shift. The client does not add a state whose name already exists, but what happens when the value counts differ was not measured. For the shelf, registering one state and picking a name that sorts last in the runtime ID list avoided the problem (Blocks page).
-- **Item `max_stack_size`**: without it in `item_properties` the client did not handle the item normally. It merged into another custom item, and splitting the stack again turned both into the other item [measured, once]. The client reads most `item_properties` keys unconditionally and writes 0 when one is missing [code]. Always include it.
+- **Item `max_stack_size`**: without it in `item_properties` the client did not handle the item normally. It merged into another custom item, and splitting the stack again turned both into the other item `{measured}` (once). The client reads most `item_properties` keys unconditionally and writes 0 when one is missing `{code (binary)}`. Always include it.
+
+### Shelf and sign block entity NBT
+
+This is the block entity NBT the test server (`block-component-probe`, Dragonfly) sent for `shelf_block` and `sign_block` archetype blocks, in the chunk and with `BlockActorData`. With these types the three shelf items and the front and back sign text were drawn `{measured}` (2026-12-04, Windows 1.26.65).
+
+`Shelf`:
+
+| Key | Type | Value sent |
+| --- | --- | --- |
+| `id` | String | `Shelf` |
+| `Items` | List of Compound | 3 slots |
+| `Items[].Name` | String | item identifier |
+| `Items[].Count` | Byte | count |
+| `Items[].Damage` | Short | 0 |
+| `Items[].WasPickedUp` | Byte | 0 |
+| `BlockEntityVersion` | Int | 0 |
+| `x`, `y`, `z` | Int | block position |
+
+`Sign`:
+
+| Key | Type | Value sent |
+| --- | --- | --- |
+| `id` | String | `Sign` |
+| `FrontText`, `BackText` | Compound | the 6 keys below for each side |
+| `FrontText.Text` | String | text, lines split with `\n` |
+| `FrontText.TextOwner` | String | `""` |
+| `FrontText.SignTextColor` | Int | -1 (white) |
+| `FrontText.IgnoreLighting` | Byte | 0 |
+| `FrontText.HideGlowOutline` | Byte | 0 |
+| `FrontText.PersistFormatting` | Byte | 1 |
+| `IsWaxed` | Byte | 1 |
+| `x`, `y`, `z` | Int | block position |
+
+The code below is shortened from the test server. When a block type implements Dragonfly `world.NBTer` (`EncodeNBT`, `DecodeNBT`), Dragonfly puts that NBT in the chunk as the block entity. `probeBlock` is a block type that implements `world.CustomBlock`, and `data` is a map like the tables above (Byte is `byte`, Short is `int16`, Int is `int32`). The archetype is set by `hookConn`, which wraps the `session.Conn` returned by the Dragonfly listener and edits the block entries (`data.CustomBlocks`) in `StartGameContext`. `shelfArchName` is the identifier of the block that gets the archetype.
+
+```go
+type shelfNBTBlock struct {
+	probeBlock
+	data map[string]any
+}
+
+func (b shelfNBTBlock) EncodeNBT() map[string]any { return maps.Clone(b.data) }
+func (b shelfNBTBlock) DecodeNBT(data map[string]any) any {
+	b.data = data
+	return b
+}
+
+func patchShelf(e *protocol.BlockEntry) {
+	if e.Name != shelfArchName {
+		return
+	}
+	data, _ := e.Properties["vanilla_block_data"].(map[string]any)
+	if data == nil {
+		data = map[string]any{}
+		e.Properties["vanilla_block_data"] = data
+	}
+	data["block_archetype"] = map[string]any{"type": "shelf_block"}
+	delete(e.Properties, "properties")
+}
+
+func (c *hookConn) StartGameContext(ctx context.Context, data minecraft.GameData) error {
+	for i := range data.CustomBlocks {
+		patchShelf(&data.CustomBlocks[i])
+	}
+	return c.Conn.StartGameContext(ctx, data)
+}
+```
+
+A sign uses the same `shelfNBTBlock` with `Sign` NBT, and the entry's `type` is `sign_block`.
 
 ## Names and translation
 
@@ -175,23 +244,23 @@ Dragonfly acts only as the BP. Turn off automatic pack generation (generated at 
 
 
 
-- **Translation key in an item name** [measured]: When a translation key was put in an item's custom name and description (lore), the client tooltip showed it literally. This was the same for `item.diamond.name`, `%item.diamond.name` and `%item.diamond.name%`, whether the key was the whole line or in the middle of text (1.26.50).
-- **Legacy translation keys** [record]: Many blocks do not find their name through `tile.<modern ID>.name`. The names are under legacy keys (`oak_planks` is `tile.planks.oak.name`, `oak_sapling` is `tile.sapling.oak.name`). If sent as is, the key text or the identifier shows. You can build a table by converting the ID to title form ("Oak Planks") and pairing it with the English value in `bedrock-samples`' `en_US.lang`, and about 190 (Education Edition, test blocks, `element_*` and so on) have no match.
-- **Language fallback** [record]: On the client, `en_US.lang` is the fallback for every other language. Put the pack's block and item names in `en_US.lang` too.
-- **Held pose** [record]: Sticks and bones are drawn in a tool-like grip in the third-person hand, but vanilla data has no `minecraft:hand_equipped` (`component_based` 0). It is hard-coded in client code. In the data (`vanilla_items.nbt`, `bedrock-samples` `behavior_pack/items`), only `breeze_rod` and spears (`*_spear`) have this component set to true. Bamboo was also drawn slanted in the hand like a stick [measured, 2026-11-10]. The blaze rod is only assumed to belong to the same group and was not checked `{unverified}`.
-- **x axis of custom block boxes** [measured, 2026-11-05]: the selection and collision boxes a server sends for a custom block are read in the block geometry's space, whose x axis is mirrored against the world's. For asymmetric shapes (east and west variants), send the boxes mirrored in x so they match the drawn model.
-- **The inventory icon is the first state** [measured, 2026-11-05]: the client draws a custom block's first state (permutation) as its block item in the inventory. Put the shape the item should show in state 0.
-- **Zero-size boxes** [code, not yet checked in game]: a collision or selection box with all values zero is read as "not set", and the client uses the full cube. To make a block that the player and crosshair pass through without a patch, send both boxes with zero size placed at the cell's middle. The alternative is sending `minecraft:collision_box` and `minecraft:selection_box` with `enabled: false`, which needs a Dragonfly patch.
-- **Showing an item in front of a block** [record]: Item entities always spin and bob on the client, merge with nearby identical items, and get sucked into a hopper below. Use a custom entity that holds the item in its hand (`MobEquipment`, `enable_attachables`) instead.
+- **Translation key in an item name** `{measured}`: When a translation key was put in an item's custom name and description (lore), the client tooltip showed it literally. This was the same for `item.diamond.name`, `%item.diamond.name` and `%item.diamond.name%`, whether the key was the whole line or in the middle of text (1.26.50).
+- **Legacy translation keys** `{record}`: Many blocks do not find their name through `tile.<modern ID>.name`. The names are under legacy keys (`oak_planks` is `tile.planks.oak.name`, `oak_sapling` is `tile.sapling.oak.name`). If sent as is, the key text or the identifier shows. You can build a table by converting the ID to title form ("Oak Planks") and pairing it with the English value in `bedrock-samples`' `en_US.lang`, and about 190 (Education Edition, test blocks, `element_*` and so on) have no match.
+- **Language fallback** `{record}`: On the client, `en_US.lang` is the fallback for every other language. Put the pack's block and item names in `en_US.lang` too.
+- **Held pose** `{record}`: Sticks and bones are drawn in a tool-like grip in the third-person hand, but vanilla data has no `minecraft:hand_equipped` (`component_based` 0). It is hard-coded in client code. In the data (`vanilla_items.nbt`, `bedrock-samples` `behavior_pack/items`), only `breeze_rod` and spears (`*_spear`) have this component set to true. Bamboo was also drawn slanted in the hand like a stick `{measured}` (2026-11-10). The blaze rod is only assumed to belong to the same group and was not checked `{unverified}`.
+- **x axis of custom block boxes** `{measured}` (2026-11-05): the selection and collision boxes a server sends for a custom block are read in the block geometry's space, whose x axis is mirrored against the world's. For asymmetric shapes (east and west variants), send the boxes mirrored in x so they match the drawn model.
+- **The inventory icon is the first state** `{measured}` (2026-11-05): the client draws a custom block's first state (permutation) as its block item in the inventory. Put the shape the item should show in state 0.
+- **Zero-size boxes** `{code (binary)}` (not yet checked in game): a collision or selection box with all values zero is read as "not set", and the client uses the full cube. To make a block that the player and crosshair pass through without a patch, send both boxes with zero size placed at the cell's middle. The alternative is sending `minecraft:collision_box` and `minecraft:selection_box` with `enabled: false`, which needs a Dragonfly patch.
+- **Showing an item in front of a block** `{record}`: Item entities always spin and bob on the client, merge with nearby identical items, and get sucked into a hopper below. Use a custom entity that holds the item in its hand (`MobEquipment`, `enable_attachables`) instead.
   - The bone structure is `root > body > rightarm > rightitem_pose > rightitem_handheld > rightitem` and `body > leftarm > leftitem`. The values that cancel the third-person hand pose are `rightitem_pose` pivot [-1, -6, -6], rotation [-75, -12, -16], and `leftitem` pivot [5.5, 1, -3], rotation [-20, 45, 0] (see the Storage Drawers Bedrock add-on).
   - An entity can look at the main hand item with `query.is_item_name_any('slot.weapon.mainhand', 0, ...)` and rotate only the held-pose items separately to correct them. The third-person item transform values are not in public material, and scale 0.65 fit for sticks.
   - A client entity texture cannot be chosen per item (the render controller array and variant values would be needed for as many items as there are).
   - Full cube blocks are drawn in 3D in the hand, so the angle differs. Cube blocks were fitted in the off hand and everything else in the main hand.
-- **Break cracks and particles** [record]: The client draws break cracks and particles on the block geometry cube. If the cube is small or transparent they are not visible, and the particles take their color from texture pixels.
-- **Block item picture** [record]: A block item is drawn in the shape of the block in inventories and forms, and scaled up to fill the slot. To make it appear at 9/16 size, put it inside a transparent 16-pixel frame cube. In inventories the south face is visible, so put the front on the south. The item icon texture is not required.
-- **Block state order** [record]: The client matches block runtime IDs in block state order. If you merge the state into one number, the order cannot drift from the server.
-- **Entity model orientation** [record]: Entity models are drawn half a turn from the world (the model's front faces north). When converting world coordinates to model coordinates, flip only the sign of z and leave x as it is.
-- **Block texture animation** [docs, record]: One entry in `textures/flipbook_textures.json` animates one tile of `terrain_texture.json`. The image is a vertical strip (width 16, height 16 x frame count) and takes `ticks_per_frame`, `frames` (an ordered array) and `blend_frames` (on by default). A custom block animates with no other component if the texture in `material_instances` is that tile. The two files are merged across packs. All blocks animate at the same tempo, and switching it on and off is done by changing the texture through block state permutations. In item icons it does not animate depending on the version (Bedrock Wiki).
-- **Interactive blocks** [record]: On top of a block the server sent as an interactive block (Dragonfly `Activatable`), the client does not predict placing the block it holds.
-- **Debug shape text direction** [record]: `Rotation` of a debug shape is [pitch, yaw, roll] in degrees, and yaw 0 reads from north. The reference differs from entity yaw (south 0, north 180), so using it as is flips north and south. A value in radians is effectively 0 degrees.
+- **Break cracks and particles** `{record}`: The client draws break cracks and particles on the block geometry cube. If the cube is small or transparent they are not visible, and the particles take their color from texture pixels.
+- **Block item picture** `{record}`: A block item is drawn in the shape of the block in inventories and forms, and scaled up to fill the slot. To make it appear at 9/16 size, put it inside a transparent 16-pixel frame cube. In inventories the south face is visible, so put the front on the south. The item icon texture is not required.
+- **Block state order** `{record}`: The client matches block runtime IDs in block state order. If you merge the state into one number, the order cannot drift from the server.
+- **Entity model orientation** `{record}`: Entity models are drawn half a turn from the world (the model's front faces north). When converting world coordinates to model coordinates, flip only the sign of z and leave x as it is.
+- **Block texture animation** `{docs, record}`: One entry in `textures/flipbook_textures.json` animates one tile of `terrain_texture.json`. The image is a vertical strip (width 16, height 16 x frame count) and takes `ticks_per_frame`, `frames` (an ordered array) and `blend_frames` (on by default). A custom block animates with no other component if the texture in `material_instances` is that tile. The two files are merged across packs. All blocks animate at the same tempo, and switching it on and off is done by changing the texture through block state permutations. In item icons it does not animate depending on the version (Bedrock Wiki).
+- **Interactive blocks** `{record}`: On top of a block the server sent as an interactive block (Dragonfly `Activatable`), the client does not predict placing the block it holds.
+- **Debug shape text direction** `{record}`: `Rotation` of a debug shape is [pitch, yaw, roll] in degrees, and yaw 0 reads from north. The reference differs from entity yaw (south 0, north 180), so using it as is flips north and south. A value in radians is effectively 0 degrees.
 

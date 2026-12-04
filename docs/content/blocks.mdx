@@ -122,7 +122,7 @@ system.beforeEvents.startup.subscribe(({ blockComponentRegistry }) => {
 
 ### 훅
 
-- 사용 가능한 훅: `onPlace`, `onTick`, `onRandomTick`, `onPlayerInteract`, `beforeOnPlayerInteract`, `onPlayerBreak`(이전 `onPlayerDestroy`), `onBreak`, `onStepOn`, `onStepOff`, `onEntityFallOn`, `beforeOnPlayerPlace`, `onRedstoneUpdate`. `beforeEvents.blockTick`, `permutation.getMaterial()`, `onEntityStepOn`, `onEntityInside`는 존재하지 않는다.
+- 사용 가능한 훅(`BlockCustomComponent`): `beforeOnPlayerPlace`, `onBlockStateChange`, `onBreak`, `onEntity`, `onEntityFallOn`, `onPlace`, `onPlayerBreak`(`@minecraft/server` 1.x에서는 `onPlayerDestroy`), `onPlayerInteract`, `onRandomTick`, `onRedstoneUpdate`, `onStepOff`, `onStepOn`, `onTick`. `onNamedTick`과 `onNeighborChanged`는 26.60에서 beta(`@minecraft/server` 2.12.0-beta)에만 있고 27.0.20 프리뷰에서 안정 API(2.13.0)에 들어 있다 `{바닐라}`. `beforeOnPlayerInteract`, `beforeEvents.blockTick`, `permutation.getMaterial()`, `onEntityStepOn`, `onEntityInside`는 존재하지 않는다.
 - `onBreak`는 1.21.130에서 실험으로 나왔다. `brokenBlockPermutation`과 `entitySource`를 주며 피스톤, 폭발, 지지 상실로 깨질 때도 발생한다. 생존성(survivability) 실패로 부서질 때는 발생하지 않는다(MCPE-240755).
 - `onPlayerInteract`는 그 블록에 대고 하는 일반 사용과 설치를 막는다(웅크려야 설치 가능). 한 퍼뮤테이션에만 있어도 모든 퍼뮤테이션이 상호작용 가능해진다(MCPE-225746). 27.0.20 프리뷰에서는 `onPlayerInteract`와 `beforeOnPlayerPlace`가 그 훅을 쓰도록 정의한 퍼뮤테이션에서만 불린다(MCPE-225746 수정). 활성 커스텀 컴포넌트가 하나라도 있으면 블록이 interactable이 된다. 막지 않으려면 `world.beforeEvents.playerInteractWithBlock`을 쓰고 `system.run` 안에서 처리한다.
 - `beforeOnPlayerPlace`는 `e.permutationToPlace`를 바꾸거나 `e.cancel = true`로 막는다. 이 훅을 쓰면 클라이언트 예측이 꺼져 빠른 브리징이 어려워진다. `replace_block_item` 블록에서는 블록이 놓인 뒤에 실행된다.
@@ -475,7 +475,7 @@ part.setPermutation(BlockPermutation.resolve(part.typeId, {
 - 지오메트리를 쓰는 블록은 반드시 `minecraft:material_instances`를 쓴다. 키는 면 이름(`up`, `down`, `north` 등, top/bottom 아님, `*`가 기본, Blockbench의 커스텀 면 이름도 가능)이다. 각 인스턴스의 필드는 `texture`(`textures` 아님), `render_method`, `face_dimming`(bool), `ambient_occlusion`(1.26.20 이상 숫자, 모래식 부분 어둡힘 `0.55`), `tint_method`, `isotropic`이다. 텍스처 이름은 `terrain_texture.json`의 키다(경로 아님). 바닐라 텍스처도 terrain_texture에 정의해야 하며 짧은 이름만으로는 안 된다.
 - 한 블록의 인스턴스끼리 `render_method`를 섞을 수 없다(`MaterialInstances can't mix and match`). 불투명과 반투명이 섞인 블록은 불가능하다고 여겨지며 비콘식은 둘 다 blend로 둔다.
 - render method 선택: `alpha_test_to_opaque`는 멀리서 사라지는 문제를 고치며 잎에 쓴다. `alpha_test`는 컷아웃용이다. `blend`는 순서 문제가 있어 반투명 큐브를 마지막에 두거나 `alpha_test_single_sided`/`double_sided`를 쓴다. 복잡한 지오메트리에서 blend는 앞 블록 위에 그려진다. `double_sided` 블록은 렌더 거리 절반에서 사라진다. 투명 픽셀이 있는 opaque는 검게 보인다. 거미줄/외곽선 스타일은 `alpha_test_single_sided`다. 애드온 메이커 앱은 `blend`/`alpha_test`를 무시하므로 JSON을 손으로 쓴다. `render_method`는 blocks.json이 아니라 material instance 필드다.
-- `emissive`는 `shaded`(face_dimming/ambient_occlusion 별칭)로 이름이 바뀌었다. 진짜 발광은 Vibrant Visuals에서만 되고 VV/RTX 없이 빛나는 텍스처는 불가능하므로 플립북으로 착시를 만든다.
+- material_instances 항목에는 `emissive` 키가 없다. 면 방향 어둡게 하기는 `face_dimming`, 그늘은 `ambient_occlusion`이 정한다(바닐라 JSON 스키마 `Material Instance`, format 1.26.20) `{바닐라}`. 진짜 발광은 Vibrant Visuals에서만 되고 VV/RTX 없이 빛나는 텍스처는 불가능하므로 플립북으로 착시를 만든다.
 - 틴트: `tint_method: grass`는 알파가 아닌 모든 픽셀을 물들인다(바닐라 grass_side를 쓰면 흙 부분까지). `alpha_masked_tint`는 1.21.120 이상과 토글이 필요하며 26.0 전까지 투명 픽셀을 물들이는 문제가 있었다. 투명 블록에는 `overlay_color`가 아니라 `tint_color`를 쓴다.
 - 텍스처 크기: 16x16이 아니어도 되지만 일반 큐브 UV는 16을 가정하므로 다른 크기는 커스텀 지오메트리가 필요하다. 텍스처는 정사각이어야 한다. 8x8은 16x16으로 늘어난다. 64x64 전체 모델 아틀라스는 거대한 균열과 파괴 파티클을 만드니 면별 16x16 텍스처 여러 장을 쓴다. RP 편집 후 8x8로 줄어드는 현상은 RP를 복사해 사본을 수정한 뒤 원본을 덮어쓰는 우회법이 있고 `contents.json`은 두지 않는다.
 
@@ -614,7 +614,7 @@ blocks.json의 `sound`는 여전히 유효하다. `default`는 음높이만 다�
 
 ## 16. 블록으로 불가능한 것과 엔티티 대안
 
-- 불가능(엔티티나 스크립트로 대체): 낙하/중력 블록(같은 텍스처의 커스텀 낙하 엔티티), 애니메이션 컨트롤러와 연속 애니메이션, 상자/컨테이너(26.50 block_entity 이전), 표지판/텍스트, 커스텀 유체, 방벽 가시성, 엔드 관문 효과, 벽 너머로 보이는 블록, 붙을 수 없는 비고체, 몹 경로 차단(엔티티 쪽 `behavior.avoid_block`이 결정), 바닐라 지도 색 설정, 바닐라 블록 수정/교체, 디스펜서 감지, 블록에서 XP 드롭(스크립트 필요), 이웃 변화 이벤트(`onNeighbourUpdate`).
+- 불가능(엔티티나 스크립트로 대체): 낙하/중력 블록(같은 텍스처의 커스텀 낙하 엔티티), 애니메이션 컨트롤러와 연속 애니메이션, 상자/컨테이너(26.50 block_entity 이전), 표지판/텍스트, 커스텀 유체, 방벽 가시성, 엔드 관문 효과, 벽 너머로 보이는 블록, 붙을 수 없는 비고체, 몹 경로 차단(엔티티 쪽 `behavior.avoid_block`이 결정), 바닐라 지도 색 설정, 바닐라 블록 수정/교체, 디스펜서 감지, 블록에서 XP 드롭(스크립트 필요), 26.60 안정 API의 이웃 변화 이벤트(`onNeighborChanged`는 beta API와 27.0.20 프리뷰에 있다, [훅](#훅)).
 - 엔티티 대안 패턴: 상호작용 가구, 아이템 진열대, 수납 서랍, 받침대는 보이지 않는 엔티티로 만든다(설치 시 소환, 파괴 시 제거, 충돌은 엔티티 컴포넌트). 인벤토리 블록 = 인벤토리 엔티티이며 `player.openInventory`는 없다. 엔티티 상자는 닫을 때 디스폰하고 인벤토리를 스크립트로 저장할 수 있지만 엔티티가 많으면 렉이 생긴다. `/kill @e`에서 지키려면 최소 체력 1을 준다. 가구 엔티티를 한 번 더 클릭해야 하는 것은 히트박스가 작아서이니 히트박스를 키운다. 자세한 엔티티 쪽 규칙은 [엔티티](./entities.mdx)의 16절에 있다.
 - 커스텀 머리는 16방향, 착용 가능하다. 충전된 크리퍼 드롭은 하드코딩이고 위더 해골 루트만 데이터 드리븐이다. 블록 지오메트리에 Molang이 없어 머리 뼈는 4개뿐이다.
 - 커스텀 나무 세트에 빠진 것(2026-02): 표지판 텍스트, 겹반블록 픽블록, 선반 아이템 표시/비교기, 소리 블록 소리, 용암 가연성(이후 1.26.20에서 추가).

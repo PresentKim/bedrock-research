@@ -63,7 +63,7 @@ Go에서 `world.CustomBlock`을 구현하면 Dragonfly가 블록 정의를 클�
 - AI·이동·상호작용은 전부 Go로 구현한다.
 - 엔티티가 `item.Carrier`를 구현하면 들고 있는 아이템이 클라이언트로 전송되고 지오메트리의 `rightItem` 본에 그려진다.
 - 주의: 지오메트리를 바꿔도 팩 버전이 같으면 클라이언트가 캐시를 쓴다. 팩 버전을 내용 해시로 자동 계산해 해결한다([resource-pack-delivery.mdx](resource-pack-delivery.mdx)).
-- 블록 종류처럼 커스텀 엔티티에 바닐라 엔티티 클래스를 고르게 하는 길은 찾지 못했다. `AvailableActorIdentifiers`의 `idlist` 항목에는 `rid`, `id`, `bid`, `hasspawnegg`, `summonable`이 있고 클라이언트가 `bid`도 엔티티 식별자로 읽어 저장한다 [코드]. 그런데 `bid`를 `minecraft:falling_block`으로 준 커스텀 엔티티는 떨어지는 블록으로 그려지지 않았다. 클라이언트 엔티티 정의가 없으면 아무것도 보이지 않았고, 수레 정의를 붙이자 `bid` 없는 엔티티와 똑같이 수레로 그려졌다 [실측, Windows 1.26.65, 각 1회]. 아이템에는 블록 종류에 해당하는 장치 자체가 없다 [코드].
+- 블록 종류처럼 커스텀 엔티티에 바닐라 엔티티 클래스를 고르게 하는 길은 찾지 못했다. `AvailableActorIdentifiers`의 `idlist` 항목에는 `rid`, `id`, `bid`, `hasspawnegg`, `summonable`이 있고 클라이언트가 `bid`도 엔티티 식별자로 읽어 저장한다 `{코드(바이너리)}`. 그런데 `bid`를 `minecraft:falling_block`으로 준 커스텀 엔티티는 떨어지는 블록으로 그려지지 않았다. 클라이언트 엔티티 정의가 없으면 아무것도 보이지 않았고, 수레 정의를 붙이자 `bid` 없는 엔티티와 똑같이 수레로 그려졌다 `{실측}`(Windows 1.26.65, 각 1회). 아이템에는 블록 종류에 해당하는 장치 자체가 없다 `{코드(바이너리)}`.
 
 ## 클라이언트 컴포넌트 더하기 (접속 때 항목 고치기)
 
@@ -72,14 +72,14 @@ Dragonfly가 만드는 커스텀 아이템·블록 항목에는 Dragonfly가 아
 이렇게 더해 쓸 만한 것:
 
 - 아이템: `minecraft:digger`(블록별·도구 태그별 캐기 속도), `minecraft:use_modifiers`, `minecraft:fuel`.
-  - 클라이언트는 쓸 수 있다고 아는 아이템에만 허공 사용 패킷을 보낸다. 허공을 오른쪽 클릭할 때 반응해야 하는 커스텀 아이템은 클라이언트 항목에 `minecraft:use_modifiers`(예: `use_duration` 0.05, `movement_modifier` 1)를 둔다. 한 아이템에서 이렇게 해 허공 클릭이 서버에 왔다 [실측, 2026-11-01].
-  - 커스텀 연료는 클라이언트 항목에 `minecraft:fuel`이 있어야 클라이언트가 화로 연료 칸에 넣게 해 준다. 없으면 서버는 태울 수 있어도 클라이언트가 칸을 거절한다 [코드, 게임 확인 전].
+  - 클라이언트는 쓸 수 있다고 아는 아이템에만 허공 사용 패킷을 보낸다. 허공을 오른쪽 클릭할 때 반응해야 하는 커스텀 아이템은 클라이언트 항목에 `minecraft:use_modifiers`(예: `use_duration` 0.05, `movement_modifier` 1)를 둔다. 한 아이템에서 이렇게 해 허공 클릭이 서버에 왔다 `{실측}`(2026-11-01).
+  - 커스텀 연료는 클라이언트 항목에 `minecraft:fuel`이 있어야 클라이언트가 화로 연료 칸에 넣게 해 준다. 없으면 서버는 태울 수 있어도 클라이언트가 칸을 거절한다 `{코드(바이너리)}`(게임 확인 전).
 - 블록: `BreakInfo`의 도구 태그(항목 최상위 `blockTags` 목록. `tag:` 컴포넌트는 효과가 없다, 아래 실측)와 곡괭이 등급, 클릭을 서버로 보내는 상호작용 표시, 퍼뮤테이션별 충돌 상자와 지오메트리 뼈 보임, 재질의 렌더 방식 이름(예: `alpha_test` 대신 `alpha_test_single_sided`).
 - 블록 속성은 이름 순으로 정렬한다. 클라이언트가 상태 번호를 매기는 순서와 맞추기 위해서다.
 
 ### 블록·아이템 정의 NBT에서 실측한 것
 
-Windows 1.26.65 클라이언트, Dragonfly master(프로토콜 1.26.60) 서버에서 접속 때 나가는 정의 NBT만 고쳐 보았다(2026-11-18). 클라이언트는 NBT 값의 형식을 엄격하게 보고, 형식이 다르면 값이 없는 것으로 다룬다 [코드].
+Windows 1.26.65 클라이언트, Dragonfly master(프로토콜 1.26.60) 서버에서 접속 때 나가는 정의 NBT만 고쳐 보았다(2026-11-18). 클라이언트는 NBT 값의 형식을 엄격하게 보고, 형식이 다르면 값이 없는 것으로 다룬다 `{코드(바이너리)}`.
 
 네트워크로 보내는 정의 NBT는 같은 내용의 BP JSON과 키 배치나 형식이 다른 경우가 많다. BP JSON을 그대로 NBT로 옮기지 말고 바닐라 데이터 기반 블록 항목(Dragonfly `world/data_driven_blocks.nbt`)이나 실제 패킷을 본보기로 삼는다. 예:
 
@@ -92,21 +92,21 @@ Windows 1.26.65 클라이언트, Dragonfly master(프로토콜 1.26.60) 서버�
 | `description.internal_vanilla_data.block_archetype: {"slab_block": {...}}` | `vanilla_block_data.block_archetype: {"type": "slab_block", ...}` |
 | `"minecraft:redstone_conductivity": {"redstone_conductor"}` | `{"redstoneConductor", "allowsWireToStepDown"}` |
 
-- **빛**: `minecraft:light_emission`의 `emission`은 Byte로 보낸다. Byte로 보낸 블록은 밤에 주변 바닥을 밝혔고, Int로 보낸 블록(Dragonfly 기본)은 밝히지 않았다 [실측]. `minecraft:light_dampening`의 `lightLevel`도 클라이언트가 Byte로 읽는다 [코드, 게임 확인 전].
-- **도구 태그**: 블록 항목 최상위의 `blockTags` 문자열 목록에 넣는다. 다이아몬드 곡괭이로 클라이언트가 캐기를 마친 시간은 `blockTags: ["minecraft:is_pickaxe_item_destructible"]` 블록 548ms, 같은 태그를 `tag:minecraft:is_pickaxe_item_destructible` 컴포넌트로 넣은 블록 4453ms, 태그 없는 블록 4449ms였다 [실측, 각 1회]. 바닐라 데이터 기반 블록 항목도 태그를 `blockTags`로 보낸다.
-- **블록 종류(`vanilla_block_data.block_archetype`)**: 커스텀 네임스페이스 블록에도 먹는다. 바닐라 반 블록 항목을 복제해 `{type: "slab_block", double_slab_block, is_double}`를 보내자 geometry 없이 반 블록 높이로 보였다. 같은 방식의 `stair_block`(`base_block`)은 꽉 찬 블록으로 보였다. 둘 다 텍스처는 알 수 없는 블록 텍스처였다 [실측].
-  - 블록 종류를 줄 때는 `properties`를 보내지 않는다. 바닐라 항목처럼 `properties` 없이 보내고 서버에 바닐라와 같은 상태(반 블록은 `minecraft:vertical_half`)를 등록하자 월드가 정상이었다. `properties`를 함께 보내자 블록 런타임 ID가 어긋나 공기가 불과 용암으로 보였다 [실측]. 클라이언트가 블록 종류에서 상태를 스스로 만든다 [코드, 아래 표].
+- **빛**: `minecraft:light_emission`의 `emission`은 Byte로 보낸다. Byte로 보낸 블록은 밤에 주변 바닥을 밝혔고, Int로 보낸 블록(Dragonfly 기본)은 밝히지 않았다 `{실측}`. `minecraft:light_dampening`의 `lightLevel`도 클라이언트가 Byte로 읽는다 `{코드(바이너리)}`(게임 확인 전).
+- **도구 태그**: 블록 항목 최상위의 `blockTags` 문자열 목록에 넣는다. 다이아몬드 곡괭이로 클라이언트가 캐기를 마친 시간은 `blockTags: ["minecraft:is_pickaxe_item_destructible"]` 블록 548ms, 같은 태그를 `tag:minecraft:is_pickaxe_item_destructible` 컴포넌트로 넣은 블록 4453ms, 태그 없는 블록 4449ms였다 `{실측}`(각 1회). 바닐라 데이터 기반 블록 항목도 태그를 `blockTags`로 보낸다.
+- **블록 종류(`vanilla_block_data.block_archetype`)**: 커스텀 네임스페이스 블록에도 먹는다. 바닐라 반 블록 항목을 복제해 `{type: "slab_block", double_slab_block, is_double}`를 보내자 geometry 없이 반 블록 높이로 보였다. 같은 방식의 `stair_block`(`base_block`)은 꽉 찬 블록으로 보였다. 둘 다 텍스처는 알 수 없는 블록 텍스처였다 `{실측}`.
+  - 블록 종류를 줄 때는 `properties`를 보내지 않는다. 바닐라 항목처럼 `properties` 없이 보내고 서버에 바닐라와 같은 상태(반 블록은 `minecraft:vertical_half`)를 등록하자 월드가 정상이었다. `properties`를 함께 보내자 블록 런타임 ID가 어긋나 공기가 불과 용암으로 보였다 `{실측}`. 클라이언트가 블록 종류에서 상태를 스스로 만든다 `{코드(바이너리)}`(아래 표).
 
 ### 블록 종류 28개가 바꾸는 것
 
-Windows 1.26.65 클라이언트 바이너리에서 읽었다 [코드]. 원형마다 게임 실측은 선반, 표지판, 반 블록, 계단만 했다.
+Windows 1.26.65 클라이언트 바이너리에서 읽었다 `{코드(바이너리)}`. 원형마다 게임 실측은 선반, 표지판, 반 블록, 계단만 했다.
 
 - 종류 이름은 28개다: `bush_block`, `button_block`, `carpet_block`, `crop_block`, `dirt_block`, `door_block`, `double_sapling_block`, `farm_block`, `fence_block`, `fence_gate_block`, `flower_bed_block`, `hanging_sign_block`, `leaves_block`, `log_block`, `mushroom_block`, `path_block`, `planks_block`, `pressure_plate_block`, `pumpkin_block`, `sapling_block`, `shelf_block`, `sign_block`, `slab_block`, `stair_block`, `stripped_log_block`, `trapdoor_block`, `wall_foliage_block`, `wall_sign_block`.
 - 실험 기능, 형식 버전, 네임스페이스 검사가 없다. 목록에 없는 `type`은 조용히 무시되고 보통 블록이 된다.
-- 블록 엔티티와 전용 렌더러가 붙는 것은 `shelf_block`(선반), `sign_block`, `wall_sign_block`(표지판), `hanging_sign_block`(매다는 표지판) 넷뿐이다. 나머지 24개는 동작만 바꾸고 모양은 정의의 지오메트리로 그린다 [추론].
+- 블록 엔티티와 전용 렌더러가 붙는 것은 `shelf_block`(선반), `sign_block`, `wall_sign_block`(표지판), `hanging_sign_block`(매다는 표지판) 넷뿐이다. 나머지 24개는 동작만 바꾸고 모양은 정의의 지오메트리로 그린다 `{추론}`.
 - 표지판 세 종류는 나무 종류가 참나무로 고정이다. 참나무 표지판 텍스처로 그려지고 참나무 표지판 아이템이 된다([블록 문서](../content/blocks.mdx#커스텀-블록을-액자-선반처럼)).
 - `dirt_block`, `farm_block`, `log_block`, `stripped_log_block`, `planks_block`, `pumpkin_block`, `mushroom_block`은 보낸 재질 대신 종류마다 정해진 재질을 쓴다.
-- `door_block`, `button_block`, `pressure_plate_block`, `fence_block`, `fence_gate_block`, `path_block`은 정의의 충돌 상자를, `door_block`, `trapdoor_block`, `button_block`, `fence_block`, `fence_gate_block`, `path_block`은 선택 상자를 쓰지 않는다(자기 모양 함수로 덮음) [추론].
+- `door_block`, `button_block`, `pressure_plate_block`, `fence_block`, `fence_gate_block`, `path_block`은 정의의 충돌 상자를, `door_block`, `trapdoor_block`, `button_block`, `fence_block`, `fence_gate_block`, `path_block`은 선택 상자를 쓰지 않는다(자기 모양 함수로 덮음) `{추론}`.
 - `mushroom_block`은 큰 버섯 블록이 아니라 작은 버섯 식물이다. `planks_block`은 이름 키가 `tile.planks.oak.name`이 되는 것 말고 하는 일이 없다.
 
 종류마다 클라이언트가 더하는 상태와 읽는 키:
@@ -145,7 +145,76 @@ Windows 1.26.65 클라이언트 바이너리에서 읽었다 [코드]. 원형마
 `crop_block` 키의 기본값은 `growth_points_threshold` 25, `min_growth_light_level` 9, `max_age` 7, `min_survival_light_level` 8, `min_bonemeal_age_increase` 2, `max_bonemeal_age_increase` 4다. `placement_surface`가 비었거나 `supports_crops`면 농지, `supports_vegetation`이면 흙 종류, 그 밖의 값은 블록 이름으로 본다.
 
 서버는 클라이언트가 더하는 상태와 같은 수의 상태를 등록해야 블록 런타임 ID가 맞는다. 클라이언트는 같은 이름의 상태가 이미 있으면 더하지 않지만, 값 개수가 다르면 어떻게 되는지는 재지 않았다. 선반은 상태를 하나만 등록하고 이름을 런타임 ID 맨 뒤로 정렬되게 골라 피했다(블록 문서).
-- **아이템 `max_stack_size`**: `item_properties`에서 빼면 클라이언트가 그 아이템을 정상으로 다루지 않았다. 다른 커스텀 아이템에 합쳐졌고, 다시 나누자 둘 다 다른 아이템이 되었다 [실측, 1회]. 클라이언트는 `item_properties`의 키 대부분을 없으면 0으로 덮어 읽는다 [코드]. 늘 넣는다.
+- **아이템 `max_stack_size`**: `item_properties`에서 빼면 클라이언트가 그 아이템을 정상으로 다루지 않았다. 다른 커스텀 아이템에 합쳐졌고, 다시 나누자 둘 다 다른 아이템이 되었다 `{실측}`(1회). 클라이언트는 `item_properties`의 키 대부분을 없으면 0으로 덮어 읽는다 `{코드(바이너리)}`. 늘 넣는다.
+
+### 선반과 표지판 블록 엔티티 NBT
+
+시험 서버(`block-component-probe`, Dragonfly)가 `shelf_block`, `sign_block` 원형 블록에 청크와 `BlockActorData`로 보낸 블록 엔티티 NBT다. 이 형식으로 선반 아이템 3개와 표지판 앞뒤 글이 그려졌다 `{실측}`(2026-12-04 Windows 1.26.65).
+
+`Shelf`:
+
+| 키 | 형식 | 보낸 값 |
+| --- | --- | --- |
+| `id` | String | `Shelf` |
+| `Items` | List of Compound | 칸 3개 |
+| `Items[].Name` | String | 아이템 식별자 |
+| `Items[].Count` | Byte | 개수 |
+| `Items[].Damage` | Short | 0 |
+| `Items[].WasPickedUp` | Byte | 0 |
+| `BlockEntityVersion` | Int | 0 |
+| `x`, `y`, `z` | Int | 블록 위치 |
+
+`Sign`:
+
+| 키 | 형식 | 보낸 값 |
+| --- | --- | --- |
+| `id` | String | `Sign` |
+| `FrontText`, `BackText` | Compound | 면마다 아래 6개 키 |
+| `FrontText.Text` | String | 글, 줄은 `\n`으로 나눈다 |
+| `FrontText.TextOwner` | String | `""` |
+| `FrontText.SignTextColor` | Int | -1(흰색) |
+| `FrontText.IgnoreLighting` | Byte | 0 |
+| `FrontText.HideGlowOutline` | Byte | 0 |
+| `FrontText.PersistFormatting` | Byte | 1 |
+| `IsWaxed` | Byte | 1 |
+| `x`, `y`, `z` | Int | 블록 위치 |
+
+시험 서버 코드를 줄인 것이다. 블록 타입이 Dragonfly `world.NBTer`(`EncodeNBT`, `DecodeNBT`)를 구현하면 Dragonfly가 그 NBT를 청크의 블록 엔티티로 싣는다. `probeBlock`은 `world.CustomBlock`을 구현한 블록 타입이고, `data`는 위 표의 map이다(Byte는 `byte`, Short는 `int16`, Int는 `int32`). 원형은 Dragonfly 리스너가 돌려준 `session.Conn`을 감싼 `hookConn`이 `StartGameContext`에서 블록 항목(`data.CustomBlocks`)을 고쳐 넣는다. `shelfArchName`은 원형을 줄 블록의 식별자다.
+
+```go
+type shelfNBTBlock struct {
+	probeBlock
+	data map[string]any
+}
+
+func (b shelfNBTBlock) EncodeNBT() map[string]any { return maps.Clone(b.data) }
+func (b shelfNBTBlock) DecodeNBT(data map[string]any) any {
+	b.data = data
+	return b
+}
+
+func patchShelf(e *protocol.BlockEntry) {
+	if e.Name != shelfArchName {
+		return
+	}
+	data, _ := e.Properties["vanilla_block_data"].(map[string]any)
+	if data == nil {
+		data = map[string]any{}
+		e.Properties["vanilla_block_data"] = data
+	}
+	data["block_archetype"] = map[string]any{"type": "shelf_block"}
+	delete(e.Properties, "properties")
+}
+
+func (c *hookConn) StartGameContext(ctx context.Context, data minecraft.GameData) error {
+	for i := range data.CustomBlocks {
+		patchShelf(&data.CustomBlocks[i])
+	}
+	return c.Conn.StartGameContext(ctx, data)
+}
+```
+
+표지판은 같은 `shelfNBTBlock`에 `Sign` NBT를 담고, 항목의 `type`을 `sign_block`으로 준다.
 
 ## 이름과 번역
 
@@ -175,23 +244,23 @@ Dragonfly는 BP 역할만 한다. 자동 팩 생성(커스텀 블록·아이템�
 
 
 
-- **번역 키를 아이템 이름에** [실측]: 아이템의 커스텀 이름과 설명(lore)에 번역 키를 넣으면 클라이언트 툴팁에 글자 그대로 보였다. `item.diamond.name`, `%item.diamond.name`, `%item.diamond.name%` 모두, 한 줄 전체로 넣어도 글 중간에 넣어도 같았다(1.26.50).
-- **구형 번역 키** [기록]: 많은 블록은 `tile.<현대 ID>.name`으로 이름을 찾지 못한다. 이름은 구형 키에 있다(`oak_planks`는 `tile.planks.oak.name`, `oak_sapling`은 `tile.sapling.oak.name`). 그냥 보내면 키 글자나 식별자가 보인다. `bedrock-samples`의 `en_US.lang`에서 ID를 제목 형태("Oak Planks")로 바꿔 영어 값과 짝지으면 표를 만들 수 있고, 약 190개(교육판·테스트 블록·`element_*` 등)는 짝이 없다.
-- **언어 대체** [기록]: 클라이언트에서 `en_US.lang`은 다른 모든 언어의 대체다. 팩의 블록·아이템 이름은 `en_US.lang`에도 둔다.
-- **손에 쥐는 모양** [기록]: 막대기와 뼈는 3인칭 손에서 도구처럼 쥐는 모양으로 그려지지만 바닐라 데이터에 `minecraft:hand_equipped`가 없다(`component_based` 0). 클라이언트 코드에 박혀 있다. 데이터(`vanilla_items.nbt`, `bedrock-samples` `behavior_pack/items`)에서 이 구성 요소가 참인 것은 `breeze_rod`와 창(`*_spear`)뿐이다. 대나무도 막대기처럼 비스듬히 쥐는 모양으로 그려졌다 [실측, 2026-11-10]. 블레이즈 막대는 같은 무리로 짐작할 뿐 확인하지 않았다 `{미검증}`.
-- **커스텀 블록 상자의 x 축** [실측, 2026-11-05]: 서버가 보내는 커스텀 블록의 선택 상자와 충돌 상자는 블록 지오메트리 공간에서 읽히고, 그 x 축은 월드와 반대다. 동서가 다른 비대칭 모양은 상자를 x로 뒤집어 보내야 그려진 모델과 맞는다.
-- **인벤토리 아이콘은 첫 상태** [실측, 2026-11-05]: 클라이언트는 커스텀 블록의 첫 상태(퍼뮤테이션)를 인벤토리의 블록 아이템 모양으로 그린다. 아이템으로 보일 모양을 상태 0에 둔다.
-- **크기 0인 상자** [코드, 게임 확인 전]: 값이 모두 0인 충돌·선택 상자는 "정하지 않음"으로 읽혀 클라이언트가 꽉 찬 큐브를 쓴다. 플레이어와 조준선이 지나가는 블록을 패치 없이 만들려면 두 상자를 크기 0으로 칸 가운데에 두어 보낸다. 다른 방법은 `minecraft:collision_box`와 `minecraft:selection_box`를 `enabled: false`로 보내는 것인데 Dragonfly 패치가 필요하다.
-- **블록 앞에 아이템 보이기** [기록]: 아이템 엔티티는 클라이언트에서 늘 돌고 흔들리며, 가까운 같은 아이템과 합쳐지고, 아래 호퍼에 빨려 든다. 대신 아이템을 손에 든 커스텀 엔티티(`MobEquipment`, `enable_attachables`)를 쓴다.
+- **번역 키를 아이템 이름에** `{실측}`: 아이템의 커스텀 이름과 설명(lore)에 번역 키를 넣으면 클라이언트 툴팁에 글자 그대로 보였다. `item.diamond.name`, `%item.diamond.name`, `%item.diamond.name%` 모두, 한 줄 전체로 넣어도 글 중간에 넣어도 같았다(1.26.50).
+- **구형 번역 키** `{기록}`: 많은 블록은 `tile.<현대 ID>.name`으로 이름을 찾지 못한다. 이름은 구형 키에 있다(`oak_planks`는 `tile.planks.oak.name`, `oak_sapling`은 `tile.sapling.oak.name`). 그냥 보내면 키 글자나 식별자가 보인다. `bedrock-samples`의 `en_US.lang`에서 ID를 제목 형태("Oak Planks")로 바꿔 영어 값과 짝지으면 표를 만들 수 있고, 약 190개(교육판·테스트 블록·`element_*` 등)는 짝이 없다.
+- **언어 대체** `{기록}`: 클라이언트에서 `en_US.lang`은 다른 모든 언어의 대체다. 팩의 블록·아이템 이름은 `en_US.lang`에도 둔다.
+- **손에 쥐는 모양** `{기록}`: 막대기와 뼈는 3인칭 손에서 도구처럼 쥐는 모양으로 그려지지만 바닐라 데이터에 `minecraft:hand_equipped`가 없다(`component_based` 0). 클라이언트 코드에 박혀 있다. 데이터(`vanilla_items.nbt`, `bedrock-samples` `behavior_pack/items`)에서 이 구성 요소가 참인 것은 `breeze_rod`와 창(`*_spear`)뿐이다. 대나무도 막대기처럼 비스듬히 쥐는 모양으로 그려졌다 `{실측}`(2026-11-10). 블레이즈 막대는 같은 무리로 짐작할 뿐 확인하지 않았다 `{미검증}`.
+- **커스텀 블록 상자의 x 축** `{실측}`(2026-11-05): 서버가 보내는 커스텀 블록의 선택 상자와 충돌 상자는 블록 지오메트리 공간에서 읽히고, 그 x 축은 월드와 반대다. 동서가 다른 비대칭 모양은 상자를 x로 뒤집어 보내야 그려진 모델과 맞는다.
+- **인벤토리 아이콘은 첫 상태** `{실측}`(2026-11-05): 클라이언트는 커스텀 블록의 첫 상태(퍼뮤테이션)를 인벤토리의 블록 아이템 모양으로 그린다. 아이템으로 보일 모양을 상태 0에 둔다.
+- **크기 0인 상자** `{코드(바이너리)}`(게임 확인 전): 값이 모두 0인 충돌·선택 상자는 "정하지 않음"으로 읽혀 클라이언트가 꽉 찬 큐브를 쓴다. 플레이어와 조준선이 지나가는 블록을 패치 없이 만들려면 두 상자를 크기 0으로 칸 가운데에 두어 보낸다. 다른 방법은 `minecraft:collision_box`와 `minecraft:selection_box`를 `enabled: false`로 보내는 것인데 Dragonfly 패치가 필요하다.
+- **블록 앞에 아이템 보이기** `{기록}`: 아이템 엔티티는 클라이언트에서 늘 돌고 흔들리며, 가까운 같은 아이템과 합쳐지고, 아래 호퍼에 빨려 든다. 대신 아이템을 손에 든 커스텀 엔티티(`MobEquipment`, `enable_attachables`)를 쓴다.
   - 본 구조는 `root > body > rightarm > rightitem_pose > rightitem_handheld > rightitem`, `body > leftarm > leftitem`이다. 3인칭 손 자세를 상쇄하는 값은 `rightitem_pose` pivot [-1, -6, -6], rotation [-75, -12, -16], `leftitem` pivot [5.5, 1, -3], rotation [-20, 45, 0]이다(Storage Drawers Bedrock 애드온 참고).
   - 엔티티에서 `query.is_item_name_any('slot.weapon.mainhand', 0, ...)`로 주 손 아이템을 보고 손에 쥐는 모양 아이템만 따로 돌려 보정할 수 있다. 3인칭 아이템 변환 값은 공개 자료에 없어, 막대기는 크기 0.65가 맞았다.
   - 클라이언트 엔티티 텍스처는 아이템마다 고를 수 없다(렌더 컨트롤러 배열과 변형 값이 아이템 수만큼 필요).
   - 꽉 찬 큐브 블록은 손에서 입체로 그려져 각도가 다르다. 큐브 블록은 보조 손, 그 밖은 주 손에 쥐여 맞췄다.
-- **부수기 균열과 파편** [기록]: 클라이언트는 부수기 균열과 파편을 블록 지오메트리 큐브 위에 그린다. 큐브가 작거나 투명하면 보이지 않고, 파편은 텍스처 픽셀에서 색을 딴다.
-- **블록 아이템 그림** [기록]: 블록 아이템은 인벤토리·폼에서 블록 모양 그대로 그려지고, 칸에 꽉 차게 키워진다. 9/16 크기로 보이게 하려면 투명한 16픽셀 틀 큐브 안에 넣는다. 인벤토리에서는 남쪽 면이 보이므로 정면을 남쪽에 둔다. 아이템 아이콘 텍스처는 따로 없어도 된다.
-- **블록 상태 순서** [기록]: 클라이언트는 블록 런타임 ID를 블록 상태 순서대로 짝짓는다. 상태를 하나로 합쳐 번호로 담으면 서버와 순서가 어긋날 일이 없다.
-- **엔티티 모델 방향** [기록]: 엔티티 모델은 월드와 반 바퀴 돌아 그려진다(모델 앞면이 북쪽). 월드 좌표를 모델 좌표로 옮길 때 z 부호만 바꾸고 x는 그대로 둔다.
-- **블록 텍스처 애니메이션** [문서, 기록]: `textures/flipbook_textures.json`의 항목 하나가 `terrain_texture.json`의 타일 하나를 움직인다. 이미지는 세로 띠(폭 16, 높이 16 × 프레임 수)이고 `ticks_per_frame`, `frames`(순서 배열), `blend_frames`(기본 켬)를 준다. 커스텀 블록은 `material_instances`의 텍스처가 그 타일이면 다른 컴포넌트 없이 움직인다. 두 파일은 팩끼리 병합된다. 모든 블록이 같은 박자로 움직이고, 켜고 끄기는 블록 상태 퍼뮤테이션으로 텍스처를 바꿔서 한다. 아이템 아이콘에서는 판에 따라 움직이지 않는다(Bedrock Wiki).
-- **상호작용 블록** [기록]: 서버가 상호작용 블록(Dragonfly `Activatable`)으로 보낸 블록 위에서는 클라이언트가 든 블록을 놓는 것을 예측하지 않는다.
-- **디버그 셰이프 글자 방향** [기록]: 디버그 셰이프의 `Rotation`은 [pitch, yaw, roll] 도 단위이고, yaw 0이면 북쪽에서 읽힌다. 엔티티 yaw(남 0, 북 180)와 기준이 달라 그대로 쓰면 남북이 뒤집힌다. 라디안 값을 넣으면 사실상 0도다.
+- **부수기 균열과 파편** `{기록}`: 클라이언트는 부수기 균열과 파편을 블록 지오메트리 큐브 위에 그린다. 큐브가 작거나 투명하면 보이지 않고, 파편은 텍스처 픽셀에서 색을 딴다.
+- **블록 아이템 그림** `{기록}`: 블록 아이템은 인벤토리·폼에서 블록 모양 그대로 그려지고, 칸에 꽉 차게 키워진다. 9/16 크기로 보이게 하려면 투명한 16픽셀 틀 큐브 안에 넣는다. 인벤토리에서는 남쪽 면이 보이므로 정면을 남쪽에 둔다. 아이템 아이콘 텍스처는 따로 없어도 된다.
+- **블록 상태 순서** `{기록}`: 클라이언트는 블록 런타임 ID를 블록 상태 순서대로 짝짓는다. 상태를 하나로 합쳐 번호로 담으면 서버와 순서가 어긋날 일이 없다.
+- **엔티티 모델 방향** `{기록}`: 엔티티 모델은 월드와 반 바퀴 돌아 그려진다(모델 앞면이 북쪽). 월드 좌표를 모델 좌표로 옮길 때 z 부호만 바꾸고 x는 그대로 둔다.
+- **블록 텍스처 애니메이션** `{문서, 기록}`: `textures/flipbook_textures.json`의 항목 하나가 `terrain_texture.json`의 타일 하나를 움직인다. 이미지는 세로 띠(폭 16, 높이 16 x 프레임 수)이고 `ticks_per_frame`, `frames`(순서 배열), `blend_frames`(기본 켬)를 준다. 커스텀 블록은 `material_instances`의 텍스처가 그 타일이면 다른 컴포넌트 없이 움직인다. 두 파일은 팩끼리 병합된다. 모든 블록이 같은 박자로 움직이고, 켜고 끄기는 블록 상태 퍼뮤테이션으로 텍스처를 바꿔서 한다. 아이템 아이콘에서는 판에 따라 움직이지 않는다(Bedrock Wiki).
+- **상호작용 블록** `{기록}`: 서버가 상호작용 블록(Dragonfly `Activatable`)으로 보낸 블록 위에서는 클라이언트가 든 블록을 놓는 것을 예측하지 않는다.
+- **디버그 셰이프 글자 방향** `{기록}`: 디버그 셰이프의 `Rotation`은 [pitch, yaw, roll] 도 단위이고, yaw 0이면 북쪽에서 읽힌다. 엔티티 yaw(남 0, 북 180)와 기준이 달라 그대로 쓰면 남북이 뒤집힌다. 라디안 값을 넣으면 사실상 0도다.
 

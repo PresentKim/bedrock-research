@@ -31,7 +31,7 @@ Dragonfly(Go) 서버에는 행동 팩(BP)과 Script API 실행기가 없다. 블
 
 ## 최소 예제
 
-`shelf_block` 원형 커스텀 블록 하나에 아이템 3개를 그린다. [블록 6절의 선반 항목](../content/blocks.mdx#커스텀-블록을-액자-선반처럼)과 [블록 종류 28개 절](../server/custom-items-and-blocks.mdx#블록-종류-28개가-바꾸는-것)에 기록된 시험(2026-12-04 Windows 1.26.65, Dragonfly 시험 서버)의 구성을 옮겼다 `{실측, 코드(바이너리)}`. 위키에는 Go 등록 코드가 없으므로 서버 쪽은 할 일과 보낼 값으로 적는다.
+`shelf_block` 원형 커스텀 블록 하나에 아이템 3개를 그린다. [블록 6절의 선반 항목](../content/blocks.mdx#커스텀-블록을-액자-선반처럼)과 [블록 종류 28개 절](../server/custom-items-and-blocks.mdx#블록-종류-28개가-바꾸는-것)에 기록된 시험(2026-12-04 Windows 1.26.65, Dragonfly 시험 서버)의 구성을 옮겼다 `{실측, 코드(바이너리)}`. Go 코드는 [선반과 표지판 블록 엔티티 NBT](../server/custom-items-and-blocks.mdx#선반과-표지판-블록-엔티티-nbt)에 있는 시험 서버 코드를 줄인 것이다.
 
 서버 쪽 할 일:
 
@@ -40,6 +40,41 @@ Dragonfly(Go) 서버에는 행동 팩(BP)과 Script API 실행기가 없다. 블
 3. 같은 타입이 `NBTer`를 구현해 아래 블록 엔티티 NBT를 돌려준다. 그래야 청크(서브청크)에 블록 엔티티가 실린다.
 4. 패킷 훅에서 StartGame의 그 블록 항목을 고친다(아래 표). 바꾸는 것은 두 가지다: `vanilla_block_data.block_archetype` compound를 넣고, 최상위 `properties`를 지운다.
 5. 내용을 바꿀 때는 `BlockActorData`로 같은 형태의 NBT를 다시 보낸다.
+
+3번과 4번의 코드다. `probeBlock`은 1번의 블록 타입이고, `hookConn`은 Dragonfly 리스너가 돌려준 `session.Conn`을 감싼 연결이다. `shelfArchName`은 2번에서 고른 식별자다.
+
+```go
+type shelfNBTBlock struct {
+	probeBlock
+	data map[string]any
+}
+
+func (b shelfNBTBlock) EncodeNBT() map[string]any { return maps.Clone(b.data) }
+func (b shelfNBTBlock) DecodeNBT(data map[string]any) any {
+	b.data = data
+	return b
+}
+
+func patchShelf(e *protocol.BlockEntry) {
+	if e.Name != shelfArchName {
+		return
+	}
+	data, _ := e.Properties["vanilla_block_data"].(map[string]any)
+	if data == nil {
+		data = map[string]any{}
+		e.Properties["vanilla_block_data"] = data
+	}
+	data["block_archetype"] = map[string]any{"type": "shelf_block"}
+	delete(e.Properties, "properties")
+}
+
+func (c *hookConn) StartGameContext(ctx context.Context, data minecraft.GameData) error {
+	for i := range data.CustomBlocks {
+		patchShelf(&data.CustomBlocks[i])
+	}
+	return c.Conn.StartGameContext(ctx, data)
+}
+```
 
 블록 항목에서 고치는 부분(정의 NBT를 JSON으로 적었다. 나머지 키는 Dragonfly가 만든 그대로 둔다):
 
@@ -59,20 +94,32 @@ Dragonfly(Go) 서버에는 행동 팩(BP)과 Script API 실행기가 없다. 블
 | `properties` | List of Compound | 지운다 |
 | `components`의 `minecraft:geometry`, `minecraft:material_instances` | Compound | 남긴다. 지우면 블록은 안 보이고 아이템만 그려진다 |
 
-청크에 실을 블록 엔티티 NBT(JSON으로 적었다. 아이템과 개수는 예시 값이다):
+청크에 실을 블록 엔티티 NBT(`shelfNBTBlock`의 `data`. 아이템과 개수는 예시 값이다):
 
-```json
-{
-  "id": "Shelf",
-  "Items": [
-    { "Name": "minecraft:diamond", "Count": 1, "Damage": 0, "WasPickedUp": 0 },
-    { "Name": "minecraft:apple", "Count": 3, "Damage": 0, "WasPickedUp": 0 },
-    { "Name": "minecraft:golden_apple", "Count": 1, "Damage": 0, "WasPickedUp": 0 }
-  ]
+```go
+func shelfData(pos cube.Pos) map[string]any {
+	stack := func(name string, count byte) map[string]any {
+		return map[string]any{"Name": name, "Count": count, "Damage": int16(0), "WasPickedUp": byte(0)}
+	}
+	return map[string]any{
+		"id":                 "Shelf",
+		"Items":              []any{stack("minecraft:diamond", 1), stack("minecraft:apple", 3), stack("minecraft:golden_apple", 1)},
+		"BlockEntityVersion": int32(0),
+		"x":                  int32(pos.X()), "y": int32(pos.Y()), "z": int32(pos.Z()),
+	}
 }
 ```
 
-위키에는 `Items` 칸의 키 이름만 있고 각 키의 NBT 형식은 없다. 형식은 바닐라 선반이 보내는 블록 엔티티 NBT를 패킷에서 읽어 맞춘다.
+| 키 | NBT 형식 |
+| --- | --- |
+| `id` | String |
+| `Items` | List of Compound(칸 3개) |
+| `Items[].Name` | String |
+| `Items[].Count` | Byte |
+| `Items[].Damage` | Short |
+| `Items[].WasPickedUp` | Byte |
+| `BlockEntityVersion` | Int |
+| `x`, `y`, `z` | Int |
 
 리소스 팩(서버가 보내는 팩):
 
@@ -106,7 +153,7 @@ tile.custom:display_shelf.name=Display Shelf
 
 ### 표지판으로 바꾸기
 
-`type`을 `sign_block`으로 하고 청크에 `id: "Sign"`과 `FrontText`/`BackText`(`Text`, `SignTextColor` 등) NBT를 싣는다. 판과 기둥은 표지판 렌더러가 참나무 표지판 텍스처(`textures/entity/sign`)로 그리므로 지오메트리를 빼도 판이 남는다. 지오메트리를 빼면 판 앞에 어두운 상자가 함께 그려지고, `full_block` 지오메트리에 `alpha_test` 투명 텍스처를 주면 표지판만 남는다. 방향 상태를 보내지 않으면 판은 남쪽을 향한다 `{실측, 코드(바이너리)}`(2026-12-04 Windows 1.26.65).
+`type`을 `sign_block`으로 하고 같은 `shelfNBTBlock`으로 청크에 `Sign` NBT를 싣는다. 키는 `id`(String, `Sign`), `FrontText`와 `BackText`(Compound), `IsWaxed`(Byte), `x`/`y`/`z`(Int)이고, 두 면 compound는 `Text`(String, 줄은 `\n`), `TextOwner`(String), `SignTextColor`(Int, -1은 흰색), `IgnoreLighting`, `HideGlowOutline`, `PersistFormatting`(모두 Byte)을 가진다([표](../server/custom-items-and-blocks.mdx#선반과-표지판-블록-엔티티-nbt)). 판과 기둥은 표지판 렌더러가 참나무 표지판 텍스처(`textures/entity/sign`)로 그리므로 지오메트리를 빼도 판이 남는다. 지오메트리를 빼면 판 앞에 어두운 상자가 함께 그려지고, `full_block` 지오메트리에 `alpha_test` 투명 텍스처를 주면 표지판만 남는다. 방향 상태를 보내지 않으면 판은 남쪽을 향한다 `{실측, 코드(바이너리)}`(2026-12-04 Windows 1.26.65).
 
 ## 꼭 맞춰야 하는 것
 
