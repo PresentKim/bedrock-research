@@ -24,18 +24,9 @@ The route that NB-17 and NB-20 describe (encrypted packs and `content.zipe` pack
 
 - An Ore UI file request (`ui://…`) looks at the **pack stack first**, before the install folder, but only at trusted packs. `hbui/…` in ordinary and server resource packs is not used (NB-17).
 - Encrypted pack access strategies are **always trusted**. So a pack the server sends encrypted with any content key, or a local pack with only a 0-byte `content.zipe` in its root, replaced Ore UI files (NB-20). This route worked up to 26.63 and is blocked from 26.64.
-- The look of in-game Ore UI buttons comes from two JSON UI definitions (`common_buttons.light_text_button`, `common_buttons.focus_border`) through `vanilla.resourcePackOverrides` (NB-18).
-- DDUI layouts (`ddui/root`, `ddui/composition`) are read only from packs that carry the built-in pack marker (NB-19).
-- The item icon `geo-item://<name>?width=&height=&id=&bag=` accepts the `#item_id_aux` property bag that the JSON UI item renderer uses (NB-22).
-
-### Effect on the guide rules
-
-| Topic | Earlier claim | Binary result | Verdict |
-| --- | --- | --- | --- |
-| Modifying Ore UI with a resource pack (ALT-11) | "A pack cannot fix it" (OUC code, community) | Layout, behavior and CSS are looked up only from trusted packs. But the encrypted access strategy is always trusted | Up to 26.63, **supplemented** (it was not that it could not be changed at all). From 26.64 Ore UI files cannot be changed with a pack |
-| Button look (ALT-15) | "A pack cannot fix it" | `resourcePackOverrides` passes two JSON UI button definitions to Ore UI buttons | Confirmed (including measurement) |
-| DDUI user pack layouts (ALT-16) | Mojang statement: internal packs only until stage 2 | Only packs with the built-in pack marker are read | Supported (inferred) |
-| Item icons (ALT, HOST-17) | Only the numeric ID method was known | `geo-item://` finds the item by name and takes `#item_id_aux` from the property bag | New fact |
+- The look of in-game Ore UI buttons comes from two JSON UI definitions (`common_buttons.light_text_button`, `common_buttons.focus_border`) through `vanilla.resourcePackOverrides` (NB-18, ALT-15). A server pack changed the Ore UI death screen buttons, and `pack://` textures resolve from a server pack too (measured).
+- DDUI layouts (`ddui/root`, `ddui/composition`) are read only from packs that carry the built-in pack marker (NB-19, ALT-16).
+- The item icon `geo-item://<name>?width=&height=&id=&bag=` finds the item by name and accepts the `#item_id_aux` property bag that the JSON UI item renderer uses (NB-22).
 
 
 
@@ -102,20 +93,3 @@ DDUI (the `CustomForm` family of `@minecraft/server-ui`) is the way Ore UI draws
 - The handler passes the URL string of the request to an item resource resolve step.
 - The resolve step takes the URL host as the item name. It reads the query keys `width`, `height`, `id` (integer) and `bag` (a JSON value after URL decoding). The default size is 50.
 - The step that creates the item handle finds the name in the item registry and returns an empty handle if there is none. If there is one, it creates an item instance and puts its id and aux value into `#item_id_aux` of the property bag. But **if the property bag already has `#item_id_aux`, it does not put it in**. So the `#item_id_aux` given through `bag` becomes the item to be drawn. Custom items and blocks are drawn too (`OL` chapter 10 measurement).
-
-
-## 6. Comparison with other sources
-
-### 6.1 Things learned only through reverse engineering
-
-| # | Contents | What other sources had | NB | Guide |
-| --- | --- | --- | --- | --- |
-| R-16 | **Pack lookup of Ore UI file requests.** A `ui://` request looks at the pack stack before the install folder (`gui/dist/`) but only at trusted packs. So `hbui/…` in ordinary and server resource packs is not used (measured) | Community and OUC: "Ore UI cannot be changed with a pack", "a mod that makes the game load Ore UI from the RP is required" | NB-17 | ALT-11 |
-| R-17 | **Bridge from resource packs to Ore UI buttons.** `vanilla.resourcePackOverrides` passes `common_buttons.light_text_button` (`$new_ui_button_texture`, `$text_color`, `$border_color`) and `common_buttons.focus_border` (`texture`) to in-game Ore UI buttons. A server pack changed the Ore UI death screen buttons (measured) | None. All said only that "Ore UI cannot be changed with a pack" | NB-18 | ALT-15 |
-| R-18 | **The DDUI layout path and the pack restriction.** `ddui/root` and `ddui/composition` are read from pack folders but only packs with the built-in pack marker pass. JS already handles layouts from a non-vanilla source pack | Community: "custom RP panels are internal-pack only until stage 2" (Mojang statement) | NB-19 | ALT-16 |
-
-### 6.2 Things that supplement other sources' claims
-
-| # | Claim | Who | Reverse engineering result | Result | NB | Guide |
-| --- | --- | --- | --- | --- | --- | --- |
-| RV-12 | Ore UI cannot be changed with a resource pack | Guide (ALT-11, OUC code), community | Layout, behavior and CSS are right (only trusted packs are looked up). But the in-game button look passes through the bridge and `pack://` textures resolve even from a server pack (R-16, R-17). Up to 26.63, a local pack with an empty `content.zipe` in its root opened with the encrypted access strategy and was trusted, so it could change Ore UI files too (NB-20, OL chapter 7 measurement). In 26.64 resource pack access to Ore UI was blocked | Up to 26.63, **supplemented** (it was not that it "could not be changed at all"). From 26.64 the claim holds for Ore UI files | NB-17, NB-18 | ALT-11, ALT-12, ALT-15 |

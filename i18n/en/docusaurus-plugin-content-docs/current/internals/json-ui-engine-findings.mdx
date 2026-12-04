@@ -14,29 +14,12 @@ The JSON UI engine reads a resource pack's `ui/*.json` and builds the screen. Th
 
 All verification levels are `code`. It was read from compiled output, so it does not guarantee game behavior, and if it differs from in-game measurement, follow the measurement. The analyzed build is Android 1.26.52.3 arm64. Binary details such as addresses and internal function names are not published on the site and are kept separately in the repository's `native-notes/`. The analyzed code is not included, and only the behavior is rewritten in English.
 
-## 0. At a glance: what was confirmed and what was overturned
+## 0. At a glance
 
-- **Overturned**: the verdict that `target_control` has no basis (MOD-03) was wrong. It is a key the engine reads. `#hyperlink` is not "about 30" but exactly 116 URLs that must match. The judgment that there is no color variable for `§w` was only a naming difference (`$party_blue_color`).
-- **Confirmed**: `factory_variables` passes variables of the declaring scope (COL-15), the naming rule of `type: factory` (COL-25), `control_name` before `control_ids` (COL-28), `collection_index` only on direct children of a collection parent (COL-02, COL-38), the 6 `binding_condition` values (BND-22), `ignored` before `variables` (FILE-34).
-- **Newly learned**: `ignoreCollectionItem`, the 7 keys of a `modifications` item, the required keys and error messages per binding type, the fact that `_first_hidden_child_index` is exclusive to the store screen, the 9 row types of the server form schema, and the fact that the international edition has no NetEase skeleton model.
-
-### Guide rule verdict table
-
-| Rule | Earlier level | What was seen in the binary | Verdict |
-| --- | --- | --- | --- |
-| MOD-14 | unverified, code | The operation name table has exactly 11 entries (numbers 1~11): `insert_back`, `insert_front`, `insert_after`, `insert_before`, `move_back`, `move_front`, `move_after`, `move_before`, `swap`, `remove`, `replace` (NB-01) | The name list is confirmed. All 11 operations worked in game (the remaining 8 measured on Windows 1.26.65.1, MOD-14, C-39) |
-| MOD-03 | measured, unverified | Reads `target_control` (a string) and reads `target` only when it is absent (NB-02). `array_name` is not a fixed list but looks up the same-named member of the definition (NB-03) | The `target_control` part is refuted. The array range conflicts (Appendix A C-64) |
-| COL-15 | vanilla, code, inferred | `factory_variables` is a string array, and each name is looked up in the scope that declared the factory and its value is passed (NB-04) | The inference was right |
-| COL-25 | unverified, vanilla | A `type: factory` control does not read a factory name separately. It reads `name` only for a `factory` object (NB-05) | Confirmed |
-| COL-28 | code (CN) | `control_ids` is read only when `control_name` is empty (NB-06) | Confirmed |
-| COL-02, COL-38 | measured, code, conflicting / measured | Only direct children of a parent with a collection name become collection items, and `collection_index` is read only then (NB-07) | Matches the measured conclusion |
-| INP-24 | unverified | Opens only the 116 exactly matching URLs. Under some condition it also allows 3 prefixes (NB-08) | The conclusion that custom URLs do not open is confirmed. "About 30" was wrong |
-| BND-22, BND-23, BND-24, BND-25 | code (CN) | 6 `binding_condition` values with `none` when omitted, and 3 scopes for view bindings (NB-09) | Confirmed |
-| FILE-34 | code (CN) | `ignored` is evaluated before that control's `variables` (NB-10) | Supported |
-| TXT-08 (`§w` in the survey) | measured, vanilla, working pack | The 29-color `§` color table is built from 29 variables in `_global_variables.json` (NB-11) | The color of `§w` is `$party_blue_color` |
-| COL-27, COL-29 | code (CN) | The store description component gives the length binding an array of kind names (`["tag", …]`) (NB-14). `control_name` is built directly in the declaring scope at resolution time (NB-13) | Supported |
-| (new rule) | - | The factory resolution path, `max_children_size` default 0, the identity of `_first_hidden_child_index` (NB-13, NB-14) | New rules COL-45, COL-46 |
-| ANI-05, NetEase `paper_doll` and `netease_paper_doll_renderer` | vanilla / [China edition] | 0 `netease` strings, 0 NetEase skeleton model property names. The vanilla paper doll properties exist (NB-12) | International edition UI cannot draw skeleton models or entities (new rules ANI-35, ANI-36) |
+- `modifications`: there are exactly 11 operation names (NB-01), an item has 7 keys, and for the second criterion `target_control` is read before `target` (NB-02). `array_name` looks up the same-named member of the definition (NB-03).
+- Factories and collections: `factory_variables` passes variables of the declaring scope (NB-04, COL-15). `type: factory` does not read a factory name separately (NB-05, COL-25). `control_name` comes before `control_ids` (NB-06, COL-28). `collection_index` is read only on direct children of a collection parent, and `ignoreCollectionItem` takes a child out of the collection items (NB-07, COL-02, COL-38, COL-44). `_first_hidden_child_index` is exclusive to the store screen (NB-14).
+- Bindings and variables: there are 6 `binding_condition` values and an omitted one is `none` (NB-09, BND-22). `ignored` is evaluated before `variables` (NB-10, FILE-34).
+- `#hyperlink` opens only 116 exactly matching URLs (NB-08, INP-24). The 29 `§` colors come from variables in `_global_variables.json`, and `§w` is `$party_blue_color` (NB-11). The server form schema has 9 row types (NB-16). The international edition has no NetEase skeleton model (NB-12, ANI-35, ANI-36).
 
 
 ## 1. `modifications`
@@ -55,7 +38,7 @@ In an operation item, if `target_control` is a string it is used as the second c
 
 - `array_name` is not compared against a fixed list (`controls`, `bindings`). It takes the member of that name directly from the definition JSON and uses it as the target if it is an array.
 - If `array_name` is empty and `control_name` is a string, `array_name` is filled with `"controls"`. An item that handles a control may omit `array_name`.
-- So at the resolution stage, array members other than `controls` and `bindings` (for example `variables` written as an array, `button_mappings`) can also be targets. But there is an in-game measurement that `variables` was ignored (BC-facts). It may be resolved but have no effect because variables are fixed earlier than that, and this analysis could not tell (Appendix A C-64).
+- So at the resolution stage, array members other than `controls` and `bindings` (for example `variables` written as an array, `button_mappings`) can also be targets. The in-game effect is in MOD-03 and conflict C-64.
 
 
 ## 2. Factories and collections
@@ -188,7 +171,7 @@ The NetEase (China edition) documentation lists a renderer and properties that d
 
 ### NB-16 The server form JSON schema has 9 row types and includes `multiselect`
 
-The question was "can a server use the `multiselect` that appeared in modal forms" (2026-10-23 analysis). The whole survey, including measurements, is in the multiselect page.
+The question was "can a server use the `multiselect` that appeared in modal forms" (2026-10-23 analysis).
 
 - The client has a cereal schema of the server form JSON (with a description string per field). The `form`, `modal` and `custom_form` schema uses the row type schema, and the enumerated values of `type` ("Type of control used") are nine: `label`, `toggle`, `slider`, `step_slider`, `dropdown`, `multiselect`, `input`, `header` and `divider`.
 - Six row schemas have `tooltip` (slider, dropdown, input and three others). One of them has `options` (string array), `defaults` (integer array) and `tooltip`, so it appears to be multiselect. The dropdown has `default` (integer). Neither has `control_locked`.
@@ -212,7 +195,7 @@ This is not JSON UI, but it was confirmed with the same binary. The question was
 ## 9. Confirmed by strings
 
 
-- **31 `button.menu_*` button IDs**: `menu_alternate_tab_left`, `menu_alternate_tab_right`, `menu_auto_place`, `menu_autocomplete`, `menu_autocomplete_back`, `menu_cancel`, `menu_clear`, `menu_down`, `menu_edu_play`, `menu_exit`, `menu_inventory_cancel`, `menu_inventory_drop`, `menu_inventory_drop_all`, `menu_left`, `menu_ok`, `menu_play`, `menu_right`, `menu_secondary_select`, `menu_select`, `menu_tab_left`, `menu_tab_right`, `menu_tertiary_select`, `menu_textcursorleft`, `menu_textcursorright`, `menu_textedit_down`, `menu_textedit_up`, `menu_up`, `menu_emote_slot_0` to `menu_emote_slot_3` (all with the `button.` prefix). The 4 emote slots are also used by vanilla `persona_common.json` (recounted by byte search on 2026-10-23. The 28 first recorded was a miscount). This list says only that the names exist in the engine. Which key each corresponds to cannot be known from strings (the wiki table of INP-21 stays unverified as is).
+- **31 `button.menu_*` button IDs**: `menu_alternate_tab_left`, `menu_alternate_tab_right`, `menu_auto_place`, `menu_autocomplete`, `menu_autocomplete_back`, `menu_cancel`, `menu_clear`, `menu_down`, `menu_edu_play`, `menu_exit`, `menu_inventory_cancel`, `menu_inventory_drop`, `menu_inventory_drop_all`, `menu_left`, `menu_ok`, `menu_play`, `menu_right`, `menu_secondary_select`, `menu_select`, `menu_tab_left`, `menu_tab_right`, `menu_tertiary_select`, `menu_textcursorleft`, `menu_textcursorright`, `menu_textedit_down`, `menu_textedit_up`, `menu_up`, `menu_emote_slot_0` to `menu_emote_slot_3` (all with the `button.` prefix). The 4 emote slots are also used by vanilla `persona_common.json` (byte search on 2026-10-23). The 4 IDs `menu_tertiary_select`, `menu_textcursorleft`, `menu_textcursorright` and `menu_edu_play` are used 0 times in vanilla UI, and `menu_tertiary_select` is the mouse middle click (measured, INP-33). This list says only that the names exist in the engine. Which key each corresponds to cannot be known from strings (the wiki table of INP-21 stays unverified as is).
 - **Candidate values of `grid_rescaling_type`**: `horizontal`, `vertical` and `none` exist as strings. The function that reads them was not found (chapter 5).
 - **`#size_binding_x`**: the whole string does not exist. It appears to be assembled at runtime. `#total_size_binding` does exist.
 - **JSON UI resolution error messages** (they appear in the content log as they are):
@@ -226,48 +209,7 @@ This is not JSON UI, but it was confirmed with the same binary. The question was
 
 
 
-## 10. Comparison with other sources
-
-This is the result of matching the binary findings against other sources (the wiki, the community, reconstructed code, measured packs). R is "things learned only through reverse engineering" and C is "things that confirmed or corrected another source's claim". `Community` means reports from the Bedrock OSS and Add-Ons community.
-
-### 10.1 Things learned only through reverse engineering
-
-| # | Contents | What other sources had | NB | Guide |
-| --- | --- | --- | --- | --- |
-| R-01 | **The reality of the `#hyperlink` allow list.** 116 URLs that must match literally (87 `https://www.minecraft.net/<language>/terms/r1` to `r3`, 20 `https://aka.ms/…`, EULA, copyright notice and terms, account settings, the gamertag change, one iOS App Store). Only when some condition (appears to be an edition or platform decision) is true, URLs that **start with** `https://education.minecraft.net/`, `https://aka.ms/` or `ms-windows-store:` also pass | Wiki: "about 30 Microsoft and Minecraft domains". Community: "add-ons cannot open links, work around with a QR image" | NB-08 | INP-34 |
-| R-02 | **The actual colors of `§` color codes are 29 `_global_variables.json` variables.** `§0` to `§f` are `$0_color_format` to `$f_color_format`, `§g` is `$coin_color`, `§h` to `§v` are `$material_quartz_color`, `iron`, `netherite`, `redstone`, `copper`, `gold`, `emerald`, `diamond`, `lapis`, `amethyst`, `resin`, and `§w` is `$party_blue_color` | Community: "new color codes cannot be made, vanilla colors are in `_global_variables.json`". web-tutorials: "there is no `$w_color_format`" | NB-11 | TXT-24 |
-| R-03 | **The meaning of `ignoreCollectionItem`.** A switch that places a control under a parent with a collection name without making it a collection item (decorative panels inside a list, etc.) | Vanilla uses it once but no source states its meaning | NB-07 | COL-44 |
-| R-04 | **The engine reads 7 keys of a `modifications` item** (`array_name`, `control_name`, `operation`, `where`, `target_control`, `target`, `value`), and for the second criterion **`target_control` comes before `target`** | The MJ dictionary had only the name `target_control` and no evidence (RV-02 below) | NB-02 | MOD-24 |
-| R-05 | **The keys read for each binding type and the error when missing.** Global type `binding_name`, collection type `binding_name`+`binding_collection_name`, collection details type `binding_collection_name`+`binding_collection_prefix`, view type `source_control_name`, `source_property_name`, `target_property_name`, `resolve_sibling_scope`, `resolve_ancestor_scope`. If `bindings` is not an array it is `Must define bindings as an array.` and items that are not objects are skipped | Community: "what `binding_collection_prefix` does is not known" | NB-09 | BND-35, BND-36 |
-| R-06 | **`factory_variables` is read only when it is an array, and ignored silently if not.** If an item is not a string, `factory_variables should all be strings of json variables created higher up the tree.` | The community and CN described only the passing behavior | NB-04 | COL-41 |
-| R-07 | **The values `ignored` accepts and the error for invalid values.** It accepts null, boolean, integer, and variable or expression strings, and leaves `An invalid value was provided for "ignored" field.` for a real number, array or object. `variables` is one object or an array of objects, and non-object items in the array are skipped | CN described only the result interpretation (boolean, integer, string) | NB-10 | FILE-43 |
-| R-08 | **The list of JSON UI resolution error messages.** 7 type checks (`- expected a bool.`, etc.), 6 bindings, 2 factories, `Invalid anim reference!`, `Must define 'images' as an array!`, `Must define state_controls as an array!`, 5 focus (`Expected a focus identifier.`, etc.), 2 fonts (`Expected a string for 'font_type'.`, etc.), `Expected variable not found in ancestor tree: '%s'`, `UI control reference not found: '%s'` | The community reported only `JSON UI parse failure - expected a string`, `Must define a source property name` and "cannot find variable in ancestor tree". The last has no such text in the binary and `Expected variable not found in ancestor tree` exists, so it appears to be wording from another version or a paraphrase | NB chapter 4 | DBG-34 |
-| R-09 | **4 button IDs not in vanilla.** `button.menu_tertiary_select`, `button.menu_textcursorleft`, `button.menu_textcursorright` and `button.menu_edu_play` have names in the engine but are 0 times in vanilla UI. The engine has 31 `button.menu_*` in all. Measured, `menu_tertiary_select` is the mouse middle click | Cannot be known from the wiki table and vanilla use | NB chapter 4 | INP-33 |
-| R-10 | **The international client has no NetEase UI 3D model feature.** There are 0 `netease` strings in the whole 328MB, and the long NetEase-only property names such as `skeleton_model_name` and `netease_paper_doll` are 0 too | The NE documentation lists only China edition features, and no one checked whether the international edition has them | NB-12 | ANI-36 |
-| R-11 | **The paper doll appears to receive properties from two places.** There are types for a property bag source and a resolved UI definition source. This matches vanilla using `#skin_rotation` of `property_bag` and the control property `rotation` together. Only type names were seen, so it is `inferred` | None | NB-12 | ANI-35 |
-| R-13 | **Details of factory resolution.** `type: factory` can also be resolved on the `factory` object side, and there is one factory per control. `control_name` builds the prototype right at resolution with the declaring scope, and `control_ids` stores only strings. The `max_children_size` default is 0 | CN described only the result (the scope difference) | NB-13 | COL-45 |
-| R-14 | **The identity of `_first_hidden_child_index`.** The store detail screen description component folds tags and languages or pushes them to the next row with this integer in the property bag. It is not a general factory feature. The engine directly gives the length binding an array of kind names such as `["tag", …]` | None. It was investigated as a candidate for the story that "something new appeared in factories" | NB-14 | COL-46, COL-27 |
-| R-15 | **The server form JSON schema.** The client has a form schema with description strings, and the row types are the 9 `label`, `toggle`, `slider`, `step_slider`, `dropdown`, `multiselect`, `input`, `header` and `divider`. The row that appears to be multiselect has `options`, `defaults` (integer array) and `tooltip`, but in the measurement (`MS`) `defaults` was ignored and `default` (an array of numbers) took effect. The schema appears not to be the real parser | Community and guide: only "multiselect cannot be sent through the Script API" | NB-16 | HOST-46 |
-| R-12 | **Size binding names.** `#total_size_binding` exists as an engine string but vanilla uses it 0 times. `#size_binding_x` has no whole string, so it appears to be assembled at runtime | None | NB chapter 4 | - |
-
-### 10.2 Things that confirmed or corrected other sources' claims
-
-| # | Claim | Who | Reverse engineering result | Result | NB | Guide |
-| --- | --- | --- | --- | --- | --- | --- |
-| RV-01 | There are 11 `modifications` operations | Wiki `{unverified}`, CN. The community list has 10, missing `swap` | The engine name table has exactly 11 (numbers 1~11). `swap` exists too | Names confirmed. The remaining 8 also worked on Windows 1.26.65.1 (C-39) | NB-01 | MOD-01, MOD-14, MOD-23 |
-| RV-02 | There is a `target_control` key | MJ dictionary (the guide had judged it "no basis") | The engine reads it, and before `target` | **Corrected the guide's verdict.** MJ was right | NB-02 | MOD-03, MOD-24, Appendix A C-10 |
-| RV-03 | `modifications` can be applied to the arrays `controls`, `bindings`, `button_mappings` and `variables` | Community, MJ (`button_mappings`). Conversely, the BC-facts measurement says "`variables` is ignored" | `array_name` is not a fixed list but looks up the same-named member of the definition. Resolution works for any array | The resolution stage is on the community's side. The effect stays in conflict with measurement | NB-03 | MOD-25, Appendix A C-64 |
-| RV-04 | `#hyperlink` opens only about 30 domains | Wiki | Exactly matching 116 URLs (R-01) | **Corrected.** The conclusion that "custom URLs do not open" is right | NB-08 | INP-24 |
-| RV-05 | `factory_variables` passes variables of the declared scope | Guide (inferred), community, CN | Each name is looked up in the scope of the control that declared the factory and the value is stored | Confirmed | NB-04 | COL-15, COL-41 |
-| RV-06 | For a `type: factory` control, the control name is the factory name | Wiki `{unverified}`, community | In that case the factory name is not read separately. Other types read `name` of the `factory` object, and if empty `The factory name should not be empty!` | Confirmed | NB-05 | COL-25, COL-42 |
-| RV-07 | 6 `binding_condition` values, unknown values are `none` | Community (meaning unverified), CN | The name table has exactly 6, omitted or unknown values are `none`, and a non-string is an error | The value list and the default are confirmed. The meaning of each value still rests on CN | NB-09 | BND-22, BND-23, BND-35 |
-| RV-08 | There is no variable to use for the `§w` color | survey, web-tutorials | The color of `§w` is `$party_blue_color` (present in vanilla) | **Corrected.** It was only a naming difference | NB-11 | TXT-24 |
-| RV-09 | `collection_index` takes effect only on direct children of a collection parent | DF and BC-facts measurements | Only direct children of a parent with a collection name become collection items, and `collection_index` is read only then | The cause of the measured result is explained by the engine structure | NB-07 | COL-02, COL-38, COL-44 |
-| RV-10 | `ignored` does not see its own `$` declarations | CN, CN-run | The engine evaluates `ignored` first for each control and does not apply `variables` if it is true | The part about its own `variables` is confirmed. The stage where `$x\|default` is applied is unchecked | NB-10 | FILE-34, FILE-43 |
-| RV-11 | Custom geometry cannot be used in a paper doll | Community | The international edition has no NetEase skeleton model code (R-10) | Supported | NB-12 | ANI-35, ANI-36 |
-
-
-## 11. What remains
+## 10. What remains
 
 
 - For `grid_rescaling_type`, `propagate_alpha`, `clip_direction`, `Expected variable not found in ancestor tree` and `UI control reference not found`, the place that uses them was not found. They appear to be accessed another way (a literal pool, a hashed property name table, etc.). LAY-32 (the `vertical` crash) and LAY-33 stay unverified as they are.
