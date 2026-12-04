@@ -1,0 +1,423 @@
+---
+title: 서버 폼 재스킨하기
+description: ActionFormData, ModalFormData 화면을 폼 제목의 표식으로 골라 리소스 팩에서 다른 모양으로 그리고, 일반 폼은 바닐라 그대로 두는 방법
+sidebar_position: 3
+sources: [private-research, repo-guide, bedrock-samples, bedrock-wiki, ms-learn, repo-multiselect, repo-chest-ui, repo-bedrock-core]
+---
+
+서버 폼의 글과 버튼 수는 스크립트가 정하고, 모양은 클라이언트의 바닐라 `ui/server_form.json`이 그린다. 리소스 팩이 이 파일에 라우터 하나를 넣으면 제목에 표식이 있는 폼만 내 화면으로 그리고 나머지 폼은 바닐라 모양으로 둘 수 있다.
+
+## 언제 쓰나
+
+| 하고 싶은 일 | 이 방법 | 대안 |
+| --- | --- | --- |
+| `ActionFormData` 버튼 목록을 격자, 상점, 탭 화면으로 그린다 | 맞다. 위키 예제 다섯 개가 이 구성으로 게임에서 동작했다 | - |
+| 버튼 수백~2000개 목록을 연다 | 맞다. 2열 grid로 2000개까지 그려졌다(COL-49) | 3000개 이상은 칸이 겹쳐 그려졌다. 서버에서 페이지로 나눈다 |
+| `ModalFormData` 입력 폼의 모양을 바꾼다 | 가능하다. 다만 위키에 게임에서 확인한 모달 폼 재스킨 예제는 없다 `{추론}` | 행 모양을 바꿀 필요가 없으면 바닐라 `custom_form`을 그대로 둔다 |
+| `MessageFormData` 확인창 모양을 바꾼다 | 맞지 않는다. 확인창(`modal`)은 `long_form`, `custom_form` 테마를 받지 않고 밝은 기본 창으로 뜬다는 기록이 있다(측정 조건은 남지 않음) | 버튼 두 개짜리 `ActionFormData`로 보낸다 |
+| 열린 화면에서 값이 계속 바뀌어야 한다 | 맞지 않는다. 폼은 열린 뒤 값을 바꿀 수 없고 다시 보내야 한다 | 상자 화면([상자 UI](../server-ui/chest-ui.mdx)) 또는 HUD 채널 |
+| 체크박스 다중 선택 행이 필요하다 | Script API에는 `multiselect`가 없다 | 스크립트는 토글 여러 개, 폼 JSON을 직접 보내는 서버는 `multiselect` 행([multiselect](../server-ui/multiselect.mdx)) |
+| `CustomForm`, `MessageBox`(DDUI)를 바꾼다 | 맞지 않는다. Ore UI로 그리며 `server_form.json`과 관계없다 | [DDUI 서버 가이드](../ore-ui/ddui-server-guide.mdx) |
+| Marketplace 협력형 애드온으로 낸다 | 피한다. 지침이 `ui/` 파일 덮어쓰기를 금지한다(MOD-20) `{추론}` | JSON UI 밖의 방법 |
+
+## 최소 예제
+
+위키 예제 애드온 `json-ui-performance` v1.4.0([grid 버튼 목록](../design/json-ui-performance/grid-button-list.mdx))에서 진행 막대와 테스트 아이템을 빼고 아이콘 목록을 줄인 것이다. 남긴 정의는 원본과 같고, 팩 이름, 설명, 판, 메뉴 제목, 스크립트 이벤트 이름만 바꿨다. 같은 칸 구성의 원본은 모바일 1.26.63(v1.2.0)과 Windows 1.26.65(v1.3.1)에서 열렸고, 줄인 이 판은 게임에서 따로 열어 보지 않았다. 같은 네임스페이스(`jup`)와 제목을 쓰므로 원본 애드온과 함께 켜지 않는다. 아래 UUID는 원본 애드온의 것이므로 새로 만들어 바꾸고, BP `dependencies`의 UUID와 판은 RP `header`와 맞춘다.
+
+```json title="rp/manifest.json"
+{
+  "format_version": 2,
+  "header": {
+    "name": "Server form reskin example RP",
+    "description": "Draws the action form whose title starts with the marker as a 2-column grid",
+    "uuid": "07fd68f1-2fd4-43d6-9034-8bbf374553a0",
+    "version": [1, 0, 0],
+    "min_engine_version": [1, 21, 90]
+  },
+  "modules": [
+    {
+      "type": "resources",
+      "uuid": "39dea20b-1e19-4267-907c-2c7173915b1a",
+      "version": [1, 0, 0]
+    }
+  ]
+}
+```
+
+```json title="rp/ui/_ui_defs.json"
+{
+  "ui_defs": [
+    "ui/jup.json"
+  ]
+}
+```
+
+`server_form.json`은 바닐라와 같은 경로라 `_ui_defs.json`에 넣지 않는다. 위키의 다른 서버 폼 예제와 라우터 한 줄만 다르다(HOST-51).
+
+```json title="rp/ui/server_form.json"
+{
+  "namespace": "server_form",
+
+  "main_screen_content": {
+    "size": [ "100%", "100%" ],
+    "modifications": [
+      {
+        "array_name": "controls",
+        "operation": "insert_back",
+        "value": [ { "jup_router@jup.screen_router": {} } ]
+      }
+    ]
+  },
+
+  "long_form": {
+    "modifications": [
+      {
+        "array_name": "bindings",
+        "operation": "insert_back",
+        "value": [
+          { "binding_name": "#title_text", "binding_condition": "always" },
+          {
+            "binding_type": "view",
+            "binding_condition": "always",
+            "source_property_name": "(not (('%.6s' * #title_text) = '§b§w'))",
+            "target_property_name": "#visible"
+          }
+        ]
+      }
+    ]
+  },
+
+  "long_form_scrolling_content/wrapping_panel": {
+    "visible": false,
+    "bindings": [
+      { "binding_name": "#title_text", "binding_condition": "always" },
+      {
+        "binding_type": "view",
+        "binding_condition": "always",
+        "source_property_name": "(not (('%.6s' * #title_text) = '§b§w'))",
+        "target_property_name": "#visible"
+      }
+    ]
+  },
+
+  "long_form_dynamic_buttons_panel": {
+    "bindings": [
+      {
+        "binding_name": "#form_button_contents",
+        "binding_name_override": "#collection_length",
+        "binding_condition": "visible"
+      }
+    ]
+  }
+}
+```
+
+```json title="rp/ui/jup.json"
+{
+  "namespace": "jup",
+
+  "list_face": {
+    "type": "panel",
+    "size": [ "100%", "100%" ],
+    "$bg_texture|default": "textures/ui/button_borderless_light",
+    "controls": [
+      { "bg": { "type": "image", "texture": "$bg_texture", "size": [ "100% - 2px", "100% - 2px" ] } },
+      {
+        "icon": {
+          "type": "image", "layer": 2, "size": [ 16, 16 ], "offset": [ 3, 3 ], "anchor_from": "top_left", "anchor_to": "top_left",
+          "bindings": [ { "binding_type": "collection", "binding_collection_name": "form_buttons", "binding_name": "#form_button_texture", "binding_name_override": "#texture" } ]
+        }
+      },
+      {
+        "name": {
+          "type": "label", "layer": 3, "size": [ 76, 10 ], "offset": [ 22, 3 ], "anchor_from": "top_left", "anchor_to": "top_left",
+          "color": [ 0.1, 0.1, 0.1 ], "localize": false, "text": "#text",
+          "bindings": [
+            { "binding_type": "collection", "binding_collection_name": "form_buttons", "binding_name": "#form_button_text" },
+            { "binding_type": "view", "source_property_name": "('%.12s' * #form_button_text)", "target_property_name": "#text" }
+          ]
+        }
+      },
+      {
+        "desc": {
+          "type": "label", "layer": 3, "size": [ 76, 8 ], "offset": [ 22, 13 ], "anchor_from": "top_left", "anchor_to": "top_left",
+          "font_scale_factor": 0.7, "color": [ 0.3, 0.3, 0.3 ], "localize": false, "text": "#text",
+          "bindings": [
+            { "binding_type": "collection", "binding_collection_name": "form_buttons", "binding_name": "#form_button_text" },
+            { "binding_type": "view", "source_property_name": "(('%.32s' * #form_button_text) - ('%.12s' * #form_button_text))", "target_property_name": "#text" }
+          ]
+        }
+      }
+    ]
+  },
+
+  "list_cell@common.button": {
+    "size": [ 100, 30 ],
+    "$focus_enabled": false,
+    "$pressed_button_name": "button.form_button_click",
+    "bindings": [ { "binding_type": "collection_details", "binding_collection_name": "form_buttons", "binding_condition": "always" } ],
+    "controls": [
+      { "default@jup.list_face": {} },
+      { "hover@jup.list_face": { "$bg_texture": "textures/ui/button_borderless_lighthover" } },
+      { "pressed@jup.list_face": { "$bg_texture": "textures/ui/button_borderless_lightpressed" } }
+    ]
+  },
+
+  "list_grid": {
+    "type": "grid",
+    "size": [ 200, "100%c" ],
+    "grid_rescaling_type": "horizontal",
+    "grid_item_template": "jup.list_cell",
+    "collection_name": "form_buttons",
+    "bindings": [
+      { "binding_name": "#form_button_length", "binding_name_override": "#maximum_grid_items", "binding_condition": "always" }
+    ]
+  },
+
+  "list_body": {
+    "type": "panel",
+    "size": [ "100% - 4px", "100%c" ],
+    "anchor_from": "top_left",
+    "anchor_to": "top_left",
+    "controls": [ { "grid@jup.list_grid": { "anchor_from": "top_left", "anchor_to": "top_left" } } ]
+  },
+
+  "list_scroll": {
+    "type": "panel",
+    "size": [ 216, "100% - 24px" ],
+    "offset": [ 0, 18 ],
+    "anchor_from": "top_middle",
+    "anchor_to": "top_middle",
+    "controls": [
+      {
+        "scrolling_panel@common.scrolling_panel": {
+          "anchor_to": "top_left",
+          "anchor_from": "top_left",
+          "$show_background": false,
+          "size": [ "100%", "100%" ],
+          "$scrolling_content": "jup.list_body",
+          "$scroll_size": [ 5, "100% - 4px" ],
+          "$scrolling_pane_size": [ "100% - 4px", "100% - 2px" ],
+          "$scrolling_pane_offset": [ 2, 0 ],
+          "$scroll_bar_right_padding_size": [ 0, 0 ]
+        }
+      }
+    ]
+  },
+
+  "list_window": {
+    "type": "image",
+    "texture": "textures/ui/dialog_background_opaque",
+    "size": [ 224, "85%" ],
+    "layer": 60,
+    "controls": [
+      { "head": { "type": "label", "layer": 3, "anchor_from": "top_left", "anchor_to": "top_left", "offset": [ 6, 6 ], "text": "Screen router + 2-column grid", "localize": false, "color": [ 0.25, 0.25, 0.25 ], "font_scale_factor": 0.8 } },
+      { "close@common.close_button": {} },
+      { "scroll@jup.list_scroll": {} }
+    ]
+  },
+
+  "screen_router": {
+    "type": "collection_panel",
+    "size": [ "100%", "100%" ],
+    "factory": {
+      "name": "jup_screen",
+      "control_ids": { "j": "@jup.list_window" }
+    },
+    "property_bag": { "#§b§wjp:J": [ "j" ] },
+    "bindings": [
+      { "binding_name": "#title_text" },
+      { "binding_type": "view", "source_property_name": "('#' + ('%.10s' * #title_text))", "target_property_name": "#collection_length" }
+    ]
+  }
+}
+```
+
+```json title="bp/manifest.json"
+{
+  "format_version": 2,
+  "header": {
+    "name": "Server form reskin example BP",
+    "description": "Opens a plain menu form and a marked list form",
+    "uuid": "874506d5-43d7-4982-a2bb-79e07467480b",
+    "version": [1, 0, 0],
+    "min_engine_version": [1, 21, 90]
+  },
+  "modules": [
+    {
+      "type": "data",
+      "uuid": "30d8743e-4d9e-4fb5-80e9-d20648ed48c8",
+      "version": [1, 0, 0]
+    },
+    {
+      "type": "script",
+      "language": "javascript",
+      "uuid": "2f5ac828-a794-4943-9375-1f26bd79f431",
+      "entry": "scripts/main.js",
+      "version": [1, 0, 0]
+    }
+  ],
+  "dependencies": [
+    { "uuid": "07fd68f1-2fd4-43d6-9034-8bbf374553a0", "version": [1, 0, 0] },
+    { "module_name": "@minecraft/server", "version": "2.0.0" },
+    { "module_name": "@minecraft/server-ui", "version": "2.0.0" }
+  ]
+}
+```
+
+```js title="bp/scripts/main.js"
+import { system } from "@minecraft/server";
+import { ActionFormData } from "@minecraft/server-ui";
+
+const COUNTS = [100, 500, 1000, 2000];
+
+const ICONS = [
+  "textures/items/diamond",
+  "textures/items/apple",
+  "textures/items/iron_ingot",
+  "textures/items/gold_ingot",
+  "textures/items/emerald",
+];
+
+function pad(text, width) {
+  return (text + " ".repeat(width)).slice(0, width);
+}
+
+function openList(player, count) {
+  const form = new ActionFormData().title("§b§wjp:J").body(`${count} buttons`);
+  for (let i = 0; i < count; i++) {
+    form.button(pad(`Item ${i + 1}`, 12) + pad(`desc line ${i + 1}`, 20), ICONS[i % ICONS.length]);
+  }
+  form.show(player).then((res) => {
+    if (res.canceled || res.selection === undefined) return;
+    player.sendMessage(`Pressed button ${res.selection + 1} of ${count}.`);
+    openMenu(player);
+  });
+}
+
+function openMenu(player) {
+  const form = new ActionFormData().title("Server form reskin").body("Pick the number of buttons.");
+  for (const count of COUNTS) form.button(`${count} buttons`);
+  form.show(player).then((res) => {
+    if (res.canceled || res.selection === undefined) return;
+    openList(player, COUNTS[res.selection]);
+  });
+}
+
+system.afterEvents.scriptEventReceive.subscribe((event) => {
+  if (event.sourceEntity?.typeId !== "minecraft:player") return;
+  if (event.id === "bwiki:reskin_example") openMenu(event.sourceEntity);
+});
+```
+
+`/scriptevent bwiki:reskin_example`를 치면 제목이 평범한 메뉴 폼이 바닐라 모양으로 열리고, 버튼 수를 고르면 제목이 `§b§wjp:J`인 목록 폼이 2열 격자 창으로 열린다. 동작 순서는 이렇다.
+
+1. 제목이 `§b§w`로 시작하면 바닐라 `long_form`과 그 버튼 줄이 숨고, 숨은 버튼 줄의 팩토리는 `visible` 조건이라 칸을 만들지 않는다(BND-32).
+2. 라우터는 제목 앞 10바이트를 `'#'`에 붙여 `property_bag`에서 찾는다. 키가 있으면 창 하나를, 없으면 아무것도 만들지 않는다(HOST-06, COL-22, COL-23).
+3. grid가 `form_buttons` 컬렉션의 버튼마다 칸을 만들고, 칸은 `collection_details`와 `button.form_button_click`으로 누른 버튼 번호를 스크립트에 보낸다(COL-04).
+4. 칸의 라벨이 버튼 글을 바이트 수로 잘라 이름과 설명으로 나눈다.
+
+## 꼭 맞춰야 하는 것
+
+### 진입과 제목 판별
+
+- `server_form.json`의 `namespace`는 `server_form`이고, 파일은 리소스 팩의 `ui/server_form.json`에 둔다.
+- `third_party_server_screen`을 재선언하지 않는다. 라우터는 `main_screen_content`의 `controls`에 `insert_back`으로 넣는다(HOST-51, MOD-13).
+- `main_screen_content`의 `size`를 `["100%", "100%"]`로 둔다. 바닐라는 `[0, 0]`이다(HOST-51).
+- 바닐라 `long_form`을 숨기는 식과 라우터가 찾는 접두사가 같은 표식을 본다. 위키 예제의 공통 접두사는 `§b§w`, 비교는 `(not (('%.6s' * #title_text) = '§b§w'))`다(HOST-51).
+- `'%.Ns'`의 N은 UTF-8 바이트 수다. `§`는 2바이트, 한글은 3바이트라 `§b§w`는 6바이트, `§b§wjp:J`는 10바이트다.
+- `property_bag` 키는 `#` + 잘라 낸 제목 그대로(`"#§b§wjp:J"`), 값은 `control_ids` 키의 배열(`["j"]`)이다(COL-22).
+- 라우터는 `collection_panel` 같은 컬렉션 컨테이너에 `factory`를 둔다. `panel` + `factory`는 아무것도 만들지 않았다(COL-40).
+- 다른 팩과 같은 바닐라 정의(`size`, 숨김 바인딩)를 쓸 때는 값을 바이트까지 같게 쓴다. 다르면 팩 순서에 따라 한쪽만 남는다(MOD-13, HOST-51).
+- `long_form`을 `@` 없이 다시 선언해 `controls`를 바꾸지 않는다. 배열이 통째로 바뀌어 다른 서버 폼 팩의 화면이 사라진다(MOD-09) `{추론}`.
+
+### 버튼 데이터와 칸
+
+- 액션 폼 컬렉션 이름은 `form_buttons`, 값은 `#form_button_text`(글), `#form_button_texture`(아이콘 경로)다. 버튼 수는 `#form_button_length`, 바닐라 팩토리 길이는 `#form_button_contents`다.
+- 누르는 칸은 칸 자신에 `collection_details` 바인딩과 `$pressed_button_name: "button.form_button_click"`이 있어야 한다. 빠지면 스크립트에 `canceled`가 온다(COL-04).
+- 라우터가 만든 창 안에서 grid 길이와 칸의 `collection_details`는 `binding_condition: "always"`로 둔다(COL-47). 라벨은 컬렉션 바인딩을 먼저, 그 값을 자르는 view 바인딩을 뒤에 두면 `always` 없이 채워졌다(BND-37).
+- 고정 `collection_index` 칸은 `collection_name`을 가진 `stack_panel`의 바로 아래 자식이어야 한다. 2차원 배치는 세로 스택 안에 `collection_name`을 가진 가로 스택 줄을 둔다(COL-38, COL-50).
+- grid는 `grid_rescaling_type: "horizontal"`, 고정 폭, 높이 `"100%c"`, 개수는 `#maximum_grid_items`로 준다(LAY-30).
+- 스크롤 영역 안 라벨은 배경보다 높은 레이어(아이콘 2, 라벨 3)에 둔다(LAY-55).
+- 스크롤 영역은 그 폼에서만 만든다. 늘 두면 다른 폼의 버튼이 눌리지 않는다(LAY-57).
+- `#form_text`(본문)는 `main_screen_content` 아래에 넣은 컨트롤에서 비어 읽혔고 `long_form` 안에서만 읽혔다 `{실측}`. 라우터 창에 필요한 값은 버튼으로 보낸다.
+
+### 스크립트가 보내는 것
+
+- 제목은 표식으로 시작한다. 표식은 길고 고유하게 만들고, `*`, `@`를 넣지 않는다(EXP-36). 글자마다 `§`를 붙인 표식은 바닐라 모양에서도 제목에 보이지 않는다(HOST-34).
+- 데이터로 쓰는 엔트리는 모두 `button()`으로 보낸다. `label()`, `header()`, `divider()`도 컬렉션 항목이 되지만 `selection`은 버튼만 세서 번호가 어긋난다(COL-19).
+- 고정 폭으로 붙인 필드는 스크립트가 바이트 기준으로 채운다. 예제는 영어라 글자 수와 바이트 수가 같다.
+- 숫자처럼 생긴 값은 글자 접두를 붙인다(`§f16`, `P050`). 그렇지 않으면 식에서 숫자가 되어 글자 비교와 빼기가 깨진다(EXP-15).
+- 팩에서 숫자로 바꿀 때는 `(#v - 0)`을 쓴다. `(#v * 1)`은 문자열을 숫자로 바꾸지 않는다(EXP-16).
+- 식 안에 끼우는 `$변수`에는 따옴표 없는 값만 넣는다(BND-33).
+- 고정 칸 구성이면 버튼 수와 순서를 늘 같게 보내고, 비는 자리에는 빈 표식 버튼을 보낸다([서버 폼 연구 화면](../design/server-form-research-screen.mdx)).
+
+### 모달 폼(`custom_form`)
+
+- 모달 폼은 같은 `server_form_factory`의 `control_ids` 키 `custom_form`으로 만들어진다. 위 예제의 `server_form.json`은 `custom_form`을 건드리지 않으므로 모든 모달 폼이 바닐라로 그려진다.
+- 모달 폼을 바꾸려면 바닐라 `custom_form`에 "내 표식이면 숨김" 바인딩을 `insert_back`하고, 내 화면은 `control_ids`의 `custom_form` 키에 둔다(HOST-04, PAT-01) `{추론}`.
+- 행은 컬렉션 `custom_form`, 길이 `#custom_form_length`이고 행 종류는 `label`, `toggle`, `slider`, `step_slider`, `dropdown`, `input`, `header`, `divider`, `multiselect`다(COL-09).
+- 행 값은 엔진이 바인딩으로 준다: 라벨과 머리글 `#custom_text`, 토글 `#custom_toggle_state`, 슬라이더 `#custom_slider_text`와 `#custom_slider_value`, 드롭다운 `#custom_dropdown_length`와 `#custom_radio_text`, 입력 `#custom_input_text`와 `#custom_placeholder_text`, 툴팁 `#custom_tooltip_text`. 행 템플릿은 바닐라와 같은 바인딩을 가져야 한다(HOST-11).
+- 제출 버튼은 `$pressed_button_name: "button.submit_custom_form"`, 글은 `#submit_text`다(HOST-11).
+- 슬라이더는 정적으로 두지 않는다. 슬라이더 행이 있을 때만 행 팩토리가 만들게 한다. 숨긴 슬라이더도 만들어지면 assert를 낸다(HOST-12, COL-10).
+- `custom_form` 행 팩토리를 내 것으로 바꾸면 `control_ids`에 `multiselect`를 넣는다. 빠지면 그 행이 그려지지 않는다(HOST-47).
+- `formValues`는 행 순서대로 한 자리씩이고 라벨 자리는 `null`이다(COL-20). `multiselect` 자리는 고른 번호 배열이고, 하나도 안 고르면 `null`이다(HOST-46).
+
+## 자주 틀리는 것
+
+| 증상 | 원인 | 고치는 법 |
+| --- | --- | --- |
+| 내 창이 보이지 않는다 | `main_screen_content` 크기가 바닐라 `[0, 0]` | `size: ["100%", "100%"]` (HOST-51) |
+| 내 창 뒤에 바닐라 폼이 겹쳐 보인다 | 바닐라 `long_form` 숨김 바인딩이 없거나 표식이 라우터와 다르다 | 같은 접두사로 숨김 바인딩을 넣는다 (HOST-51) |
+| 일반 폼까지 내 창으로 그려진다 | 제목 게이트를 `or` 식이나 `visible` 게이트로 둠 | `property_bag` 사전 조회 라우터 (COL-39, HOST-06) |
+| 다른 서버 폼 팩을 함께 켜면 한쪽 화면이 사라진다 | `third_party_server_screen` 재선언, `long_form` `controls` 재정의, 다른 값의 덮어쓰기 | `modifications`로만 넣고, 덮어쓰는 값은 같게 (MOD-13, MOD-09) |
+| 버튼을 눌렀는데 `canceled`가 온다 | 누르는 칸 자신에 `collection_details`가 없다 | 칸에 `collection_details` 바인딩 (COL-04) |
+| 처음 열 때 칸이 비고, 무언가 누르면 채워진다 | 라우터 창 안 칸의 바인딩이 기본 조건 | `collection_details`, 길이 바인딩을 `always` (COL-47) |
+| 라우터 창 안 팩토리가 하나도 만들지 않는다 | 길이 바인딩이 `binding_condition: "visible"` | `always`로 바꾼다 (COL-36) |
+| 모든 칸이 0번 버튼을 그린다 | 고정 칸의 부모가 `panel` | `collection_name`을 가진 가로 스택 줄 (COL-38, COL-50) |
+| 스크롤 안 글자만 비고 아이콘은 보인다 | 라벨이 배경과 같은 레이어 | 아이콘 `layer: 2`, 라벨 `layer: 3` (LAY-55) |
+| 다른 폼의 버튼과 닫기 버튼이 안 눌린다 | 스크롤 영역을 모든 폼에 늘 둠 | 그 폼의 창 안에만 둔다 (LAY-57) |
+| 누른 버튼 번호가 칸과 어긋난다 | `label()`, `header()`, `divider()`를 섞음 | 데이터 엔트리를 모두 `button()`으로 (COL-19) |
+| 숫자 값이 사라지거나 비교가 틀린다 | `"12"` 같은 숫자 모양 문자열이 숫자로 바뀜 | 글자 접두 `§f12` (EXP-15) |
+| Windows에서 목록을 열면 클라이언트가 멈춘다 | 문자열을 숫자로 나누는 식 | 나누기 전에 `(#v - 0)` (EXP-49, EXP-16) |
+| 변수로 넘긴 표식이 맞지 않는다 | 변수 값에 따옴표를 넣음 | 따옴표 없는 값 (BND-33) |
+| 라우터 창의 본문 라벨이 빈다 | `#form_text`는 `main_screen_content` 아래에서 읽히지 않는다 | 값을 버튼으로 보낸다 |
+| 다른 화면의 숨은 슬라이더가 assert를 낸다 | 슬라이더를 정적으로 배치 | 슬라이더 행이 있을 때만 만든다 (HOST-12) |
+| 모달 폼의 `multiselect` 행이 빠진다 | 내 행 팩토리 `control_ids`에 `multiselect`가 없다 | `multiselect` 키를 넣는다 (HOST-47) |
+| 같은 폼이 여러 장 쌓인다 | 아이템 사용 이벤트마다 폼을 보냄 | 쿨다운이나 열린 폼 검사를 둔다 |
+| 폼이 뜨지 않고 바로 취소된다 | 채팅 등 다른 UI가 열려 있다(`UserBusy`) | 몇 틱 간격으로 다시 연다 |
+
+## 버전 조건
+
+- Windows 1.26.65에서 문자열을 숫자로 나누는 식은 클라이언트를 멈췄다. 모바일 1.26.63에서는 멈추지 않았다. 모든 판에서 `(#v - 0)`으로 바꾼 뒤 나눈다(EXP-49).
+- `#form_button_length`가 지금까지 본 가장 큰 폼의 버튼 수로 남는 현상은 Windows 1.26.52에서 재었고 Windows 1.26.65.1에서는 재현되지 않았다 `{충돌}`(COL-34). 격자 칸 수를 정확히 맞춰야 하면 칸 수를 따로 보낸다.
+- 모달 폼 `multiselect` 행은 바닐라 1.26.50부터 있다. 1.26.60 프리뷰 바닐라는 이 행에 위쪽 라벨과 툴팁을 두고 머리 버튼 글을 `#multiselect_option_text`로 바꾼다. 이 행을 다시 그리는 팩은 판마다 바닐라 파일을 다시 본다(HOST-47).
+- `@minecraft/server-ui`는 26.70 프리뷰 판(2.4.0-rc, 2.5.0-beta)까지 `ModalFormData`에 `multiselect`가 없다(COL-21).
+
+## 확인 방법
+
+1. 팩을 처음 넣었으면 게임을 다시 켠다. 게임은 개발 팩 폴더를 시작할 때 읽는다(DBG-18). UI 파일을 고친 뒤 화면이 바뀌지 않아도 게임을 다시 켠다.
+2. 설정의 크리에이터 항목에서 Content Log GUI를 켠다.
+3. 표식 없는 폼을 연다. 바닐라 창과 버튼이 그대로 나와야 한다. 예제에서는 첫 메뉴 폼이다.
+4. 표식 폼을 연다. 처음 열 때부터 칸의 아이콘과 글자가 채워져 있어야 한다. 비어 있으면 바인딩 조건(COL-47)과 레이어(LAY-55)를 본다.
+5. 칸을 눌러 채팅에 나온 번호가 누른 칸과 맞는지 본다. `canceled`면 COL-04를 본다.
+6. 콘텐츠 로그에서 `Unknown property`, `UI control reference not found`, `JSON UI parse failure`, `The factory name should not be empty!`를 찾는다(DBG-01, DBG-34). `Unknown property [collection_index]`는 칸 부모가 컬렉션 스택이 아니라는 뜻이다(COL-38). 로그에 없다고 식이 맞는 것은 아니다(DBG-33).
+7. 다른 서버 폼 팩과 함께 켜서 제목마다 자기 창이 열리는지 본다.
+8. 모달 폼을 바꿨다면 `console.warn(r.formValues)`로 값 자리 수와 순서를 확인한다.
+
+## 더 읽을 곳
+
+- [서버 폼 재스킨](../server-ui/reskinning-server-forms.mdx): 제목 표식, 감싸기 방식, 레이아웃 게이트, 고정 폭 레코드, 성능 실측
+- [서버 폼 API와 폼 종류](../server-ui/modal-forms.mdx#8-바닐라-서버-폼-화면의-구조): 세 폼 클래스, 응답, 원시 폼 JSON, 바닐라 `server_form.json` 구조
+- [모달 폼 multiselect 행](../server-ui/multiselect.mdx): 행 JSON, 응답, 실측
+- [JSON UI 최적화 9절](../design/json-ui-performance/index.mdx#9-서버-폼-예제의-공통-server_formjson): 공통 `server_form.json`과 각 줄의 이유
+- [grid 버튼 목록](../design/json-ui-performance/grid-button-list.mdx): 최소 예제의 원본 애드온
+- [서버 폼 연구 화면](../design/server-form-research-screen.mdx): 탭, 고정 칸, 클라이언트 선택, 버튼 순서
+- [화면 호스트와 데이터 채널](../json-ui/screen-hosts-and-data.mdx): HOST-04, HOST-06, HOST-11, HOST-12, HOST-34, HOST-46, HOST-47, HOST-51
+- [컬렉션과 팩토리](../json-ui/collections-and-factory.mdx): COL-04, COL-09, COL-10, COL-19 ~ COL-23, COL-34, COL-36, COL-38 ~ COL-40, COL-47, COL-49, COL-50
+- [바인딩](../json-ui/bindings.mdx): BND-32, BND-33, BND-37
+- [식과 연산자](../json-ui/expressions.mdx): EXP-15, EXP-16, EXP-36, EXP-49
+- [바닐라 화면 수정](../json-ui/modifying-vanilla.mdx): MOD-09, MOD-13, MOD-20
+- [컨트롤과 레이아웃](../json-ui/controls-and-layout.mdx): LAY-30, LAY-55, LAY-57
+- [패턴 레시피](../json-ui/recipes.mdx): PAT-01
+- [디버깅, 검증, 버전 관리](../json-ui/debugging-and-versions.mdx): DBG-01, DBG-18, DBG-33, DBG-34

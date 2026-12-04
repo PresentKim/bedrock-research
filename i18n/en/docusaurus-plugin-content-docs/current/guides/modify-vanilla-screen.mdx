@@ -1,0 +1,255 @@
+---
+title: Modifying a vanilla screen
+description: A guide that gathers on one page how a resource pack adds, hides or changes elements on the HUD or another vanilla screen without copying the whole vanilla file
+sidebar_position: 2
+sources:
+  - repo-guide
+  - repo-survey
+  - private-research
+  - bedrock-wiki
+  - ms-learn
+  - bedrock-samples
+  - cinnabar
+  - bedrock-core
+  - advancementpack
+  - chest-ui
+  - upgrader
+  - repo-small-packs
+  - mcbejsonuimasterai
+  - netease-docs
+  - starlibv2
+  - jsonencryptor
+  - repo-tool-analyses
+  - jsonforge
+  - bedrock-json-ui-editor
+  - json-ui-examples
+  - asajs
+  - repo-bedrock-core
+  - repo-testpack
+  - ore-ui-customizer-app
+  - repo-multiselect
+  - netease-mcdocs
+---
+
+This task is a resource pack putting my controls into a vanilla JSON UI screen (`hud_screen.json` and others), hiding vanilla elements, or changing a few properties. Do not copy the whole vanilla file. The game merges the same-path files of the packs on top of the vanilla `ui/` files in pack order, so write only what changes.
+
+## When to use it
+
+| What you want | Method in this guide | When it does not fit |
+| --- | --- | --- |
+| Add a fixed element (label, image, panel) to the HUD or a vanilla screen | Insert into `controls` with `modifications` in a same-path file | - |
+| Hide a vanilla element | Append a `#visible` view binding (MOD-06, MOD-08) | If it already has a `#visible` binding, combine as in MOD-07 |
+| Change a few properties (color, shadow, size) of a vanilla element | Write only the changed properties in a same-named definition or a path key (FILE-20, FILE-21) | If you compete with another pack for the same property, wrap it (MOD-09) |
+| Replace the content of a screen wholesale | Redeclare the screen definition at the same path and change `$screen_content` (MOD-11) | Only one side remains against another pack that redeclares the same screen (MOD-12) |
+| Draw values the server sent (title, actionbar) on the HUD | This guide is not enough | [Showing server data on the HUD](./hud-server-data.mdx) |
+| Change the look of a server form | This guide is not enough | [Reskinning a server form](./reskin-server-form.mdx) |
+| Change a screen moved to Ore UI (a screen with no JSON file in vanilla `resource_pack/ui/`) | Not possible with JSON UI. From 26.64 a resource pack cannot replace Ore UI files (ALT-11) | [When JSON UI does not fit](../json-ui/alternatives.mdx) |
+| An add-on for the Marketplace | It cannot modify vanilla UI files (community report) | A world template or a method outside JSON UI |
+
+## Minimal example
+
+A resource pack that adds one label at the top left of the HUD and always hides the vanilla title. Each part is copied from a form measured in the wiki: hiding `hud_title_text` is the [hide-without-remove example](../json-ui/modifying-vanilla.mdx#example-hiding-one-vanilla-hud-element-without-remove) (measured 2026-11-27 on Windows 1.26.65), inserting my namespace panel into `root_panel` with `insert_back` and the `manifest.json` come from [section 10 of HUD and title channels](../server-ui/hud-and-titles.mdx#10-example-showing-a-hud-label-only-when-the-prefix-matches) (measured the same day), and the full-size host panel is `juc_hud.host` of `addons/json-ui-claims`. There is no record of running these four files together in this combination.
+
+```text
+my_hud_pack/
+  manifest.json
+  ui/
+    _ui_defs.json
+    my_hud.json
+    hud_screen.json
+```
+
+`manifest.json`: one resources module only. Make two new UUIDs for each pack.
+
+```json
+{
+  "format_version": 3,
+  "header": {
+    "name": "My HUD pack",
+    "description": "Adds a HUD label and hides the vanilla title",
+    "uuid": "1eef3032-894e-4647-8f6b-ca86342f679f",
+    "version": "1.0.0",
+    "min_engine_version": "1.26.40"
+  },
+  "modules": [
+    { "type": "resources", "uuid": "df987cf7-9104-440b-84ff-497cfd566a93", "version": "1.0.0" }
+  ]
+}
+```
+
+`ui/_ui_defs.json`: register only new files. Vanilla already registers `hud_screen.json`, so it is not listed (FILE-01).
+
+```json
+{
+  "ui_defs": [
+    "ui/my_hud.json"
+  ]
+}
+```
+
+`ui/my_hud.json`: my controls go in a file with a new namespace. The entry point on the HUD is one panel of size `100%`, and my elements go inside it (MOD-15).
+
+```json
+{
+  "namespace": "my_hud",
+  "host": {
+    "type": "panel",
+    "size": [ "100%", "100%" ],
+    "controls": [
+      {
+        "hello_label": {
+          "type": "label",
+          "text": "Hello HUD",
+          "localize": false,
+          "color": [ 1, 1, 0.4 ],
+          "anchor_from": "top_left",
+          "anchor_to": "top_left",
+          "offset": [ 4, 4 ]
+        }
+      }
+    ]
+  }
+}
+```
+
+`ui/hud_screen.json`: it is at the same path as vanilla, so `modifications` apply to the vanilla definitions (MOD-02). It writes no new definitions, only `modifications` (MOD-13).
+
+```json
+{
+  "root_panel": {
+    "modifications": [
+      {
+        "array_name": "controls",
+        "operation": "insert_back",
+        "value": [
+          { "my_hud_host@my_hud.host": {} }
+        ]
+      }
+    ]
+  },
+  "hud_title_text": {
+    "modifications": [
+      {
+        "array_name": "bindings",
+        "operation": "insert_back",
+        "value": [
+          { "binding_type": "global", "binding_name": "#hud_title_text_string" },
+          {
+            "binding_type": "view",
+            "source_property_name": "(not (#hud_title_text_string = #hud_title_text_string))",
+            "target_property_name": "#visible"
+          }
+        ]
+      }
+    ]
+  }
+}
+```
+
+- `root_panel` is the HUD panel that declares `controls` itself, so the vanilla content stays after the insert (MOD-04). Vanilla `hud_title_text` has no `bindings` to begin with, so `insert_back` is safe (MOD-04).
+- The hide expression is always false and contains a `#property` (BND-05). The vanilla control is hidden, not removed with `remove` (MOD-05, MOD-06).
+- The label text, color and position are example values. The label text is literal, so it has `"localize": false` (TXT-01).
+- `hud_screen.json` works with the vanilla namespace (`hud`) without writing a namespace (FILE-05). The example add-ons write `"namespace": "hud"`, which also works.
+
+### Other forms written in a same-path file
+
+| Form | How to write | Coexistence with other packs |
+| --- | --- | --- |
+| Property override | Write only the changed properties in a definition with the vanilla name. Example: `{ "progress_text_label": { "shadow": false } }` (Bedrock Wiki example) | For the same property, the pack higher in the world's pack list wins (FILE-21) |
+| Path key | Change only a deep child's properties with `"parent/child": { "property": value }`. Vanilla does not use this syntax (FILE-20) | Same as a property override. If the child does not exist, an error is left in the Content Log (FILE-27) `{unverified, inferred}` |
+| `modifications` operations | Insert, move, replace and remove in `controls` and `bindings` (MOD-14) | Stack in pack order (MOD-13) |
+| Wrapping | Put the vanilla definition into my wrapper's `controls`, like `{ "long_form@server_form.long_form": {} }`, and put the condition on the wrapper (MOD-09) `{working pack}` | The wrapper's condition survives even if another pack replaces that definition wholesale |
+| Redeclaration | Rewrite the screen definition from `@base` at the same path and change `$screen_content` (MOD-11) | Only one side remains against a pack that redeclares the same screen (MOD-12) |
+
+The keys of a `modifications` operation item are `array_name`, `control_name`, `operation`, `where`, `target_control`, `target` and `value` (MOD-24). An example that moves by binding reference (Bedrock Wiki example, MOD-14):
+
+```json
+{
+  "array_name": "bindings",
+  "operation": "move_after",
+  "where": { "binding_name": "#example_binding_2" },
+  "target": { "binding_name": "#example_binding_1" }
+}
+```
+
+To insert relative to a control, use `"control_name": "reference_control_name"`; if `array_name` is omitted then, it is filled with `"controls"` (MOD-25) `{code (binary)}`.
+
+## Must match
+
+- The file path must match vanilla exactly (`ui/hud_screen.json`). Changes to vanilla definitions and `modifications` written in a file at another path are silently ignored (MOD-02, FILE-22).
+- Do not register a same-path file in `_ui_defs.json`; register a new file with its full path from the pack root including the extension (FILE-01, FILE-25).
+- A new file has one `"namespace"`. A reference is `"name@namespace.definition"`, and the namespace is that of the file holding the definition (FILE-05, FILE-06, FILE-07).
+- Do not put dots in control names. In a key without `@`, the part before the dot is read as a namespace (FILE-32).
+- The `operation` name must be exactly one of the 11: `insert_back`, `insert_front`, `insert_after`, `insert_before`, `move_back`, `move_front`, `move_after`, `move_before`, `swap`, `replace`, `remove` (MOD-14, MOD-23).
+- Use `controls` or `bindings` for `array_name`. Results for `variables` split, so do not use it (MOD-03, C-64).
+- `value` is an array of the items to insert (MOD-01).
+- The insert target is the definition that **declares the array directly**. Inserting into an array that is only inherited removes the inherited content wholesale. A definition that has no such array at all is fine (MOD-04).
+- Do not `remove` an inherited child control. All modifications of that file are dropped with no log (MOD-05).
+- A `where` object picks the first element where even one member is equal. Specify a binding to delete by a unique member such as `binding_name` (MOD-18) `{code (source)}`.
+- `move_after`, `move_before` and `swap`, which need a second reference, read `target_control` first and `target` if it is absent (MOD-24).
+- Within one `modifications`, a later operation cannot pick an element an earlier operation inserted (MOD-17) `{code (source)}`.
+- When only changing properties of a vanilla definition, do not write `@` in the key. Writing a different `@base` discards the existing type, factory and bindings (MOD-19) `{code (source)}`.
+- A `$variable` is substituted only when it is the whole value (`"text": "$title"` works, `"Title: $title"` does not, FILE-10). `"$x|default"` is the default used when nothing is passed from above (FILE-09).
+- `ignored` is evaluated once at creation, in the parent scope, and cannot read `#bindings`. To hide by runtime values, use a `#visible` binding (FILE-16, FILE-34, FILE-45).
+- A view binding expression must contain at least one `#property`. Otherwise the whole `bindings` array of that control is discarded (BND-05, BND-42).
+- `#visible` accepts only JSON booleans. Integers and strings become the default true, so make a boolean with a comparison (BND-27).
+- For an element that already has a `#visible` binding, `remove` that binding with `where`, then insert the original value ANDed with your condition (MOD-07) `{working pack}`.
+- JSON follows jsoncpp rules. Comments work, but trailing commas and unquoted keys are errors, and definitions after the error are dropped (FILE-30, FILE-03).
+
+## Common mistakes
+
+| Symptom | Cause | Fix |
+| --- | --- | --- |
+| None of my `modifications` apply | The file path or name differs from vanilla, or an inherited child was removed with `remove` | Use the file name from vanilla `resource_pack/ui/` as is, and hide with `#visible` instead of deleting (MOD-02, MOD-05, MOD-06) |
+| `Unknown property [modifications]` or `Type not specified` in the log | `modifications` was written in my namespace file (a file not at a vanilla path) | Move `modifications` that change vanilla definitions to the same-path file (MOD-02) |
+| The vanilla screen content disappears wholesale | Inserted into an array that is only inherited | Insert into the definition that declares the array directly (`root_panel` on the HUD) (MOD-04) |
+| My element does not show and the log has `UI control reference not found` | The new file is not registered in `_ui_defs.json`, or the namespace or definition name differs | Match the registered path and `@namespace.definition` (FILE-01, FILE-06, DBG-34) |
+| The hide condition is ignored and the element always shows | The expression failed (missing operators such as `>=`, `%`), or a non-boolean went into `#visible` | Rewrite with the existing operators (`=`, `<`, `>`, `not`, `and`, `or`, `+`, `-`, `*`, `/`) and make a boolean with a comparison (BND-09, BND-27, EXP-01, EXP-02, EXP-03) |
+| No binding of one control works and the log has `Must define a source property name in the binding!` | One view expression has no `#property` | Put a `#property` into the expression (BND-05, BND-42) |
+| My change disappears when another add-on is on | A property override or redeclaration overlapped with another pack | Use only `modifications` without definitions, or wrap (MOD-13, MOD-09, FILE-21) |
+| A vanilla element behaves completely differently (type and bindings gone) | A same-path redeclaration wrote a different `@base` | When only changing properties, drop `@` and write only the vanilla name (MOD-19) |
+| Only the definitions later in the file are missing | A trailing comma or an unquoted key | Fix the JSON (FILE-30) |
+| A label prints a variable name like `$title` | The variable was put into only part of the text | Make the whole value the variable, or use a variable expression (FILE-10, FILE-11) |
+| The game freezes and `Expected variable not found in ancestor tree` piles up in the log | `requires` of `variables` reads an undefined `$variable` | Declare the read variable on that control or an ancestor, at least with a default declaration (FILE-46, FILE-09) |
+| An error is left in the Content Log after using a path key | The child it points to does not exist in that vanilla version | Check the name again in the vanilla file, and override the definition itself when you can (FILE-27) |
+| The file was edited but the game does not show the change | The pack was not read again | Follow the reload order in How to check below (DBG-18) |
+
+## Version conditions
+
+- JSON UI has no version field. When a vanilla screen changes the pack simply breaks, so first check the definition names you rely on (`root_panel`, `hud_title_text` and so on) in vanilla `resource_pack/ui/` of the target version (DBG-12, DBG-15).
+- The screen you want to change must exist as a JSON file in the target version's vanilla. A resource pack cannot change the layout or behavior of a screen moved to Ore UI, and from 26.64 replacing Ore UI files is also blocked (DBG-16, ALT-11).
+- From 1.26.50 the HUD subtitles are made by `subtitle_container_factory`, and `cursor_renderer` at the HUD root moved to `hud_crosshair_overlay.json`. Modifications that rely on those places look at the new places (DBG-13).
+- The wiki has no fact that changes how to do this task on the 26.70 preview.
+
+## How to check
+
+1. Put the pack in the development resource pack folder (`development_resource_packs`). The game reads this folder at startup, so restart the game if you placed the pack for the first time. Turn the pack on in the resource pack list of the world edit screen (DBG-18).
+2. Turn on the Content Log GUI in the creator section of the settings. File errors are left in the content log and in `%APPDATA%/Minecraft Bedrock/logs/ContentLog<date>.txt` (DBG-01, DBG-33).
+3. Enter the world and look at the result. For the example, `Hello HUD` shows at the top left, and a title sent with `/title @s title test` must not be drawn.
+4. If it does not work, look for these lines in the log (DBG-01, DBG-34).
+
+   | Log text | Meaning |
+   | --- | --- |
+   | `UI control reference not found: '...'` | An `@` reference was not found (registration, namespace, name) |
+   | `Type not specified (or @-base not found)` | The base definition does not exist, or a file not at a vanilla path made a new definition |
+   | `Unknown property` | The property name does not exist |
+   | `Must define a source property name in the binding!` | A view expression without a `#property` |
+   | `Expected variable not found in ancestor tree: '...'` | An undefined `$variable` |
+   | `JSON UI parse failure - expected a ...` | The type of a property value is wrong |
+
+5. Absence from the log does not mean it is right. `Invalid expression` of a `%` expression was not left in the log (DBG-33). If hiding does not work, check the expression first (BND-09).
+6. To tell where it fails, draw a border that is always drawn, a label that shows the same value, and the real target together (DBG-03). A control's area can be painted with `"debug": "red"` (DBG-36).
+7. If an edited file is not applied, use `/reload all`. By community report it rereads JSON UI without leaving the world but often failed after 1.21.130. If it still does not change, restart the game (MCPE-66773).
+8. Turn the pack on together with other UI packs and check that your change remains (MOD-13, FILE-21). The game reverted the pack order to its own order, so the reverse order was not measured; use `modifications` or wrapping, which do not depend on order.
+9. Before handing it over, go through items 1 to 4 (registration, path, JSON, expressions) of the [output checklist](../json-ui/checklist.mdx#verification-checklist).
+
+## Further reading
+
+- [Modifying vanilla screens](../json-ui/modifying-vanilla.mdx): [the `modifications` syntax](../json-ui/modifying-vanilla.mdx#the-modifications-syntax), [adding a visibility condition](../json-ui/modifying-vanilla.mdx#adding-my-condition-to-a-vanilla-visibility-condition), [wrapping](../json-ui/modifying-vanilla.mdx#wrapping-how-to-avoid-clashing-with-ui-packs), [redeclaration](../json-ui/modifying-vanilla.mdx#redeclaration-and-replacing-screen-content). MOD-01~MOD-25
+- [Files and definitions](../json-ui/files-and-definitions.mdx): [file registration and loading](../json-ui/files-and-definitions.mdx#file-registration-and-loading), [variables](../json-ui/files-and-definitions.mdx#variables), [path keys and merging same-path files](../json-ui/files-and-definitions.mdx#path-keys-and-merging-same-path-files). FILE-01, FILE-05, FILE-06, FILE-09, FILE-10, FILE-16, FILE-20, FILE-21, FILE-22, FILE-27, FILE-30, FILE-34
+- [Bindings](../json-ui/bindings.mdx#view-bindings-and-reading-other-controls): BND-05, BND-09, BND-27, BND-42
+- [Controls and layout](../json-ui/controls-and-layout.mdx#anchors-and-offsets): anchors and position of your elements (LAY-16, LAY-17), layers (LAY-18)
+- [Debugging, verification and version management](../json-ui/debugging-and-versions.mdx#reading-logs): DBG-01, DBG-03, DBG-12, DBG-13, DBG-15, DBG-16, DBG-18, DBG-33, DBG-34, DBG-36
+- [Output checklist](../json-ui/checklist.mdx)
+- [HUD and title channels](../server-ui/hud-and-titles.mdx#2-adding-elements-to-the-hud): another example of adding elements to the HUD
+- [Conflict table](../json-ui/conflicts.mdx): C-64
