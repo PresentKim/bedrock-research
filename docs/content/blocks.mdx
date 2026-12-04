@@ -399,6 +399,8 @@ part.setPermutation(BlockPermutation.resolve(part.typeId, {
 
 - 액자와 선반은 각자의 블록 엔티티가 아이템을 들고, 그 블록 엔티티 종류에 엔진 코드로 묶인 전용 렌더러가 그린다. `minecraft:block_entity`의 필드는 `dynamic_properties`와 `container`(`slot_count`)뿐이고 블록 엔티티 종류나 렌더러를 고르는 필드는 없다. `container`는 실험 기능 검사가 있고 `minecraft:crafting_table`과 함께 쓸 수 없다. `{코드}`(Android 1.26.52.3 바이너리)
 - 그래서 1.26.6x까지 JSON만으로 커스텀 블록이 안의 아이템을 액자나 선반처럼 그리게 할 수 없다. `container`는 아이템을 저장하고 UI를 열 뿐이다(위 실측과 같다). 남는 길은 바닐라 액자(`minecraft:frame`, `glow_frame`)와 선반을 그대로 쓰는 것(틀 모양은 바꿀 수 없다)과, 블록 안의 보이지 않는 엔티티가 아이템을 드는 것이다([어태처블과 아이템 렌더링](../rendering/attachables-and-items.mdx)의 표시용 엔티티).
+- 커스텀 서버라면 선반은 된다. 서버가 보내는 블록 정의(StartGame)의 `vanilla_block_data.block_archetype`에 `{"type": "shelf_block"}`을 넣으면, 클라이언트는 네임스페이스와 상관없이 그 블록을 바닐라 선반 클래스로 만들고 선반 블록 엔티티와 렌더러를 붙인다. 청크에 `id: "Shelf"`와 `Items`(3칸, 칸마다 `Name`, `Count`, `Damage`, `WasPickedUp`) NBT를 실어 보내자 커스텀 블록 자리에 바닐라 선반과 같은 배치로 아이템이 그려졌고, 뒤에 보낸 `BlockActorData`로 내용이 바뀌었다. 청크 NBT 없이 `BlockActorData`만 보냈을 때는 그려지지 않았다. 같은 길이 `sign_block`, `hanging_sign_block`, `wall_sign_block` 원형에도 열려 있다(코드만 확인). 원형 목록에 액자는 없어서 액자는 서버로도 안 된다. 애드온 JSON은 커스텀 블록의 `internal_vanilla_data`를 스키마 오류로 거절하므로 이 길은 서버 전용이다. `{실측, 코드(바이너리)}` (2026-12-04 Windows 1.26.65 디컴파일과 Dragonfly 시험 서버)
+- 서버로 할 때의 함정: 클라이언트가 선반 원형에서 만드는 블록 상태 수가 서버가 등록한 수(바닐라 선반의 32개)와 달라 블록 런타임 ID가 어긋났다(공기와 바닥이 다른 블록으로 보임). 시험에서는 이름 해시가 가장 커서 런타임 ID 목록 맨 뒤에 오는 이름을 쓰고 상태를 하나만 등록해 피했다. 원형은 지오메트리와 텍스처를 주지 않으므로 리소스 팩의 지오메트리가 필요하다(지오메트리를 빼면 블록은 보이지 않고 아이템만 그려진다). `{실측}`
 
 ## 7. 지오메트리, 크기, 충돌/선택 박스
 
