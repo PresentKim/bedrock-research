@@ -1,5 +1,6 @@
 import { page, gridHex, colorId, previewHexes } from "../../bp/scripts/pages/colorpicker.js";
 import { COLOR, rect, thumb, label, slotLabel, slotButton, whenSlot, keyedCell, rgb } from "../lib.mjs";
+import { ORE, KIND, well } from "../ore.mjs";
 import { frame, keyButton } from "./_batch_d.mjs";
 
 const AREA = [120, 80];
@@ -41,8 +42,9 @@ function areaKnob() {
   return {
     type: "panel", size: [8, 8],
     controls: [
-      { outline: rect(COLOR.outline, [8, 8], [0, 0], { layer: 1 }) },
-      { face: rect(COLOR.face, [6, 6], [1, 1], { layer: 2 }) },
+      { outline: rect(ORE.outline, [8, 8], [0, 0], { layer: 1 }) },
+      { face: rect(ORE.white, [6, 6], [1, 1], { layer: 2 }) },
+      { shade: rect(KIND.general.face, [5, 1], [1, 6], { layer: 3 }) },
     ],
   };
 }
@@ -82,8 +84,8 @@ function preview(ctx) {
   const ids = Object.fromEntries(previewHexes().map((hex) => [colorId(hex), ctx.def(`swatch_${hex.slice(1)}`, swatch(hex))]));
   return [
     keyedCell("preview", ctx.slot(page.slots.preview), [15, 15], [0, SWATCH_Y], ids),
-    { hex_box: rect(COLOR.outline, [AREA[0] - 20, 15], [20, SWATCH_Y], { layer: 1 }) },
-    slotLabel("hex", ctx.slot(page.slots.hexText), [24, SWATCH_Y + 4], [AREA[0] - 28, 9], { color: COLOR.white, scale: 0.65 }),
+    { hex_box: well({ size: [AREA[0] - 20, 15], offset: [20, SWATCH_Y], anchor_from: "top_left", anchor_to: "top_left", layer: 1 }) },
+    slotLabel("hex", ctx.slot(page.slots.hexText), [24, SWATCH_Y + 5], [AREA[0] - 28, 9], { color: ORE.textInput, scale: 0.65 }),
   ];
 }
 

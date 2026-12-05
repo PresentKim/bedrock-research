@@ -1,5 +1,6 @@
 import { page } from "../../bp/scripts/pages/slider.js";
 import { COLOR, CLEAN, rect, thumb, slotWrap, slotText, view, slotButton, slotLabel, label, releaseSlider } from "../lib.mjs";
+import { bar } from "./_parts.mjs";
 
 const CELL = 18;
 const TRACK = page.steps * CELL;
@@ -7,12 +8,12 @@ const TRACK = page.steps * CELL;
 function track(prefix, valueSlot, y) {
   const at = (k) => [slotText, view(`(${CLEAN} = '${page.keys[k]}')`, "#visible")];
   return [
-    { [`${prefix}_outline`]: rect(COLOR.outline, [TRACK, 14], [0, y + 2], { layer: 1 }) },
-    ...Array.from({ length: page.steps }, (_, k) => slotWrap(`${prefix}_fill${k}`, [k * CELL + CELL / 2, 12], [1, y + 3], {
-      fill: rect(COLOR.green, [k * CELL + CELL / 2 - 1, 12], [0, 0], { collection_index: valueSlot, layer: 1, bindings: at(k) }),
+    ...bar(prefix, TRACK, y),
+    ...Array.from({ length: page.steps }, (_, k) => slotWrap(`${prefix}_fill${k}`, [k * CELL + CELL / 2, 4], [1, y + 7], {
+      fill: rect(COLOR.green, [k * CELL + CELL / 2 - 1, 4], [0, 0], { collection_index: valueSlot, layer: 1, bindings: at(k) }),
     }, 2)),
-    ...Array.from({ length: page.steps }, (_, k) => slotWrap(`${prefix}_thumb${k}`, [7, 18], [k * CELL + CELL / 2 - 3, y], {
-      thumb: { ...thumb([7, 18], [0, 0]), collection_index: valueSlot, bindings: at(k) },
+    ...Array.from({ length: page.steps }, (_, k) => slotWrap(`${prefix}_thumb${k}`, [11, 16], [k * CELL + CELL / 2 - 5, y + 1], {
+      thumb: { ...thumb([11, 16], [0, 0]), collection_index: valueSlot, bindings: at(k) },
     }, 3)),
   ];
 }

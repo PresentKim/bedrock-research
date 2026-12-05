@@ -1,6 +1,7 @@
 import { page } from "../../bp/scripts/pages/accordion.js";
 import { COLOR, rect, label, slotLabel, slotButton, whenSlot } from "../lib.mjs";
-import { TONE, FULL, panel, box, chevron, button } from "./_batch_b.mjs";
+import { ORE, card, icon } from "../ore.mjs";
+import { panel, button } from "./_batch_b.mjs";
 
 const W = 260;
 const HEAD = 16;
@@ -10,16 +11,15 @@ const TOP = 16;
 
 function header(ctx, i, item, open) {
   const inner = [
-    label("title", item.title, [6, 5], { scale: 0.65, color: COLOR.white }),
-    { chevron: chevron(open ? "up" : "down", [W - 13, open ? 7 : 5], COLOR.white, 4) },
+    label("title", item.title, [6, 5], { scale: 0.65, color: COLOR.white, layer: 6 }),
+    { chevron: icon(open ? "chevronUp" : "chevronDown", [W - 13, 6], COLOR.white) },
   ];
-  if (item.disabled) return { header: panel([W, HEAD], [0, 0], [{ face: box(FULL, [0, 0], COLOR.outline, COLOR.boxBorder) }, ...inner], { alpha: 0.5 }) };
-  const border = open ? COLOR.white : COLOR.boxBorder;
+  if (item.disabled) return { header: panel([W, HEAD], [0, 0], [{ face: card() }, ...inner], { alpha: 0.5, propagate_alpha: true }) };
   return slotButton("header", ctx.slot(page.slots.header + i), [0, 0], [W, HEAD], {
     faces: [
-      { default: box(FULL, [0, 0], COLOR.outline, border) },
-      { hover: box(FULL, [0, 0], COLOR.outline, open ? COLOR.white : TONE.hoverLight) },
-      { pressed: box(FULL, [0, 0], COLOR.outline, border) },
+      { default: card(open ? "selected" : "default") },
+      { hover: card("hover") },
+      { pressed: card("selected") },
     ],
     controls: inner,
   });
@@ -27,9 +27,9 @@ function header(ctx, i, item, open) {
 
 function body(item) {
   return panel([W, BODY], [0, HEAD], [
-    { edge: rect(COLOR.boxBorder, [W, BODY], [0, 0], { layer: 1 }) },
-    { fill: rect(COLOR.panel, [W - 2, BODY - 1], [1, 0], { layer: 2 }) },
-    label("text", item.text, [6, 8], { scale: 0.6, color: COLOR.white }),
+    { container: rect(ORE.outline, [W, BODY], [0, 0], { layer: 1 }) },
+    { fill: rect(ORE.surface, [W - 2, BODY - 1], [1, 0], { layer: 2 }) },
+    label("text", item.text, [6, 8], { scale: 0.6, color: ORE.textSecondary }),
   ]);
 }
 
@@ -51,9 +51,9 @@ export const ui = {
     return [
       label("intro", "Tap a header. The server opens it and closes the others.", [0, 0], { color: COLOR.dimText, scale: 0.55 }),
       ...page.items.flatMap((entry, i) => item(ctx, i, entry)),
-      button("multiple", ctx.slot(page.slots.multiple), [W + 16, TOP], [110, 16],
-        slotLabel("text", ctx.slot(page.slots.multipleText), [0, 4], [110, 9], { color: COLOR.darkText, align: "center", scale: 0.7 })),
-      label("multiple_caption", "On: many items open", [W + 16, TOP + 22], { color: COLOR.dimText, scale: 0.5 }),
+      button("multiple", ctx.slot(page.slots.multiple), [W + 16, TOP], [110, 18],
+        slotLabel("text", ctx.slot(page.slots.multipleText), [0, 5], [110, 9], { color: COLOR.darkText, align: "center", scale: 0.7 })),
+      label("multiple_caption", "On: many items open", [W + 16, TOP + 24], { color: COLOR.dimText, scale: 0.5 }),
     ];
   },
 };

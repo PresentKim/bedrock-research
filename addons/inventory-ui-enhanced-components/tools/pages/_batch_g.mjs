@@ -1,20 +1,17 @@
-import { COLOR, rect, whenSlot } from "../lib.mjs";
-import { TONE, FULL, panel, box } from "./_batch_b.mjs";
+import { COLOR, rect, whenSlot, topLeft } from "../lib.mjs";
+import { panel } from "./_batch_b.mjs";
+import { navRow, well } from "../ore.mjs";
 
 export const gate = (name, slot, value, size, offset, controls, layer = 3) => whenSlot(name, slot, size, offset, value, panel(size, [0, 0], controls), layer);
 
 export const rowFaces = () => [
-  { default: panel(FULL, [0, 0]) },
-  { hover: rect(TONE.hoverDark, FULL, [0, 0], { alpha: 0.6 }) },
-  { pressed: rect(TONE.hoverDark, FULL, [0, 0], { alpha: 0.6 }) },
+  { default: navRow("default") },
+  { hover: navRow("hover") },
+  { pressed: navRow("pressed") },
 ];
 
 export function selectedRow(size) {
-  return [
-    { edge: rect(COLOR.white, size, [0, 0], { layer: 1 }) },
-    { fill: rect(TONE.hoverDark, [size[0] - 2, size[1] - 2], [1, 1], { layer: 2 }) },
-    { mark: rect(COLOR.green, [2, size[1] - 2], [1, 1], { layer: 3 }) },
-  ];
+  return [{ row: { ...navRow("selected"), size, offset: [0, 0], ...topLeft, layer: 1 } }];
 }
 
 export function stepArrow(name, dir, offset, color = COLOR.white, layer = 4) {
@@ -36,4 +33,4 @@ export const TEXT_LAYER = 20;
 
 export const raised =(control, layer) => Object.fromEntries(Object.entries(control).map(([name, body]) => [name, { ...body, layer }]));
 
-export const darkCell = (size, offset, extra = {}) => box(size, offset, COLOR.outline, COLOR.boxBorder, extra);
+export const darkCell = (size, offset, extra = {}) => well({ size, offset, ...topLeft, ...extra });

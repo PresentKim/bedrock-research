@@ -1,6 +1,7 @@
 import { COLOR, rect, slotWrap } from "../lib.mjs";
-import { panel, box } from "./_batch_b.mjs";
+import { panel } from "./_batch_b.mjs";
 import { itemContent } from "./_batch_e.mjs";
+import { card } from "../ore.mjs";
 
 const vanillaSlotMappings = [
   { from_button_id: "button.menu_select", to_button_id: "button.container_take_all_place_all", mapping_type: "pressed" },
@@ -14,7 +15,7 @@ const vanillaSlotMappings = [
 export function dragCell(name, slot, size, offset, overlay = []) {
   return {
     [name]: panel(size, offset, [
-      { well: box(size, [0, 0], COLOR.outline, COLOR.boxBorder, { layer: 1 }) },
+      { well: card("default", { layer: 1 }) },
       slotWrap("slot", size, [0, 0], {
         button: {
           type: "button", size, collection_index: slot,
@@ -23,8 +24,8 @@ export function dragCell(name, slot, size, offset, overlay = []) {
           button_mappings: vanillaSlotMappings,
           controls: [
             { default: { type: "panel", size: ["100%", "100%"] } },
-            { hover: rect(COLOR.white, ["100%", "100%"], [0, 0], { alpha: 0.2 }) },
-            { pressed: rect(COLOR.white, ["100%", "100%"], [0, 0], { alpha: 0.3 }) },
+            { hover: rect(COLOR.white, ["100% - 4px", "100% - 4px"], [2, 2], { alpha: 0.1 }) },
+            { pressed: rect(COLOR.white, ["100% - 4px", "100% - 4px"], [2, 2], { alpha: 0.2 }) },
           ],
         },
       }, 2),

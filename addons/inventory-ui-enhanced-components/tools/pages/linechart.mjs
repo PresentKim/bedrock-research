@@ -1,5 +1,6 @@
 import { page } from "../../bp/scripts/pages/linechart.js";
 import { COLOR, rect, slotButton, slotLabel, label } from "../lib.mjs";
+import { ORE } from "../ore.mjs";
 import { CHART, faceButton, cellTemplate, cellAt, columnFill, chartFrame } from "./_batch_c.mjs";
 
 const AT = [0, 14];
@@ -8,7 +9,13 @@ const DOT = 4;
 
 function dotDef(k) {
   const y = Math.min(INNER_H - DOT, Math.max(0, INNER_H - 2 * k - DOT / 2));
-  return { type: "panel", size: [DOT, INNER_H], controls: [{ dot: rect(COLOR.face, [DOT, DOT], [0, y]) }] };
+  return {
+    type: "panel", size: [DOT, INNER_H],
+    controls: [
+      { ring: rect(ORE.outline, [DOT, DOT], [0, y], { layer: 1 }) },
+      { dot: rect(CHART.point, [DOT - 2, DOT - 2], [1, y + 1], { layer: 2 }) },
+    ],
+  };
 }
 
 export const ui = {
@@ -18,7 +25,7 @@ export const ui = {
     const maskIds = {};
     const dotIds = {};
     for (let k = 0; k <= page.levels; k++) {
-      fillIds[`f${k}`] = ctx.def(`f${k}`, columnFill(INNER_H, 2 * k, COLOR.green));
+      fillIds[`f${k}`] = ctx.def(`f${k}`, columnFill(INNER_H, 2 * k, CHART.line));
       maskIds[`m${k}`] = ctx.def(`m${k}`, columnFill(INNER_H, 2 * k, CHART.bg));
       dotIds[`d${k}`] = ctx.def(`d${k}`, dotDef(k));
     }
@@ -36,8 +43,8 @@ export const ui = {
       ...Array.from({ length: page.points }, (_, i) => cellAt(`dot${i}`, dot, ctx.slot(page.slots.dot + i), [pointX(i), inner[1]], 6)),
       slotLabel("name", ctx.slot(page.slots.name), [160, 16], [200, 9], { color: COLOR.text, scale: 0.7 }),
       slotLabel("values", ctx.slot(page.slots.values), [160, 30], [230, 9], { scale: 0.55 }),
-      ...names.map((text, k) => slotButton(`b${k}`, ctx.slot(page.slots.prev + k), [160 + k * 54, 46], [50, 14], faceButton(text))),
-      label("note", "Rotated segments are not possible, so the line is stepped.", [160, 68], { color: COLOR.dimText, scale: 0.5 }),
+      ...names.map((text, k) => slotButton(`b${k}`, ctx.slot(page.slots.prev + k), [160 + k * 54, 44], [50, 18], faceButton(text))),
+      label("note", "Rotated segments are not possible, so the line is stepped.", [160, 70], { color: COLOR.dimText, scale: 0.5 }),
     ];
   },
 };

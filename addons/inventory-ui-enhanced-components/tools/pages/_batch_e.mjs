@@ -1,5 +1,6 @@
-import { COLOR, slotWrap, slotButton, view } from "../lib.mjs";
-import { TONE, FULL, panel, box, frame, centerText, chevron, darkFaces } from "./_batch_b.mjs";
+import { COLOR, rect, slotWrap, slotButton, view } from "../lib.mjs";
+import { FULL, panel, frame } from "./_batch_b.mjs";
+import { ORE, KIND, well, bevelFaces, centeredIcon } from "../ore.mjs";
 
 const ICON = [16, 16];
 
@@ -36,19 +37,25 @@ export function itemContent(slot, size) {
 }
 
 export function itemCell(name, slot, size, offset, layer = 2) {
-  return { [name]: panel(size, offset, [{ well: box(FULL, [0, 0], COLOR.outline, COLOR.boxBorder, { layer: 1 }) }, ...itemContent(slot, size)], { layer }) };
+  return { [name]: panel(size, offset, [{ well: well({ layer: 1 }) }, ...itemContent(slot, size)], { layer }) };
 }
 
-export const cellFaces = () => darkFaces(COLOR.boxBorder, TONE.hoverLight);
+const litWell = (alpha) => well({ controls: [...well().controls, { lit: rect(ORE.white, ["100% - 2px", "100% - 2px"], [1, 1], { layer: 4, alpha }) }] });
+
+export const cellFaces = () => [
+  { default: well() },
+  { hover: litWell(0.1) },
+  { pressed: litWell(0.2) },
+];
 
 export const selectionFrame = (size) => panel(size, [0, 0], [
   { outer: frame(FULL, [0, 0], COLOR.white, { layer: 1 }) },
   { inner: frame(["100% - 2px", "100% - 2px"], [1, 1], COLOR.white, { layer: 1 }) },
 ]);
 
+const MARK_ICON = { left: "chevronLeft", right: "chevronRight", "-": "minus", "+": "plus" };
+
 export function smallButton(name, slot, offset, size, mark) {
-  const content = mark === "left" || mark === "right"
-    ? { mark: chevron(mark, [Math.floor((size[0] - 4) / 2), Math.floor((size[1] - 7) / 2)]) }
-    : centerText(mark, COLOR.white);
-  return slotButton(name, slot, offset, size, { faces: cellFaces(), controls: [content] });
+  const content = ({ offset: at }) => [{ mark: centeredIcon(MARK_ICON[mark], KIND.general.text, { offset: at }) }];
+  return slotButton(name, slot, offset, size, { faces: bevelFaces("general", content) });
 }

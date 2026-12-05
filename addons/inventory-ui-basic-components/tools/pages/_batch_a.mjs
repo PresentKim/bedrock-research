@@ -2,11 +2,11 @@ import { COLOR, rgb, rect, whenSlot } from "../lib.mjs";
 
 export const TONE = {
   black: [0, 0, 0],
-  hover: rgb(177, 178, 181),
-  primaryHover: rgb(47, 106, 31),
-  danger: rgb(255, 19, 19),
-  dangerHover: rgb(200, 15, 15),
-  cellHover: rgb(60, 61, 62),
+  hover: rgb(177, 178, 182),
+  primaryHover: rgb(39, 91, 26),
+  danger: rgb(201, 54, 54),
+  dangerHover: rgb(192, 45, 45),
+  cellHover: rgb(72, 73, 74),
 };
 
 export const DIM = (alpha) => ({ alpha, propagate_alpha: true });

@@ -1,4 +1,5 @@
 import { COLOR, rect, keyedCell, rgb } from "../lib.mjs";
+import { bevelFaces, bevelLabel } from "../ore.mjs";
 
 export const CHART = {
   size: [150, 80],
@@ -6,18 +7,11 @@ export const CHART = {
   bg: COLOR.outline,
   border: COLOR.boxBorder,
   baseline: rgb(177, 178, 181),
-  negative: rgb(179, 49, 45),
+  negative: rgb(201, 54, 54),
 };
 
 export function faceButton(text, scale = 0.6) {
-  return {
-    faces: [
-      { default: rect(COLOR.face, ["100%", "100%"], [0, 0], { controls: [{ shade: rect(COLOR.faceShade, ["100%", 2], [0, 0], { anchor_from: "bottom_left", anchor_to: "bottom_left" }) }] }) },
-      { hover: rect(rgb(177, 178, 181), ["100%", "100%"], [0, 0]) },
-      { pressed: rect(COLOR.grayHalf, ["100%", "100%"], [0, 0]) },
-    ],
-    controls: [{ text: { type: "label", localize: false, text, color: COLOR.darkText, layer: 5, font_scale_factor: scale } }],
-  };
+  return { faces: bevelFaces("general", bevelLabel(text, { scale })) };
 }
 
 export function cellTemplate(ctx, name, size, ids) {

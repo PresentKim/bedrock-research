@@ -1,27 +1,36 @@
 import { page } from "../../bp/scripts/pages/pagination.js";
-import { COLOR, keyedCell, slotButton, slotLabel, label } from "../lib.mjs";
-import { TONE, DIM, text, face, faces, group, box, frame, gated, chevron } from "./_batch_a.mjs";
+import { COLOR, rect, keyedCell, slotButton, slotLabel, label } from "../lib.mjs";
+import { ORE, bevel, bevelFaces, card, centeredIcon } from "../ore.mjs";
+import { text, face, faces, group, gated } from "./_batch_a.mjs";
 
 const CELL = [16, 16];
 const PITCH = CELL[0] + 2;
 const TOP = 16;
-const CHEVRON_AT = [6, 4];
+const UNDERLINE = 8;
+const ICON = { left: "chevronLeft", right: "chevronRight" };
 
 const cellBody = (n, current) => group(CELL, [
-  ...box("cell", CELL, [0, 0], current ? COLOR.green : COLOR.outline, current ? COLOR.white : COLOR.boxBorder, 1),
-  { number: text(`${n}`, COLOR.white, { layer: 3 }) },
+  ...(current
+    ? [
+        { fill: rect(ORE.card, CELL, [0, 0], { layer: 1 }) },
+        { underline: rect(ORE.white, [UNDERLINE, 1], [(CELL[0] - UNDERLINE) / 2, CELL[1] - 1], { layer: 2 }) },
+      ]
+    : [{ card: { ...card(), size: CELL, offset: [0, 0], anchor_from: "top_left", anchor_to: "top_left", layer: 1 } }]),
+  { number: text(`${n}`, COLOR.white, { layer: 6 }) },
 ]);
 
-const hoverFaces = () => faces(face([]), face(frame("hover", CELL, [0, 0], TONE.hover, 1)));
+const hoverFaces = () => faces(face([]), face([{ glow: rect(ORE.white, CELL, [0, 0], { layer: 1, alpha: 0.1 }) }]));
+
+const mark = (side) => ({ color, offset }) => [{ mark: centeredIcon(ICON[side], color, { offset }) }];
 
 function arrow(name, side, buttonSlot, stateSlot, x) {
-  const drawn = (layer) => [...box("cell", CELL, [0, 0], COLOR.outline, COLOR.boxBorder, layer), ...chevron("mark", side, CHEVRON_AT, COLOR.white, layer + 2)];
   return [
     gated(`${name}_on`, stateSlot, "on", CELL, [x, TOP], [
-      { look: group(CELL, drawn(1), { layer: 1 }) },
-      slotButton(`${name}_press`, buttonSlot, [0, 0], CELL, { faces: hoverFaces() }),
+      slotButton(`${name}_press`, buttonSlot, [0, 0], CELL, { faces: bevelFaces("general", mark(side)) }),
     ]),
-    gated(`${name}_off`, stateSlot, "off", CELL, [x, TOP], [{ look: group(CELL, drawn(1), { layer: 1, ...DIM(0.4) }) }]),
+    gated(`${name}_off`, stateSlot, "off", CELL, [x, TOP], [
+      { look: { ...bevel("general", "disabled", mark(side)), size: CELL, offset: [0, 0], anchor_from: "top_left", anchor_to: "top_left", layer: 1 } },
+    ]),
   ];
 }
 

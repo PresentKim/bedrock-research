@@ -1,5 +1,6 @@
 import { page } from "../../bp/scripts/pages/countdown.js";
 import { COLOR, rect, label, slotLabel, keyedCell } from "../lib.mjs";
+import { ORE } from "../ore.mjs";
 import { panel, button } from "./_batch_b.mjs";
 import { BADGE_RED, centerLabel } from "./_batch_h.mjs";
 
@@ -9,7 +10,7 @@ const CLOCK = [ZONE[0], 30];
 const BAR = [200, 4];
 const BAR_AT = [(394 - BAR[0]) / 2, ZONE_AT[1] + CLOCK[1] + 4];
 const STATE_Y = ZONE_AT[1] + 44;
-const BUTTON = [50, 16];
+const BUTTON = [50, 18];
 const BUTTON_GAP = 6;
 const FLASHES = 3;
 
@@ -38,12 +39,16 @@ function bar(ctx) {
   const ids = {};
   for (let v = 0; v <= page.barSteps; v++) {
     const width = Math.round((v * BAR[0]) / page.barSteps);
-    ids[`w${v}`] = ctx.def(`w${v}`, panel(BAR, [0, 0], width > 0 ? [{ fill: rect(COLOR.green, [width, BAR[1]], [0, 0]) }] : []));
+    ids[`w${v}`] = ctx.def(`w${v}`, panel(BAR, [0, 0], width > 0 ? [
+      { fill: rect(ORE.vibrant.green, [width, BAR[1]], [0, 0], { layer: 1 }) },
+      { shine: rect(ORE.white, [width, 1], [0, 0], { layer: 2, alpha: 0.2 }) },
+    ] : []));
   }
   return [
-    { bar_border: rect([0, 0, 0], [BAR[0] + 2, BAR[1] + 2], [BAR_AT[0] - 1, BAR_AT[1] - 1], { layer: 1 }) },
-    { bar_track: rect(COLOR.faceShade, BAR, BAR_AT, { layer: 2 }) },
-    keyedCell("bar", ctx.slot(page.slots.bar), BAR, BAR_AT, ids, 3),
+    { bar_border: rect(ORE.outline, [BAR[0] + 4, BAR[1] + 4], [BAR_AT[0] - 2, BAR_AT[1] - 2], { layer: 1 }) },
+    { bar_outline: rect(ORE.cardOutline, [BAR[0] + 2, BAR[1] + 2], [BAR_AT[0] - 1, BAR_AT[1] - 1], { layer: 2 }) },
+    { bar_track: rect(ORE.card, BAR, BAR_AT, { layer: 3 }) },
+    keyedCell("bar", ctx.slot(page.slots.bar), BAR, BAR_AT, ids, 4),
   ];
 }
 

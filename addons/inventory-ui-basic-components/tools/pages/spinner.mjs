@@ -1,5 +1,6 @@
 import { page } from "../../bp/scripts/pages/spinner.js";
 import { NS, COLOR, rect, label, slotLabel, whenSlot } from "../lib.mjs";
+import { ORE } from "../ore.mjs";
 import { panel, button } from "./_batch_b.mjs";
 import { centerLabel } from "./_batch_h.mjs";
 
@@ -44,10 +45,11 @@ function defs(ctx) {
 
 function idle() {
   return [
-    ...Array.from({ length: DOTS }, (_, k) => ({ [`dot${k}`]: rect(COLOR.faceShade, [DOT, DOT], dotAt(k), { layer: 1 }) })),
-    ...Array.from({ length: 3 }, (_, k) => ({ [`pulse${k}`]: rect(COLOR.faceShade, [PULSE, PULSE], pulseAt(k), { layer: 1 }) })),
-    { track_border: rect([0, 0, 0], [TRACK[0] + 2, TRACK[1] + 2], [TRACK_AT[0] - 1, TRACK_AT[1] - 1], { layer: 1 }) },
-    { track: rect(COLOR.faceShade, TRACK, TRACK_AT, { layer: 2 }) },
+    ...Array.from({ length: DOTS }, (_, k) => ({ [`dot${k}`]: rect(ORE.card, [DOT, DOT], dotAt(k), { layer: 1 }) })),
+    ...Array.from({ length: 3 }, (_, k) => ({ [`pulse${k}`]: rect(ORE.card, [PULSE, PULSE], pulseAt(k), { layer: 1 }) })),
+    { track_container: rect(ORE.outline, [TRACK[0] + 4, TRACK[1] + 4], [TRACK_AT[0] - 2, TRACK_AT[1] - 2], { layer: 1 }) },
+    { track_outline: rect(ORE.cardOutline, [TRACK[0] + 2, TRACK[1] + 2], [TRACK_AT[0] - 1, TRACK_AT[1] - 1], { layer: 2 }) },
+    { track: rect(ORE.card, TRACK, TRACK_AT, { layer: 3 }) },
   ];
 }
 
@@ -56,7 +58,12 @@ function moving({ dotStart, pulseStart, forth }) {
     ...Array.from({ length: DOTS }, (_, k) => ({ [`glow${k}`]: rect(COLOR.white, [DOT, DOT], dotAt(k), { layer: 2, alpha: 0, anims: [dotStart(k)] }) })),
     ...Array.from({ length: 3 }, (_, k) => ({ [`beat${k}`]: rect(COLOR.white, [PULSE, PULSE], pulseAt(k), { layer: 2, alpha: 0.25, anims: [pulseStart(k)] }) })),
     {
-      track_clip: panel(TRACK, TRACK_AT, [{ segment: rect(COLOR.green, [SEGMENT, TRACK[1]], [0, 0], { anims: [forth] }) }], { clips_children: true, layer: 3 }),
+      track_clip: panel(TRACK, TRACK_AT, [{
+        segment: panel([SEGMENT, TRACK[1]], [0, 0], [
+          { fill: rect(ORE.vibrant.green, [SEGMENT, TRACK[1]], [0, 0], { layer: 1 }) },
+          { shine: rect(ORE.white, [SEGMENT, 1], [0, 0], { layer: 2, alpha: 0.2 }) },
+        ], { anims: [forth] }),
+      }], { clips_children: true, layer: 3 }),
     },
   ]);
 }
@@ -71,8 +78,8 @@ export const ui = {
       { idle: panel(AREA, [0, AREA_Y], idle(), { layer: 2 }) },
       whenSlot("running", ctx.slot(page.slots.running), AREA, [0, AREA_Y], "on", moving(anims)),
       whenSlot("stopped", ctx.slot(page.slots.running), [394, 9], [0, AREA_Y + AREA[1] + 4], "off", centerLabel("text", "Stopped", [0, 0], 394, { color: COLOR.dimText }).text),
-      button("toggle", ctx.slot(page.slots.toggle), [(394 - 60) / 2, AREA_Y + AREA[1] + 18], [60, 16],
-        slotLabel("text", ctx.slot(page.slots.toggleText), [0, 4], [60, 9], { color: COLOR.darkText, align: "center", scale: 0.7 })),
+      button("toggle", ctx.slot(page.slots.toggle), [(394 - 60) / 2, AREA_Y + AREA[1] + 18], [60, 18],
+        slotLabel("text", ctx.slot(page.slots.toggleText), [0, 5], [60, 9], { color: COLOR.darkText, align: "center", scale: 0.7 })),
     ];
   },
 };

@@ -1,3 +1,5 @@
+import { bevel } from "./ore.mjs";
+
 export const NS = "iuenh";
 export const TITLE = "§b§w§i§u§e";
 export const PAGE_BASE = 10;
@@ -9,16 +11,16 @@ export const rgb = (r, g, b) => [r / 255, g / 255, b / 255];
 export const COLOR = {
   panel: rgb(49, 50, 51),
   outline: rgb(30, 30, 31),
-  green: rgb(60, 133, 39),
+  green: rgb(56, 126, 36),
   grayHalf: rgb(140, 141, 144),
   ring: rgb(36, 36, 37),
-  face: rgb(208, 209, 212),
-  faceShade: rgb(88, 88, 90),
-  boxBorder: rgb(72, 73, 74),
+  face: rgb(208, 209, 213),
+  faceShade: rgb(89, 89, 91),
+  boxBorder: rgb(109, 109, 110),
   white: [1, 1, 1],
-  text: [0.9, 0.9, 0.9],
-  dimText: [0.62, 0.62, 0.64],
-  darkText: rgb(30, 30, 31),
+  text: [1, 1, 1],
+  dimText: rgb(177, 178, 181),
+  darkText: rgb(30, 30, 32),
 };
 
 export const CLEAN = "(#hover_text - '§o' - '§f' - '§r')";
@@ -117,12 +119,7 @@ export function keyedCell(name, slot, size, offset, ids, layer = 3) {
 export function thumb(size, offset, extra = {}) {
   return {
     type: "panel", size, offset, ...topLeft, layer: 5, ...extra,
-    controls: [
-      { outline: rect(COLOR.outline, size, [0, 0], { layer: 1 }) },
-      { face: rect(COLOR.face, [size[0] - 2, size[1] - 2], [1, 1], { layer: 2 }) },
-      { bevel: rect(COLOR.white, [size[0] - 2, 1], [1, 1], { layer: 3, alpha: 0.6 }) },
-      { shade: rect(COLOR.faceShade, [size[0] - 2, 2], [1, size[1] - 3], { layer: 3 }) },
-    ],
+    controls: [{ face: bevel("general") }],
   };
 }
 

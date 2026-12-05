@@ -1,11 +1,12 @@
 import { page } from "../../bp/scripts/pages/textblock.js";
-import { COLOR, rgb, slotButton, slotLabel, label, keyedCell } from "../lib.mjs";
+import { COLOR, slotButton, slotLabel, label, keyedCell, topLeft } from "../lib.mjs";
+import { ORE, well } from "../ore.mjs";
 import { faceButton } from "./_batch_c.mjs";
 
 const VARIANT = {
-  title: { scale: 1.2, color: COLOR.white, prefix: "§l" },
-  body: { scale: 0.8, color: COLOR.white, prefix: "" },
-  caption: { scale: 0.7, color: rgb(177, 178, 181), prefix: "" },
+  title: { scale: 1.2, color: ORE.text, prefix: "§l" },
+  body: { scale: 0.8, color: ORE.text, prefix: "" },
+  caption: { scale: 0.7, color: ORE.textInput, prefix: "" },
 };
 const BLOCK = [180, 60];
 
@@ -37,9 +38,10 @@ export const ui = {
       label("inline_note", "inline: format codes inside one label", [0, 108], { color: COLOR.dimText, scale: 0.5 }),
       label("server_caption", "From the server", [200, 0], { color: COLOR.dimText, scale: 0.55 }),
       slotLabel("variant_name", ctx.slot(page.slots.variantText), [290, 0], [100, 9], { scale: 0.55 }),
-      keyedCell("server_text", ctx.slot(page.slots.variant), BLOCK, [200, 14], ids),
-      slotButton("next_text", ctx.slot(page.slots.nextText), [200, 80], [60, 14], faceButton("Next text")),
-      slotButton("next_variant", ctx.slot(page.slots.nextVariant), [264, 80], [60, 14], faceButton("Variant")),
+      { server_well: { ...well(), size: [BLOCK[0] + 10, BLOCK[1] + 10], offset: [195, 10], ...topLeft, layer: 1 } },
+      keyedCell("server_text", ctx.slot(page.slots.variant), BLOCK, [200, 15], ids),
+      slotButton("next_text", ctx.slot(page.slots.nextText), [195, 84], [64, 18], faceButton("Next text")),
+      slotButton("next_variant", ctx.slot(page.slots.nextVariant), [263, 84], [64, 18], faceButton("Variant")),
     ];
   },
 };

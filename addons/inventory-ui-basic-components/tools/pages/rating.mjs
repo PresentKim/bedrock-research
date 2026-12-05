@@ -1,10 +1,19 @@
 import { page } from "../../bp/scripts/pages/rating.js";
 import { COLOR, label, slotLabel, slotButton, whenSlot } from "../lib.mjs";
-import { STAR_SIZE, starBody } from "./_batch_h.mjs";
+import { ORE } from "../ore.mjs";
+import { panel } from "./_batch_b.mjs";
+import { STAR_ROWS, STAR_SCALE, STAR_SIZE, bitmap } from "./_batch_h.mjs";
 
 const CELL = STAR_SIZE[0] + 6;
 const MINE_Y = 28;
 const AVERAGE_Y = 92;
+const EMPTY = ORE.cardOutline;
+
+function starBody(mode, offset = [0, 0], layer = 1) {
+  const color = mode === "empty" ? EMPTY : ORE.highlight;
+  const split = mode === "half" ? { at: STAR_SIZE[0] / 2, color: EMPTY } : undefined;
+  return panel(STAR_SIZE, offset, bitmap(STAR_ROWS, { scale: STAR_SCALE, color, split }), { layer });
+}
 
 function stars(prefix, y, gates) {
   return Array.from({ length: page.stars }, (_, k) => {
@@ -33,7 +42,7 @@ export const ui = {
       slotLabel("mine_text", ctx.slot(page.slots.text), [0, MINE_Y + STAR_SIZE[1] + 6], [200, 9], { color: COLOR.white, scale: 0.65 }),
       label("avg_caption", "Average rating (read only, includes yours)", [0, AVERAGE_Y - 12], { color: COLOR.text, scale: 0.6 }),
       ...average,
-      slotLabel("avg_text", ctx.slot(page.slots.averageText), [0, AVERAGE_Y + STAR_SIZE[1] + 6], [200, 9], { color: COLOR.dimText }),
+      slotLabel("avg_text", ctx.slot(page.slots.averageText), [0, AVERAGE_Y + STAR_SIZE[1] + 6], [200, 9], { color: ORE.textInput }),
     ];
   },
 };

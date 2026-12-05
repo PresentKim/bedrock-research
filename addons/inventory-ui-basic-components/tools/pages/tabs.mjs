@@ -1,17 +1,20 @@
 import { page } from "../../bp/scripts/pages/tabs.js";
 import { COLOR, rect, keyedCell, slotButton, label } from "../lib.mjs";
-import { TONE, DIM, text, face, faces, group, gated } from "./_batch_a.mjs";
+import { ORE, bevel, bevelFaces, bevelLabel } from "../ore.mjs";
+import { group, gated } from "./_batch_a.mjs";
 
-const SIZE = [56, 17];
-const BORDER = 2;
+const SIZE = [56, 18];
 const TOP = 14;
+const LINE = 26;
+const CELL = [SIZE[0], SIZE[1] + 2];
 const PANEL = [394, 100];
-const PANEL_AT = [0, TOP + SIZE[1] + 5];
+const PANEL_AT = [0, TOP + CELL[1] + 4];
 
-const look = (value, textColor, borderColor, cover = false) => [
-  ...(cover ? [{ cover: rect(COLOR.panel, [SIZE[0], SIZE[1] - BORDER], [0, 0], { layer: 1 }) }] : []),
-  { underline: rect(borderColor, [SIZE[0], BORDER], [0, SIZE[1] - BORDER], { layer: 1 }) },
-  { text: text(value, textColor, { offset: [0, -1], layer: 5 }) },
+const placed = (body) => ({ ...body, size: SIZE, offset: [0, 0], anchor_from: "top_left", anchor_to: "top_left", layer: 1 });
+
+const selectedLook = (value) => [
+  { face: placed(bevel("colored", "pressed", bevelLabel(value))) },
+  { line: rect(ORE.white, [LINE, 1], [(SIZE[0] - LINE) / 2, SIZE[1] + 1], { layer: 1 }) },
 ];
 
 const tabPanel = (tab) => group(PANEL, tab.lines.map((line, k) => label(`line${k}`, line, [0, k * 12], { color: COLOR.white, scale: 0.7 })));
@@ -22,18 +25,16 @@ export const ui = {
     const active = ctx.slot(page.slots.active);
     const ids = Object.fromEntries(page.tabs.map((tab) => [tab.id, ctx.def(tab.id, tabPanel(tab))]));
     const links = page.tabs.flatMap((tab, k) => {
-      const at = [k * SIZE[0], TOP];
+      const at = [k * (SIZE[0] - 1), TOP];
       return [
-        slotButton(`tab${k}_press`, ctx.slot(page.slots.press + k), at, SIZE, {
-          faces: faces(face(look(tab.label, TONE.hover, COLOR.boxBorder)), face(look(tab.label, COLOR.white, COLOR.boxBorder))),
-        }),
-        gated(`tab${k}_on`, active, tab.id, SIZE, at, look(tab.label, COLOR.white, COLOR.green, true), 6),
+        slotButton(`tab${k}_press`, ctx.slot(page.slots.press + k), at, SIZE, { faces: bevelFaces("general", bevelLabel(tab.label)) }),
+        gated(`tab${k}_on`, active, tab.id, CELL, at, selectedLook(tab.label), 6),
       ];
     });
     return [
       label("intro", "Tap a tab. The server writes the active id and the panel is rebuilt.", [0, 0], { color: COLOR.dimText, scale: 0.55 }),
       ...links,
-      { locked: group(SIZE, look(page.disabledLabel, TONE.hover, COLOR.boxBorder), { offset: [page.tabs.length * SIZE[0], TOP], layer: 1, ...DIM(0.5) }) },
+      { locked: group(SIZE, [{ face: placed(bevel("general", "disabled", bevelLabel(page.disabledLabel))) }], { offset: [page.tabs.length * (SIZE[0] - 1), TOP], layer: 1 }) },
       keyedCell("panel", active, PANEL, PANEL_AT, ids),
     ];
   },

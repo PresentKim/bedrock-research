@@ -1,36 +1,42 @@
 import { page } from "../../bp/scripts/pages/chips.js";
 import { COLOR, rect, label, slotLabel, slotButton } from "../lib.mjs";
-import { TONE, box, darkFaces, textBody, button } from "./_batch_b.mjs";
+import { ORE, KIND, bevelFaces } from "../ore.mjs";
+import { textBody, button } from "./_batch_b.mjs";
 import { gate, cross } from "./_batch_f.mjs";
 
-const CHIP = [66, 16];
-const PITCH = [70, 20];
+const CHIP = [66, 18];
+const PITCH = [70, 22];
 const COLUMNS = 4;
 const ACTIVE_Y = 24;
 const SUGGEST_Y = 80;
-const X_SIZE = [15, 16];
+const X_SIZE = [15, 18];
 const SIDE = 290;
 
 const cellAt = (top, p) => [(p % COLUMNS) * PITCH[0], top + Math.floor(p / COLUMNS) * PITCH[1]];
 
+const removeFaces = () => [
+  { default: { type: "panel", size: ["100%", "100%"] } },
+  { hover: rect(ORE.white, ["100% - 1px", "100% - 2px"], [0, 1], { alpha: 0.15 }) },
+  { pressed: rect(ORE.black, ["100% - 1px", "100% - 2px"], [0, 1], { alpha: 0.2 }) },
+];
+
 function activeChip(ctx, i, chip) {
   return [
-    { back: box(CHIP, [0, 0], COLOR.green, [0, 0, 0], { layer: 1 }) },
-    { text: textBody(chip.label, [5, 5], { scale: 0.6, color: COLOR.white, layer: 6 }) },
-    { x_back: rect(TONE.primaryHover, [X_SIZE[0] - 1, CHIP[1] - 2], [CHIP[0] - X_SIZE[0], 1], { layer: 2 }) },
+    { outline: rect(ORE.outline, CHIP, [0, 0], { layer: 1 }) },
+    { fill: rect(ORE.vibrant.green, [CHIP[0] - 2, CHIP[1] - 2], [1, 1], { layer: 2 }) },
+    { shine: rect(ORE.white, [CHIP[0] - 2, 1], [1, 1], { layer: 3, alpha: 0.2 }) },
+    { text: textBody(chip.label, [5, 6], { scale: 0.6, color: COLOR.white, layer: 6 }) },
+    { x_back: rect(KIND.colored.hover, [X_SIZE[0] - 1, CHIP[1] - 2], [CHIP[0] - X_SIZE[0], 1], { layer: 3 }) },
     slotButton("remove", ctx.slot(page.slots.remove + i), [CHIP[0] - X_SIZE[0], 0], X_SIZE, {
-      controls: [cross("x", [5, 5], COLOR.white)],
+      faces: removeFaces(),
+      controls: [cross("x", [5, 6], COLOR.white)],
     }),
   ];
 }
 
 function suggestionChip(ctx, i, chip) {
-  return [
-    slotButton("add", ctx.slot(page.slots.add + i), [0, 0], CHIP, {
-      faces: darkFaces(COLOR.boxBorder, TONE.hoverLight),
-      controls: [{ text: textBody(`+ ${chip.label}`, [5, 5], { scale: 0.6, color: COLOR.text }) }],
-    }),
-  ];
+  const content = ({ color, offset }) => [{ text: textBody(`+ ${chip.label}`, [5, 6 + offset[1]], { scale: 0.6, color, layer: 6 }) }];
+  return [slotButton("add", ctx.slot(page.slots.add + i), [0, 0], CHIP, { faces: bevelFaces("general", content) })];
 }
 
 function chipCells(ctx, i, chip) {

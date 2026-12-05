@@ -1,6 +1,7 @@
-import { COLOR, rgb, topLeft } from "../lib.mjs";
+import { COLOR, topLeft } from "../lib.mjs";
+import { ORE } from "../ore.mjs";
 
-export const BADGE_RED = rgb(218, 38, 38);
+export const BADGE_RED = ORE.vibrant.red;
 
 export function centerLabel(name, text, offset, width, { scale = 0.6, color = COLOR.text, layer = 3 } = {}) {
   return {

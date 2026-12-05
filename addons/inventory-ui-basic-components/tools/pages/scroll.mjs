@@ -1,11 +1,12 @@
 import { page } from "../../bp/scripts/pages/scroll.js";
-import { COLOR, rgb, rect, slotButton, slotLabel, label, whenSlot, topLeft } from "../lib.mjs";
+import { COLOR, rect, slotButton, slotLabel, label, whenSlot, topLeft } from "../lib.mjs";
+import { ORE, well, card } from "../ore.mjs";
 
-const TRACK = COLOR.outline;
-const THUMB = rgb(177, 178, 181);
+const TRACK = ORE.outline;
+const THUMB = ORE.white;
 const LIST = [180, 140];
 const TEXT = [190, 60];
-const ROW = [LIST[0] - 8, 16];
+const ROW = [LIST[0] - 11, 16];
 
 const PARAGRAPH = [
   "This block scrolls inside the chest screen without the server.",
@@ -17,7 +18,14 @@ const PARAGRAPH = [
 
 const pad = (name) => ({ [name]: { type: "panel", size: [2, "100%"] } });
 
-function scrollPanel(name, size, offset, content) {
+function scrollPanel(name, [w, h], [x, y], content, inset = 2) {
+  return [
+    { [`${name}_well`]: { ...well(), size: [w, h], offset: [x, y], ...topLeft, layer: 1 } },
+    scrollView(name, [w - inset - 1, h - 4], [x + inset, y + 3], content),
+  ];
+}
+
+function scrollView(name, size, offset, content) {
   return {
     [name]: {
       type: "input_panel", size, offset, ...topLeft, layer: 2, consume_hover_events: true,
@@ -83,17 +91,15 @@ function row(ctx, k) {
     [`row${k}`]: {
       type: "panel", size: ROW,
       controls: [
-        { border: rect(COLOR.boxBorder, cell, [0, 1], { layer: 1 }) },
-        { bg: rect(COLOR.outline, [cell[0] - 2, cell[1] - 2], [1, 2], { layer: 2 }) },
+        { bg: { ...card("default"), size: cell, offset: [0, 1], ...topLeft, layer: 1 } },
         whenSlot("picked", selected, cell, [0, 1], `r${k}`, {
           type: "panel", size: cell,
           controls: [
-            { edge: rect(COLOR.white, cell, [0, 0], { layer: 1 }) },
-            { fill: rect(rgb(60, 61, 62), [cell[0] - 2, cell[1] - 2], [1, 1], { layer: 2 }) },
-            { mark: rect(COLOR.green, [3, cell[1] - 2], [1, 1], { layer: 3 }) },
+            { card: card("selected") },
+            { mark: rect(ORE.white, [2, cell[1] - 4], [2, 2], { layer: 6 }) },
           ],
         }),
-        label("name", `Row ${k + 1}`, [8, 5], { scale: 0.6, layer: 7 }),
+        label("name", `Row ${k + 1}`, [8, 5], { scale: 0.6, layer: 12 }),
         slotButton("press", slot, [0, 1], cell, { layer: 6 }),
       ],
     },
@@ -108,15 +114,15 @@ export const ui = {
       controls: Array.from({ length: page.rows }, (_, k) => row(ctx, k)),
     };
     const text = {
-      type: "stack_panel", orientation: "vertical", size: [TEXT[0] - 8, "100%c"],
-      controls: [{ paragraph: { type: "label", localize: false, text: PARAGRAPH, color: COLOR.text, size: ["100%", "default"], font_scale_factor: 0.7 } }],
+      type: "stack_panel", orientation: "vertical", size: [TEXT[0] - 15, "100%c"],
+      controls: [{ paragraph: { type: "label", localize: false, text: PARAGRAPH, color: ORE.textSecondary, size: ["100%", "default"], font_scale_factor: 0.7 } }],
     };
     return [
       label("list_caption", "Scroll the list, then tap a row.", [0, 0], { color: COLOR.dimText, scale: 0.55 }),
-      scrollPanel("list", LIST, [0, 12], rows),
+      ...scrollPanel("list", LIST, [0, 12], rows),
       slotLabel("picked", ctx.slot(page.slots.selectedText), [0, 156], [180, 9], { color: COLOR.text }),
       label("text_caption", "Long text in a scroll view", [200, 0], { color: COLOR.dimText, scale: 0.55 }),
-      scrollPanel("text", TEXT, [200, 12], text),
+      ...scrollPanel("text", TEXT, [200, 12], text, 5),
     ];
   },
 };

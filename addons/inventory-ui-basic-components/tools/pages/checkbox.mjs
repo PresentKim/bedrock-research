@@ -1,20 +1,18 @@
 import { page } from "../../bp/scripts/pages/checkbox.js";
-import { COLOR, rect, keyedCell, slotButton, slotLabel, label } from "../lib.mjs";
+import { COLOR, keyedCell, slotButton, slotLabel, label } from "../lib.mjs";
+import { bevel, centeredIcon } from "../ore.mjs";
 
-const SIZE = [13, 13];
+const SIZE = [14, 14];
+
+const checkMark = (animate) => ({ color, offset }) => [
+  { mark: { ...centeredIcon("check", color, { offset }), ...(animate ? { anims: ["@iubc.checkbox_fade_in"] } : {}) } },
+];
 
 function body(on, disabled) {
+  const state = disabled ? "disabled" : "default";
   return {
-    type: "panel", size: SIZE, ...(disabled ? { alpha: 0.5, propagate_alpha: true } : {}),
-    controls: on
-      ? [
-          { fill: rect(COLOR.green, SIZE, [0, 0], { layer: 1 }) },
-          { mark: { type: "image", texture: "textures/ui/checkmark_white", size: [9, 9], layer: 2, ...(disabled ? {} : { anims: ["@iubc.checkbox_fade_in"] }) } },
-        ]
-      : [
-          { border: rect(COLOR.boxBorder, SIZE, [0, 0], { layer: 1 }) },
-          { fill: rect(COLOR.outline, [11, 11], [1, 1], { layer: 2 }) },
-        ],
+    type: "panel", size: SIZE,
+    controls: [{ box: on ? bevel("colored", state, checkMark(!disabled)) : bevel("general", state) }],
   };
 }
 
@@ -27,10 +25,10 @@ export const ui = {
     return [
       label("intro", "Tap the box or its label. The server answers with the new state.", [0, 0], { color: COLOR.dimText, scale: 0.55 }),
       keyedCell("check", ctx.slot(page.slots.state), SIZE, [0, 16], ids),
-      slotLabel("check_label", ctx.slot(page.slots.label), [18, 19], [80, 9], { color: COLOR.text }),
-      slotButton("check_press", ctx.slot(page.slots.press), [0, 16], [90, 13]),
+      slotLabel("check_label", ctx.slot(page.slots.label), [19, 19], [80, 9], { color: COLOR.text }),
+      slotButton("check_press", ctx.slot(page.slots.press), [0, 16], [90, 14]),
       keyedCell("check_disabled", ctx.slot(page.slots.disabledState), SIZE, [0, 36], disabledIds),
-      label("disabled_label", "Disabled", [18, 39], { color: COLOR.dimText }),
+      label("disabled_label", "Disabled", [19, 39], { color: COLOR.dimText }),
     ];
   },
 };

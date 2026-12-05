@@ -1,5 +1,6 @@
 import { page } from "../../bp/scripts/pages/barchart.js";
 import { COLOR, rect, slotButton, slotLabel, label, keyedCell } from "../lib.mjs";
+import { ORE } from "../ore.mjs";
 import { CHART, faceButton, cellTemplate, cellAt, columnFill, chartFrame } from "./_batch_c.mjs";
 
 const AT = [0, 14];
@@ -19,7 +20,7 @@ export const ui = {
     const maskIds = {};
     const baseIds = {};
     for (let k = 0; k <= page.levels; k++) {
-      fillIds[`p${k}`] = ctx.def(`p${k}`, columnFill(INNER_H, 2 * k, COLOR.green));
+      fillIds[`p${k}`] = ctx.def(`p${k}`, columnFill(INNER_H, 2 * k, CHART.positive));
       fillIds[`n${k}`] = ctx.def(`n${k}`, columnFill(INNER_H, 2 * k, CHART.negative));
       maskIds[`m${k}`] = ctx.def(`m${k}`, columnFill(INNER_H, 2 * k, CHART.bg));
       baseIds[`l${k}`] = ctx.def(`l${k}`, baselineDef(k));
@@ -37,9 +38,11 @@ export const ui = {
       keyedCell("baseline", ctx.slot(page.slots.baseline), CHART.inner, inner, baseIds, 6),
       slotLabel("name", ctx.slot(page.slots.name), [160, 16], [200, 9], { color: COLOR.text, scale: 0.7 }),
       slotLabel("values", ctx.slot(page.slots.values), [160, 30], [230, 9], { scale: 0.55 }),
-      ...names.map((text, k) => slotButton(`b${k}`, ctx.slot(page.slots.prev + k), [160 + (k % 2) * 54, 46 + Math.floor(k / 2) * 18], [50, 14], faceButton(text))),
-      label("legend_pos", "Green: positive", [160, 86], { color: COLOR.green, scale: 0.55 }),
-      label("legend_neg", "Red: negative", [240, 86], { color: CHART.negative, scale: 0.55 }),
+      ...names.map((text, k) => slotButton(`b${k}`, ctx.slot(page.slots.prev + k), [160 + (k % 2) * 54, 44 + Math.floor(k / 2) * 20], [50, 18], faceButton(text))),
+      { legend_pos_key: rect(CHART.positive, [5, 5], [160, 88]) },
+      label("legend_pos", "Positive", [168, 88], { color: ORE.textSecondary, scale: 0.55 }),
+      { legend_neg_key: rect(CHART.negative, [5, 5], [220, 88]) },
+      label("legend_neg", "Negative", [228, 88], { color: ORE.textSecondary, scale: 0.55 }),
     ];
   },
 };

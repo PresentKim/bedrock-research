@@ -1,3 +1,5 @@
+import { bevel } from "./ore.mjs";
+
 export const NS = "ius";
 export const TITLE = "§b§w§i§s";
 export const PAGE_BASE = 10;
@@ -9,16 +11,16 @@ export const rgb = (r, g, b) => [r / 255, g / 255, b / 255];
 export const COLOR = {
   panel: rgb(49, 50, 51),
   outline: rgb(30, 30, 31),
-  green: rgb(60, 133, 39),
+  green: rgb(56, 126, 36),
   grayHalf: rgb(140, 141, 144),
   ring: rgb(36, 36, 37),
-  face: rgb(208, 209, 212),
-  faceShade: rgb(88, 88, 90),
-  boxBorder: rgb(72, 73, 74),
+  face: rgb(208, 209, 213),
+  faceShade: rgb(89, 89, 91),
+  boxBorder: rgb(109, 109, 110),
   white: [1, 1, 1],
-  text: [0.9, 0.9, 0.9],
-  dimText: [0.62, 0.62, 0.64],
-  darkText: rgb(30, 30, 31),
+  text: [1, 1, 1],
+  dimText: rgb(177, 178, 181),
+  darkText: rgb(30, 30, 32),
 };
 
 export const CLEAN = "(#hover_text - '§o' - '§f' - '§r')";
@@ -103,9 +105,10 @@ export function clearFaces() {
 
 function sliderBar(suffix) {
   return {
-    type: "panel", size: ["100%", 14],
+    type: "panel", size: ["100%", 6],
     controls: [
       { [`track${suffix}`]: { type: "image", texture: "textures/ui/White", color: COLOR.outline, size: ["100%", "100%"], layer: 1 } },
+      { [`groove${suffix}`]: { type: "image", texture: "textures/ui/White", color: COLOR.grayHalf, size: ["100% - 2px", "100% - 2px"], layer: 2 } },
       { [`fill${suffix}`]: { type: "image", texture: "textures/ui/White", color: COLOR.green, alpha: 0, size: ["100% - 2px", "100% - 2px"], layer: 3, clip_direction: "left", clip_pixelperfect: false } },
     ],
   };
@@ -118,8 +121,8 @@ function snappedParts(name, width, steps) {
   return Array.from({ length: steps }, (_, k) => {
     const center = sliderStepCenter(width, steps, k);
     return [
-      { [`snap_fill${k}`]: rect(COLOR.green, [Math.max(center - 1, 1), 12], [1, 3], { layer: 5, bindings: atStep(k), ...(center > 1 ? {} : { alpha: 0 }) }) },
-      { [`snap_thumb${k}`]: { ...thumb([7, 18], [center - 3, 0]), layer: 6, bindings: atStep(k) } },
+      { [`snap_fill${k}`]: rect(COLOR.green, [Math.max(center - 1, 1), 4], [1, 7], { layer: 5, bindings: atStep(k), ...(center > 1 ? {} : { alpha: 0 }) }) },
+      { [`snap_thumb${k}`]: { ...thumb([11, 16], [center - 5, 1]), layer: 6, bindings: atStep(k) } },
     ];
   }).flat();
 }
@@ -169,12 +172,7 @@ export function releaseSlider(name, { width, steps, offset, slotOfStep, value = 
 export function thumb(size, offset, extra = {}) {
   return {
     type: "panel", size, offset, ...topLeft, layer: 5, ...extra,
-    controls: [
-      { outline: rect(COLOR.outline, size, [0, 0], { layer: 1 }) },
-      { face: rect(COLOR.face, [size[0] - 2, size[1] - 2], [1, 1], { layer: 2 }) },
-      { bevel: rect(COLOR.white, [size[0] - 2, 1], [1, 1], { layer: 3, alpha: 0.6 }) },
-      { shade: rect(COLOR.faceShade, [size[0] - 2, 2], [1, size[1] - 3], { layer: 3 }) },
-    ],
+    controls: [{ face: bevel("general") }],
   };
 }
 

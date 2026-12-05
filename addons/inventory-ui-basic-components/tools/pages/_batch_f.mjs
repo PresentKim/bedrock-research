@@ -2,8 +2,8 @@ import { COLOR, CLEAN, rgb, rect, slotWrap, slotText, view, whenSlot } from "../
 import { FULL, panel, box, centerText } from "./_batch_b.mjs";
 
 export const TINT = {
-  amber: rgb(214, 158, 46),
-  red: rgb(179, 49, 45),
+  amber: rgb(225, 185, 34),
+  red: rgb(211, 34, 34),
 };
 
 export function gate(name, slot, value, size, offset, controls, layer = 3) {

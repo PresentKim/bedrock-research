@@ -1,13 +1,14 @@
 import { COLOR, rgb, rect, topLeft, slotButton } from "../lib.mjs";
+import { ORE, bevel, bevelFaces, bevelLabel, card } from "../ore.mjs";
 
 export const TONE = {
   black: [0, 0, 0],
-  hoverLight: rgb(177, 178, 181),
-  topEdge: rgb(230, 232, 235),
-  hoverDark: rgb(60, 61, 62),
-  primaryHover: rgb(47, 106, 31),
-  danger: rgb(255, 19, 19),
-  dangerHover: rgb(200, 15, 15),
+  hoverLight: rgb(177, 178, 182),
+  topEdge: rgb(227, 227, 229),
+  hoverDark: rgb(72, 73, 74),
+  primaryHover: rgb(39, 91, 26),
+  danger: rgb(201, 54, 54),
+  dangerHover: rgb(192, 45, 45),
 };
 
 export const FULL = ["100%", "100%"];
@@ -40,10 +41,10 @@ export function frame(size, offset, color, extra = {}) {
   ], extra);
 }
 
-export const darkFaces = (border, hover) => [
-  { default: box(FULL, [0, 0], COLOR.outline, border) },
-  { hover: box(FULL, [0, 0], COLOR.outline, hover) },
-  { pressed: box(FULL, [0, 0], COLOR.outline, border) },
+export const cardFaces = () => [
+  { default: card("default") },
+  { hover: card("hover") },
+  { pressed: card("selected") },
 ];
 
 export function chevron(dir, offset, color = COLOR.white, layer = 3) {
@@ -58,42 +59,26 @@ export function chevron(dir, offset, color = COLOR.white, layer = 3) {
   return panel(size, offset, points.map((at, n) => ({ [`p${n}`]: rect(color, [1, 1], at) })), { layer });
 }
 
-const VARIANT = {
-  secondary: { face: COLOR.face, hover: TONE.hoverLight, text: COLOR.darkText },
-  primary: { face: COLOR.green, hover: TONE.primaryHover, text: COLOR.white },
-  danger: { face: TONE.danger, hover: TONE.dangerHover, text: COLOR.white },
-};
-
-function buttonBody(face, shade) {
-  return panel(FULL, [0, 0], [
-    { edge: rect(TONE.black, FULL, [0, 0], { layer: 1 }) },
-    { face: rect(face, ["100% - 2px", "100% - 2px"], [1, 1], { layer: 2 }) },
-    { shine: rect(COLOR.white, ["100% - 2px", 1], [1, 1], { layer: 3 }) },
-    { shade: rect(COLOR.faceShade, ["100% - 2px", shade], [1, -1], { layer: 3, anchor_from: "bottom_left", anchor_to: "bottom_left" }) },
-  ]);
-}
+const VARIANT = { secondary: "general", primary: "colored", danger: "destructive" };
 
 export function button(name, slot, offset, size, content, variant = "secondary", extra = {}) {
-  const tone = VARIANT[variant];
-  return slotButton(name, slot, offset, size, {
-    faces: [{ default: buttonBody(tone.face, 2) }, { hover: buttonBody(tone.hover, 2) }, { pressed: buttonBody(tone.hover, 1) }],
-    controls: [typeof content === "string" ? centerText(content, tone.text) : content],
-    ...extra,
-  });
+  const inner = typeof content === "string"
+    ? bevelLabel(content)
+    : ({ offset: at }) => [{ content: { type: "panel", size: FULL, offset: at, layer: 5, controls: [content] } }];
+  return slotButton(name, slot, offset, size, { faces: bevelFaces(VARIANT[variant], inner), ...extra });
 }
 
 export function disabledButton(name, offset, size, text) {
-  return { [name]: panel(size, offset, [{ body: buttonBody(COLOR.grayHalf, 2) }, centerText(text, COLOR.darkText)], { alpha: 0.5, layer: 4 }) };
+  return { [name]: panel(size, offset, [{ body: bevel("general", "disabled", bevelLabel(text)) }], { layer: 4 }) };
 }
 
 export function lightWindow(size, offset, controls, extra = {}) {
   const [w, h] = size;
   return panel(size, offset, [
-    { shadow: rect(COLOR.faceShade, [w + 2, h + 2], [-1, 1], { layer: 1 }) },
-    { ring: rect(TONE.black, [w + 2, h + 2], [-1, -1], { layer: 2 }) },
-    { edge: rect(TONE.black, size, [0, 0], { layer: 3 }) },
-    { top: rect(TONE.topEdge, [w, 1], [0, 0], { layer: 4 }) },
-    { face: rect(COLOR.face, [w - 2, h - 2], [1, 1], { layer: 4 }) },
+    { ring: rect(ORE.outline, [w + 2, h + 2], [-1, -1], { layer: 1 }) },
+    { body: rect(ORE.popupBody, size, [0, 0], { layer: 2 }) },
+    { shine: rect(COLOR.white, [w - 1, 1], [0, 0], { layer: 3, alpha: 0.2 }) },
+    { edge: rect(ORE.popupHeaderEdge, [w, 1], [0, h - 1], { layer: 3 }) },
     { content: panel(size, [0, 0], controls, { layer: 5 }) },
   ], extra);
 }

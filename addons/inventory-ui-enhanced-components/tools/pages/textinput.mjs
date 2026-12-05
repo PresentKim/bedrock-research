@@ -1,6 +1,7 @@
 import { page } from "../../bp/scripts/pages/textinput.js";
 import { COLOR, rect, label, slotLabel, slotButton, whenSlot } from "../lib.mjs";
-import { rawText, frame, box, keyButton, keyText, gateOn } from "./_batch_d.mjs";
+import { ORE } from "../ore.mjs";
+import { rawText, focusRing, wellBox, keyButton, keyText, gateOn } from "./_batch_d.mjs";
 
 const KEY_W = 34;
 const KEY_H = 18;
@@ -12,10 +13,10 @@ const FIELD_H = 24;
 
 function field(ctx, prefix, x, width, buttonWidth, focusValue, textSlot, placeholderSlot, pressSlot) {
   return [
-    box(`${prefix}_box`, [width, FIELD_H], [x, FIELD_Y], COLOR.boxBorder, COLOR.outline),
-    whenSlot(`${prefix}_focus`, ctx.slot(page.slots.focus), [width, FIELD_H], [x, FIELD_Y], focusValue, frame(COLOR.white, [width, FIELD_H]), 2),
-    slotLabel(`${prefix}_placeholder`, ctx.slot(placeholderSlot), [x + 6, FIELD_Y + 8], [width - 12, 10], { scale: 0.7, color: COLOR.grayHalf }),
-    rawText(`${prefix}_text`, ctx.slot(textSlot), [x + 6, FIELD_Y + 8], [width - 12, 10]),
+    wellBox(`${prefix}_box`, [width, FIELD_H], [x, FIELD_Y]),
+    whenSlot(`${prefix}_focus`, ctx.slot(page.slots.focus), [width, FIELD_H], [x, FIELD_Y], focusValue, focusRing([width, FIELD_H]), 2),
+    slotLabel(`${prefix}_placeholder`, ctx.slot(placeholderSlot), [x + 6, FIELD_Y + 9], [width - 12, 10], { scale: 0.7, color: ORE.textInput }),
+    rawText(`${prefix}_text`, ctx.slot(textSlot), [x + 6, FIELD_Y + 9], [width - 12, 10]),
     slotButton(`${prefix}_press`, ctx.slot(pressSlot), [x, FIELD_Y], [buttonWidth, FIELD_H]),
   ];
 }
@@ -42,8 +43,8 @@ function eyeButton(ctx, x) {
   const eye = ctx.slot(page.slots.eye);
   return slotButton("eye", ctx.slot(page.keys.eye), [x, FIELD_Y], [12, FIELD_H], {
     controls: [
-      whenSlot("eye_hidden", eye, [8, 6], [2, 8], "hidden", ring(COLOR.grayHalf, false), 5),
-      whenSlot("eye_shown", eye, [8, 6], [2, 8], "shown", ring(COLOR.green, true), 5),
+      whenSlot("eye_hidden", eye, [8, 6], [2, 9], "hidden", ring(ORE.textInput, false), 5),
+      whenSlot("eye_shown", eye, [8, 6], [2, 9], "shown", ring(ORE.white, true), 5),
     ],
   });
 }
@@ -73,7 +74,7 @@ function keyboard(ctx) {
   const caseSlot = ctx.slot(page.slots.letterCase);
   keys.push(
     keyButton("key_shift", ctx.slot(page.keys.shift), [LEFT, ROW_Y[3]], [50, KEY_H], "Shift", {
-      extra: [gateOn("caps_on", caseSlot, [50, KEY_H], "upper", rect(COLOR.green, [46, 2], [2, 2], { layer: 1 }))],
+      extra: [gateOn("caps_on", caseSlot, [50, KEY_H], "upper", rect(COLOR.green, [44, 2], [3, 3], { layer: 1 }))],
     }),
     keyButton("key_back", ctx.slot(page.keys.back), [LEFT + 52 + 7 * PITCH, ROW_Y[3]], [50, KEY_H], "Back"),
     keyButton("key_clear", ctx.slot(page.keys.clear), [LEFT, ROW_Y[4]], [70, KEY_H], "Clear"),

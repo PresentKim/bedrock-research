@@ -1,12 +1,10 @@
-import { COLOR, rect, slotWrap, slotText, view, slotButton, whenSlot, topLeft, rgb } from "../lib.mjs";
+import { rect, slotWrap, slotText, view, slotButton, whenSlot, topLeft } from "../lib.mjs";
+import { ORE, KIND, well, bevelFaces, bevelLabel } from "../ore.mjs";
 
-export const HOVER_BORDER = rgb(177, 178, 181);
-export const MINUS_BG = rgb(49, 50, 51);
-
-export function rawText(name, slot, offset, size, { scale = 0.7, align = "left", alpha = 1, layer = 3 } = {}) {
+export function rawText(name, slot, offset, size, { scale = 0.7, align = "left", alpha = 1, color = ORE.text, layer = 3 } = {}) {
   return slotWrap(name, size, offset, {
     value: {
-      type: "label", localize: false, text: "#text", color: COLOR.white, alpha, size, collection_index: slot, layer: 1,
+      type: "label", localize: false, text: "#text", color, alpha, size, collection_index: slot, layer: 1,
       font_scale_factor: scale, text_alignment: align,
       bindings: [slotText, view("(#hover_text - '§o')", "#text")],
     },
@@ -26,6 +24,10 @@ export function frame(color, size, layer = 2) {
   };
 }
 
+export function focusRing(size) {
+  return { type: "panel", size, controls: [{ ring: { ...frame(ORE.white, [size[0] + 2, size[1] + 2], 1), offset: [-1, -1], ...topLeft } }] };
+}
+
 export function box(name, size, offset, border, fill, layer = 1) {
   return {
     [name]: {
@@ -38,23 +40,19 @@ export function box(name, size, offset, border, fill, layer = 1) {
   };
 }
 
-export const keyText = (text, { scale = 0.6, color = COLOR.darkText } = {}) => ({
-  type: "label", localize: false, text, color, layer: 5, font_scale_factor: scale,
-});
-
-export function lightFaces() {
-  return [
-    { default: rect(COLOR.face, ["100%", "100%"], [0, 0], { controls: [{ shade: rect(COLOR.faceShade, ["100%", 2], [0, 0], { anchor_from: "bottom_left", anchor_to: "bottom_left" }) }] }) },
-    { hover: rect(COLOR.face, ["100%", "100%"], [0, 0]) },
-    { pressed: rect(COLOR.grayHalf, ["100%", "100%"], [0, 0]) },
-  ];
+export function wellBox(name, size, offset, layer = 1) {
+  return { [name]: well({ size, offset, ...topLeft, layer }) };
 }
 
-export function keyButton(name, slot, offset, size, text, { scale = 0.6, visible, extra = [] } = {}) {
+export const keyText = (text, { scale = 0.6, color = KIND.general.text, offset = [0, -1] } = {}) => ({
+  type: "label", localize: false, text, color, offset, layer: 5, font_scale_factor: scale,
+});
+
+export function keyButton(name, slot, offset, size, text, { scale = 0.6, kind = "general", visible, extra = [] } = {}) {
   return slotButton(name, slot, offset, size, {
-    faces: lightFaces(),
+    faces: bevelFaces(kind, text === undefined ? () => [] : bevelLabel(text, { scale })),
     visible,
-    controls: [...(text === undefined ? [] : [{ text: keyText(text, { scale }) }]), ...extra],
+    controls: extra,
   });
 }
 

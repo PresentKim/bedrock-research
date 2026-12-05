@@ -1,6 +1,7 @@
 import { page } from "../../bp/scripts/pages/radialmenu.js";
 import { COLOR, rect, label, slotLabel, slotButton } from "../lib.mjs";
-import { frame, keyText } from "./_batch_d.mjs";
+import { ORE, card } from "../ore.mjs";
+import { keyText } from "./_batch_d.mjs";
 
 const DISC = 120;
 const RADIUS = 43;
@@ -18,9 +19,8 @@ function disc() {
 }
 
 function itemFaces(text) {
-  const plain = { type: "panel", size: ["100%", "100%"], controls: [{ border: frame(COLOR.outline, ITEM, 1) }, { text: keyText(text, { scale: 0.55, color: COLOR.white }) }] };
-  const lit = rect(COLOR.face, ["100%", "100%"], [0, 0], { controls: [{ text: keyText(text, { scale: 0.55 }) }] });
-  return [{ default: plain }, { hover: lit }, { pressed: lit }];
+  const look = (state) => card(state, { controls: [...card(state).controls, { text: keyText(text, { scale: 0.55, color: ORE.text, offset: [0, 0] }) }] });
+  return [{ default: look("default") }, { hover: look("selected") }, { pressed: look("selected") }];
 }
 
 function items(ctx) {

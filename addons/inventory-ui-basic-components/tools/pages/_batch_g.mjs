@@ -1,26 +1,23 @@
 import { COLOR, rect, whenSlot } from "../lib.mjs";
 import { TONE, FULL, panel, box, frame } from "./_batch_b.mjs";
+import { navRow } from "../ore.mjs";
 
 export const gate = (name, slot, value, size, offset, controls, layer = 3) => whenSlot(name, slot, size, offset, value, panel(size, [0, 0], controls), layer);
 
 export const rowFaces = () => [
-  { default: panel(FULL, [0, 0]) },
-  { hover: rect(TONE.hoverDark, FULL, [0, 0], { alpha: 0.6 }) },
-  { pressed: rect(TONE.hoverDark, FULL, [0, 0], { alpha: 0.6 }) },
+  { default: navRow("default") },
+  { hover: navRow("hover") },
+  { pressed: navRow("pressed") },
 ];
 
 export const linkFaces = () => [
   { default: panel(FULL, [0, 0]) },
-  { hover: frame(FULL, [0, 0], TONE.hoverLight) },
+  { hover: rect(COLOR.white, FULL, [0, 0], { alpha: 0.1 }) },
   { pressed: frame(FULL, [0, 0], COLOR.white) },
 ];
 
 export function selectedRow(size) {
-  return [
-    { edge: rect(COLOR.white, size, [0, 0], { layer: 1 }) },
-    { fill: rect(TONE.hoverDark, [size[0] - 2, size[1] - 2], [1, 1], { layer: 2 }) },
-    { mark: rect(COLOR.green, [2, size[1] - 2], [1, 1], { layer: 3 }) },
-  ];
+  return [{ row: { ...navRow("selected"), size, offset: [0, 0], anchor_from: "top_left", anchor_to: "top_left", layer: 1 } }];
 }
 
 export function stepArrow(name, dir, offset, color = COLOR.white, layer = 4) {

@@ -1,8 +1,9 @@
 import { page } from "../../bp/scripts/pages/progresscircle.js";
 import { COLOR, rect, slotButton, slotLabel, label, whenSlot } from "../lib.mjs";
+import { ORE } from "../ore.mjs";
 import { faceButton } from "./_batch_c.mjs";
 
-const BUTTON = [30, 14];
+const BUTTON = [30, 18];
 
 function rasterize(size, classOf) {
   const done = new Map();
@@ -33,11 +34,14 @@ function rasterize(size, classOf) {
 const SIZE = 30;
 const CENTER = SIZE / 2;
 const distance = (x, y) => Math.hypot(x + 0.5 - CENTER, y + 0.5 - CENTER);
-const DISC = rasterize(SIZE, (x, y) => (distance(x, y) <= 15 ? "disc" : null)).get("disc");
-const HOLE = rasterize(SIZE, (x, y) => (distance(x, y) <= 12 ? "hole" : null)).get("hole");
+const discOf = (radius) => rasterize(SIZE, (x, y) => (distance(x, y) <= radius ? "disc" : null)).get("disc");
+const DISC = discOf(15);
+const TRACK = discOf(14);
+const HOLE = discOf(12);
+const CORE = discOf(11);
 const SEGMENTS = rasterize(SIZE, (x, y) => {
   const d = distance(x, y);
-  if (d > 15 || d <= 12) return null;
+  if (d > 14 || d <= 12) return null;
   const angle = (Math.atan2(x + 0.5 - CENTER, CENTER - y - 0.5) + 2 * Math.PI) % (2 * Math.PI);
   return Math.min(page.segments - 1, Math.floor((angle / (2 * Math.PI)) * page.segments));
 });
@@ -51,7 +55,7 @@ const rects = (prefix, runs, color, scale, [dx, dy] = [0, 0]) => runs.map((r, k)
 function segment(ctx, k) {
   return whenSlot(`seg${k}`, ctx.slot(page.slots.segment + k), AREA, AREA_AT, "on", {
     type: "panel", size: AREA,
-    controls: CIRCLES.flatMap(({ name, scale, at }) => rects(`${name}_s`, SEGMENTS.get(k), COLOR.green, scale, [at[0] - AREA_AT[0], at[1] - AREA_AT[1]])),
+    controls: CIRCLES.flatMap(({ name, scale, at }) => rects(`${name}_s`, SEGMENTS.get(k), ORE.vibrant.green, scale, [at[0] - AREA_AT[0], at[1] - AREA_AT[1]])),
   }, 2);
 }
 
@@ -59,11 +63,14 @@ function progressCircle(ctx, { name, scale, at: [x, y] }) {
   const box = [SIZE * scale, SIZE * scale];
   const holeSize = 24 * scale;
   const textHeight = Math.round(10 * scale * 0.55);
+  const layerOf = (part, runs, color, layer) => ({ [`${name}_${part}`]: { type: "panel", size: box, offset: [x, y], anchor_from: "top_left", anchor_to: "top_left", layer, controls: rects(part[0], runs, color, scale) } });
   return [
-    { [`${name}_base`]: { type: "panel", size: box, offset: [x, y], anchor_from: "top_left", anchor_to: "top_left", layer: 1, controls: rects("d", DISC, COLOR.faceShade, scale) } },
-    { [`${name}_hole`]: { type: "panel", size: box, offset: [x, y], anchor_from: "top_left", anchor_to: "top_left", layer: 3, controls: rects("h", HOLE, COLOR.face, scale) } },
+    layerOf("base", DISC, ORE.outline, 1),
+    layerOf("track", TRACK, ORE.card, 2),
+    layerOf("hole", HOLE, ORE.outline, 4),
+    layerOf("core", CORE, ORE.surface, 5),
     slotLabel(`${name}_text`, ctx.slot(page.slots.text), [x + 3 * scale, y + 3 * scale + Math.round((holeSize - textHeight) / 2)], [holeSize, textHeight + 2], {
-      color: COLOR.darkText, align: "center", scale: 0.55 * scale,
+      color: ORE.text, align: "center", scale: 0.55 * scale, layer: 7,
     }),
   ];
 }
@@ -79,11 +86,11 @@ export const ui = {
       label("small_caption", "30 px", [4, 64], { color: COLOR.dimText, scale: 0.5 }),
       label("large_caption", "60 px", [64, 78], { color: COLOR.dimText, scale: 0.5 }),
       ...names.map((text, k) => slotButton(`set${k}`, ctx.slot(page.slots.step + k), [k * (BUTTON[0] + 4), 92], BUTTON, faceButton(text))),
-      slotButton("play", ctx.slot(page.slots.play), [0, 112], [40, 14], {
+      slotButton("play", ctx.slot(page.slots.play), [0, 114], [40, 18], {
         ...faceButton(""),
-        controls: [slotLabel("play_text", ctx.slot(page.slots.playText), [0, 3], [40, 9], { color: COLOR.darkText, align: "center" })],
+        controls: [slotLabel("play_text", ctx.slot(page.slots.playText), [0, 4], [40, 9], { color: COLOR.darkText, align: "center" })],
       }),
-      label("play_caption", "Auto fill: the server adds 1% every two ticks.", [46, 115], { color: COLOR.dimText, scale: 0.55 }),
+      label("play_caption", "Auto fill: the server adds 1% every two ticks.", [46, 119], { color: COLOR.dimText, scale: 0.55 }),
     ];
   },
 };

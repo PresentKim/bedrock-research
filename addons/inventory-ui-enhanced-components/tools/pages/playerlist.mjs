@@ -1,6 +1,7 @@
 import { page } from "../../bp/scripts/pages/playerlist.js";
 import { COLOR, rect, label, slotLabel } from "../lib.mjs";
-import { panel, box, button, disabledButton } from "./_batch_b.mjs";
+import { ORE, card, slotHeading } from "../ore.mjs";
+import { panel, button, disabledButton } from "./_batch_b.mjs";
 import { TINT, gate, badge } from "./_batch_f.mjs";
 
 const ROW = [280, 16];
@@ -12,15 +13,15 @@ const ACTION = { at: [230, 1], size: [46, 14] };
 const SIDE = 290;
 
 const STATUS_LOOK = {
-  ready: { text: "Ready", fill: COLOR.green, border: [0, 0, 0], color: COLOR.white },
-  waiting: { text: "Waiting", fill: COLOR.face, border: [0, 0, 0], color: COLOR.darkText },
-  afk: { text: "AFK", fill: TINT.amber, border: [0, 0, 0], color: COLOR.white },
-  out: { text: "Not in lobby", fill: COLOR.outline, border: COLOR.boxBorder, color: COLOR.dimText },
+  ready: { text: "Ready", fill: ORE.vibrant.green, color: ORE.text },
+  waiting: { text: "Waiting", fill: COLOR.face, color: ORE.textDark },
+  afk: { text: "AFK", fill: TINT.amber, color: ORE.text },
+  out: { text: "Not in lobby", fill: ORE.surface, color: ORE.textInput },
 };
 
 const ROLE_LOOK = {
-  host: { text: "Host", fill: COLOR.outline, border: COLOR.white, color: COLOR.white },
-  member: { text: "Member", fill: COLOR.outline, border: COLOR.boxBorder, color: COLOR.dimText },
+  host: { text: "Host", fill: ORE.pastel.yellow, color: ORE.textDark, layer: 4 },
+  member: { text: "Member", fill: ORE.surface, color: ORE.textSecondary, layer: 4 },
 };
 
 function row(ctx, i, player) {
@@ -37,9 +38,9 @@ function row(ctx, i, player) {
     ];
   return {
     [`row${i}`]: panel(ROW, [0, TOP + i * PITCH], [
-      { back: box(ROW, [0, 0], COLOR.outline, COLOR.boxBorder, { layer: 1 }) },
-      label("name", player.name, [6, 5], { color: COLOR.white, scale: 0.65, layer: 6 }),
-      gate("name_dim", statusSlot, "out", [86, 12], [2, 2], [{ veil: rect(COLOR.outline, [86, 12], [0, 0], { alpha: 0.6 }) }], 8),
+      { back: card("default", { layer: 1 }) },
+      label("name", player.name, [6, 5], { color: ORE.text, scale: 0.65, layer: 6 }),
+      gate("name_dim", statusSlot, "out", [86, 12], [2, 2], [{ veil: rect(ORE.card, [86, 12], [0, 0], { alpha: 0.6 }) }], 8),
       badge("role", ROLE.size, ROLE.at, text, look),
       ...statuses,
       ...actions,
@@ -59,7 +60,7 @@ export const ui = {
       head("head_action", "Action", ACTION.at[0]),
       ...page.players.map((player, i) => row(ctx, i, player)),
       label("side_caption", "Lobby", [SIDE, 20], { color: COLOR.dimText, scale: 0.5 }),
-      slotLabel("counter", ctx.slot(page.slots.counter), [SIDE, 30], [104, 10], { color: COLOR.white, scale: 0.9 }),
+      slotHeading("counter", ctx.slot(page.slots.counter), [SIDE, 30], [104, 10], { scale: 0.9 }),
       slotLabel("last", ctx.slot(page.slots.last), [SIDE, 46], [104, 20], { color: COLOR.text, scale: 0.55 }),
       label("host_note", "The host row cannot be kicked.", [SIDE, 70], { color: COLOR.dimText, scale: 0.5, size: [104, 20] }),
     ];

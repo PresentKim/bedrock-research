@@ -1,10 +1,12 @@
 import { page } from "../../bp/scripts/pages/tooltip.js";
 import { COLOR, label, slotButton, whenSlot } from "../lib.mjs";
-import { FULL, panel, button, bubble, centerText, box, TONE } from "./_batch_b.mjs";
+import { bevel, bevelLabel } from "../ore.mjs";
+import { FULL, panel, button, bubble } from "./_batch_b.mjs";
 
 const AREA = [394, 168];
-const TARGET = [56, 16];
+const TARGET = [56, 18];
 const BUBBLE = [96, 15];
+const GAP = 2;
 
 const TARGETS = {
   right: { at: [20, 44], text: "Opens on the right" },
@@ -16,22 +18,22 @@ const TARGETS = {
 function bubbleAt(side, [x, y]) {
   const midX = x + TARGET[0] / 2 - BUBBLE[0] / 2;
   const midY = y + (TARGET[1] - BUBBLE[1]) / 2;
-  if (side === "right") return [x + TARGET[0], Math.floor(midY)];
-  if (side === "left") return [x - BUBBLE[0], Math.floor(midY)];
-  if (side === "top") return [midX, y - BUBBLE[1]];
-  return [midX, y + TARGET[1]];
+  if (side === "right") return [x + TARGET[0] + GAP, Math.floor(midY)];
+  if (side === "left") return [x - BUBBLE[0] - GAP, Math.floor(midY)];
+  if (side === "top") return [midX, y - BUBBLE[1] - GAP];
+  return [midX, y + TARGET[1] + GAP];
 }
 
 function hoverTarget(ctx) {
-  const size = [90, 16];
-  const tip = bubble([110, 15], [size[0], 0], "Shown by hover alone", { layer: 20 });
+  const size = [90, 18];
+  const tip = bubble([110, 15], [size[0] + 2, 1], "Shown by hover alone", { layer: 20 });
+  const text = bevelLabel("Hover me (PC)", { scale: 0.65 });
   return slotButton("hover_target", ctx.slot(page.slots.hover), [20, 146], size, {
     faces: [
-      { default: box(FULL, [0, 0], COLOR.outline, COLOR.boxBorder) },
-      { hover: panel(FULL, [0, 0], [{ frame: box(FULL, [0, 0], COLOR.outline, TONE.hoverLight) }, { tip }]) },
-      { pressed: box(FULL, [0, 0], COLOR.outline, COLOR.boxBorder) },
+      { default: bevel("general", "default", text) },
+      { hover: panel(FULL, [0, 0], [{ frame: bevel("general", "hover", text) }, { tip }]) },
+      { pressed: bevel("general", "pressed", text) },
     ],
-    controls: [centerText("Hover me (PC)", COLOR.white, 0.65, [0, 0])],
     layer: 8,
   });
 }
