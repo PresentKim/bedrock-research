@@ -17,7 +17,7 @@ This page collects techniques that make "things thought impossible" work. The or
 
 | Technique | Verdict | Point |
 | --- | --- | --- |
-| [Behavior pack camera splines](#1-behavior-pack-camera-splines) | Works (experiment toggle) | Write the path in `cameras/splines/*.json` and run `/camera @s play_spline <name>`. Unlike splines sent by a server, **the position curve is followed too** |
+| [Behavior pack camera splines](#1-behavior-pack-camera-splines) | Works | Write the path in `cameras/splines/*.json` and run `/camera @s play_spline <name>`. Unlike splines sent by a server, **the position curve is followed too** |
 | [Camera that looks at an entity](#2-cameras-that-look-at-or-orbit-an-entity) | Works | Free camera + `/camera @s target_entity <entity>`. When the target moves, the camera turns to follow it |
 | [Camera that orbits an entity](#2-cameras-that-look-at-or-orbit-an-entity) | Partly works | `follow_orbit` + `attach_to_entity` makes that entity the orbit center. No effect on free or third person cameras |
 | [Per-player screen color](#3-per-player-screen-color-and-lighting) | Works (Vibrant Visuals only) | `@minecraft/server-graphics` gives one player grayscale, a red sky or darker lighting |
@@ -33,7 +33,7 @@ This page collects techniques that make "things thought impossible" work. The or
 - Loader `0x143781700` (type `CameraCustomSpline`) reads `.json` files in the `cameras/splines` folder. It is called in world loading `0x141019840` right after the camera preset loader (`cameras/presets`) with the same pack list, so it is the behavior pack. The `camera/splines/` in Microsoft's 1.26.0 update notes does not match the binary.
 - The file is the document type `SharedTypes::v1_26_0::CameraSplineFile`. Under the root key `minecraft:camera_custom_splines` is a `splines` array whose elements have `name` (`^\w+:\w+$`), `total_time` (negative rejected), `spline_type` (`catmullrom` or `linear`), `control_points` (elements `{"position": [x, y, z]}`), `progress_key_frames` (`progress` 0 to 1, `time`, `easing`) and `rotation_key_frames` (`rotation`, `time`, `easing`). There is only one schema type, `v1_26_0`, so `format_version` is taken to need 1.26.0 or later.
 - Playback checks: "`Linear needs at least 2 control points`", "`CatmullRom needs at least 3 control points`", "`Spline with identifier: %s not found.`". The command parameter is named `splineIdentifier`, and a name without a namespace gives "`Invalid namespace format for spline: %s`".
-- The loader has no experiment toggle check. The `experimental_creator_cameras` check is on the playback side.
+- Neither the loader nor the playback instruction packet checks an experiment toggle. The server-side `/camera ... play_spline` command reports an unknown name only while the toggle is on.
 
 **Minimal reproduction** `{measured}`. `BP/cameras/splines/s1.json`:
 
@@ -67,13 +67,55 @@ The camera goes once around the circle and, after `total_time`, returns to where
 
 **Limits and cautions.**
 
-- Checked in a world with the "Experimental Creator Camera Features" toggle (`experimental_creator_cameras`) on. With the toggle off, playing a name that does not exist gave no error, and whether a real path plays without the toggle was not checked.
+- **No experiment toggle is needed.** Playback worked the same in a world with "Experimental Creator Camera Features" (`experimental_creator_cameras`) off. With the toggle on, an unknown name gives `[Camera][error]-Spline with identifier: ... not found.`; with it off, the same case gives no error.
 - `play_spline` is accepted only while a free camera is active. Otherwise a red error appears in chat.
 - `rotation` is `[x, y, z]`, and x (up and down) has **the opposite sign** from `/camera ... rot`. `[20, 0, 0]` looks toward the sky and `[-30, 0, 0]` toward the ground. y is left and right.
 - A file whose root is an array, a file with control points written as bare `[x, y, z]`, and a file with the definition directly at the root are **dropped without any log line**. Check with the packet (`Splines` in `CameraSplinePacket`) or with the "not found" error on playback.
 - Interpolation between several rotation key frames and the list of `easing` values were not tested.
 
 **Use.** Boss room entry cutscenes, map introduction flights and ending cameras with function files only.
+
+### Sending it as packets from server software
+
+Why splines kept failing in custom servers was checked against the real bytes from BDS 1.26.65.1 `{measured, code}`. The server sends two packets.
+
+1. On join, `CameraSplinePacket` (id 338) with the list of definitions.
+2. `CameraInstructionPacket` (id 300) with `Set` to `minecraft:free`, then the same packet's `Spline` carrying only the name and `loadFromJson` true to start playback.
+
+Neither packet has hand-written serialization; both are written in cereal schema order (no field names in the bytes). Array and string lengths are varuint (all values were one byte here), floats are 4-byte little endian.
+
+`CameraSplinePacket` body:
+
+```
+varuint  definition count
+repeat:
+  string   name                  "ns:name"
+  float    total_time
+  string   spline_type           "catmullrom" or "linear". A string, not a number, with no presence byte
+  varuint  control point count, repeat: float x, y, z
+  varuint  progress key frame count, repeat: float progress, float time, bool present + (if present) string easing
+  varuint  rotation key frame count, repeat: float x, y, z, float time, bool present + (if present) string easing
+```
+
+Easing goes as the name string itself (`in_out_sine`, `out_bounce` and so on). A real byte example (one progress key frame of `rt:s5`): `00000000 00000000 01 0b "in_out_sine"` = progress 0, time 0, easing present, an 11-byte string.
+
+The `play_spline` instruction (`CameraInstructionPacket`, 24 bytes after the header):
+
+| Bytes | Meaning |
+| --- | --- |
+| `00` x 6 | No Set, Clear, Fade, Target, RemoveTarget, FieldOfView |
+| `01` | Spline present |
+| `00 00 00 00` | totalTime 0.0 |
+| `00` | type 0 |
+| `00` `00` `00` | curve, progress key frame and rotation key frame counts 0 |
+| `05 72 74 3a 73 31` | splineIdentifier "rt:s1". No presence byte |
+| `01` | loadFromJson true |
+| `00` `00` | No AttachToEntity, DetachFromEntity |
+
+- The curve and key frames inside the instruction are empty; the client looks the name up in the definitions it got on join. If the list is empty or the name differs, the client log shows "`Spline with identifier: %s not found.`".
+- **No experiment toggle is needed.** In a world with the toggle off, BDS sent the same bytes and the client played the path. The instruction packet has no preset or toggle field either.
+- **gophertunnel v1.63.0 reads and writes both packets differently from the real layout.** It treats the definition's `SplineType` as an optional field with a presence byte and the key frame easing as a string without one, and it treats the instruction's `type`, `splineIdentifier` and `loadFromJson` as optional fields too. The real bytes are the other way round. Using the library as is misaligns the packet so that even the definition name reads as empty. It is the same cause as "read correctly only when those three fields are left empty" in the [camera spline measurement](../server/camera-and-input.mdx#camera-spline-real-client-measured).
+- In that measurement, a curve put directly into the instruction made the client follow only the rotation and ignore the position curve. The definition packet + name instruction path followed the position. Why the inline curve is ignored was not found. Use the definition path to move the position.
 
 ## 2. Cameras that look at or orbit an entity
 
@@ -168,6 +210,8 @@ function grayscale(player) {
 - When held, it also uses the `item_visual` geometry, so it shows as a tilted plate in first person.
 - All icons follow the same terrain flipbook timing. A frame cannot be chosen by item state (charge and so on).
 - Blending between flipbook frames is on by default, so colors look mixed on in-between frames.
+- **A flipbook attaches to the texture path, not to the terrain key.** When several terrain keys point to the same PNG path, all of them animate with the last flipbook. Give each key its own PNG path.
+- For an array terrain key (`"textures": [a, b]`), the flipbook's `atlas_index` picks the slot it changes. Blocks use slot 0, so `atlas_index` 1 animates a slot that is not shown and the block looks frozen. `replicate` 2 made no difference without `quad`, and a `variations` terrain key with a flipbook showed another key's flipbook image.
 - A block with `format_version` 1.21.60 and no `minecraft:geometry` showed the brown default texture whatever texture key it had (no log). With 1.21.90 and `minecraft:geometry.full_block` it was normal.
 
 **Use.** Sparkling rare items, blinking quest item icons.
