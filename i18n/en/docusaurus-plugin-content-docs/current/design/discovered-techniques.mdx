@@ -1,0 +1,178 @@
+---
+title: "Newly found techniques: found in the binary, proven in game"
+description: Techniques found as hidden file formats, commands and script modules in the client binary and proven on Windows 1.26.65. Behavior pack camera splines, cameras that look at or orbit an entity, per-player screen color, animated item icons.
+sidebar_position: 10
+sources:
+  - private-research
+---
+
+# Newly found techniques: found in the binary, proven in game
+
+This page collects techniques that make "things thought impossible" work. The order is reverse engineering (finding hidden keys, values and behavior in the client executable) → hypothesis (what new thing it can express) → measurement (proving it with the smallest reproduction pack). Each technique has its principle, evidence, minimal reproduction and limits.
+
+- Measurement: Windows Minecraft Bedrock 1.26.65 release, 2026-12-07, flat world with cheats on, development pack folders.
+- Reverse engineering: Windows 1.26.65 client `Minecraft.Windows.exe` `{code}`. Some points were checked against BDS 1.26.70.26 preview symbols.
+
+## At a glance
+
+| Technique | Verdict | Point |
+| --- | --- | --- |
+| [Behavior pack camera splines](#1-behavior-pack-camera-splines) | Works (experiment toggle) | Write the path in `cameras/splines/*.json` and run `/camera @s play_spline <name>`. Unlike splines sent by a server, **the position curve is followed too** |
+| [Camera that looks at an entity](#2-cameras-that-look-at-or-orbit-an-entity) | Works | Free camera + `/camera @s target_entity <entity>`. When the target moves, the camera turns to follow it |
+| [Camera that orbits an entity](#2-cameras-that-look-at-or-orbit-an-entity) | Partly works | `follow_orbit` + `attach_to_entity` makes that entity the orbit center. No effect on free or third person cameras |
+| [Per-player screen color](#3-per-player-screen-color-and-lighting) | Works (Vibrant Visuals only) | `@minecraft/server-graphics` gives one player grayscale, a red sky or darker lighting |
+| [Animated item icons](#4-animated-item-icons) | Works | A terrain atlas flipbook block + flat `minecraft:item_visual` geometry. It animates in the hotbar too |
+| [Changing biomes at runtime](#5-what-does-not-work) | Does not work | No command and no script setter. The writing path is editor only |
+
+## 1. Behavior pack camera splines
+
+**Principle.** A path defined in `cameras/splines/*.json` in a behavior pack is sent to the client in `CameraSplinePacket` when a player joins. `/camera <target> play_spline <name>` plays that path. No script and no server software are needed, so one line in a function file becomes a cutscene camera. For splines a server sends directly in `CameraInstruction`, the client used only the rotation key frames and ignored the position curve ([camera spline measurement](../server/camera-and-input.mdx#camera-spline-real-client-measured)). This path **moves along the position curve** `{measured}`.
+
+**Evidence** `{code}`:
+
+- Loader `0x143781700` (type `CameraCustomSpline`) reads `.json` files in the `cameras/splines` folder. It is called in world loading `0x141019840` right after the camera preset loader (`cameras/presets`) with the same pack list, so it is the behavior pack. The `camera/splines/` in Microsoft's 1.26.0 update notes does not match the binary.
+- The file is the document type `SharedTypes::v1_26_0::CameraSplineFile`. Under the root key `minecraft:camera_custom_splines` is a `splines` array whose elements have `name` (`^\w+:\w+$`), `total_time` (negative rejected), `spline_type` (`catmullrom` or `linear`), `control_points` (elements `{"position": [x, y, z]}`), `progress_key_frames` (`progress` 0 to 1, `time`, `easing`) and `rotation_key_frames` (`rotation`, `time`, `easing`). There is only one schema type, `v1_26_0`, so `format_version` is taken to need 1.26.0 or later.
+- Playback checks: "`Linear needs at least 2 control points`", "`CatmullRom needs at least 3 control points`", "`Spline with identifier: %s not found.`". The command parameter is named `splineIdentifier`, and a name without a namespace gives "`Invalid namespace format for spline: %s`".
+- The loader has no experiment toggle check. The `experimental_creator_cameras` check is on the playback side.
+
+**Minimal reproduction** `{measured}`. `BP/cameras/splines/s1.json`:
+
+```json
+{
+  "format_version": "1.26.0",
+  "minecraft:camera_custom_splines": {
+    "splines": [
+      {
+        "name": "rt:s1",
+        "total_time": 6.0,
+        "spline_type": "catmullrom",
+        "control_points": [
+          { "position": [0, -55, -12] }, { "position": [12, -52, 0] }, { "position": [0, -49, 12] },
+          { "position": [-12, -52, 0] }, { "position": [0, -55, -12] }
+        ],
+        "progress_key_frames": [ { "progress": 0.0, "time": 0.0 }, { "progress": 1.0, "time": 6.0 } ],
+        "rotation_key_frames": [ { "rotation": [20, 0, 0], "time": 0.0 } ]
+      }
+    ]
+  }
+}
+```
+
+```
+/camera @s set minecraft:free pos 0 -55 -12 rot 20 0
+/camera @s play_spline rt:s1
+```
+
+The camera goes once around the circle and, after `total_time`, returns to where the free camera was before playback.
+
+**Limits and cautions.**
+
+- Checked in a world with the "Experimental Creator Camera Features" toggle (`experimental_creator_cameras`) on. With the toggle off, playing a name that does not exist gave no error, and whether a real path plays without the toggle was not checked.
+- `play_spline` is accepted only while a free camera is active. Otherwise a red error appears in chat.
+- `rotation` is `[x, y, z]`, and x (up and down) has **the opposite sign** from `/camera ... rot`. `[20, 0, 0]` looks toward the sky and `[-30, 0, 0]` toward the ground. y is left and right.
+- A file whose root is an array, a file with control points written as bare `[x, y, z]`, and a file with the definition directly at the root are **dropped without any log line**. Check with the packet (`Splines` in `CameraSplinePacket`) or with the "not found" error on playback.
+- Interpolation between several rotation key frames and the list of `easing` values were not tested.
+
+**Use.** Boss room entry cutscenes, map introduction flights and ending cameras with function files only.
+
+## 2. Cameras that look at or orbit an entity
+
+**Principle.** The `/camera` registration function (`0x14857f040`) has subcommands that are only partly in Microsoft's command documentation and were missing from this wiki `{code}`: `target_entity <entity> [target_center_offset <x> <y> <z>]`, `remove_target`, `attach_to_entity <entity>`, `detach_from_entity`, and `view_offset <x> <y>` and `entity_offset <x> <y> <z>` for `set`.
+
+**Looking at an entity** `{measured}`:
+
+```
+/camera @s set minecraft:free pos 0 -57 -8 rot 15 0
+/camera @s target_entity @e[name=cam,c=1] target_center_offset 0 3 0
+/camera @s remove_target
+```
+
+- The free camera stays in place and keeps looking at the target. When the target is moved with `/tp`, the camera turns to follow it.
+- With `target_center_offset 0 3 0` the look point moves 3 blocks above the entity, so the target moves down on screen.
+- After `remove_target` the camera stops in its last direction.
+
+**Orbiting an entity** `{measured}`: after `/camera @s set minecraft:follow_orbit`, `/camera @s attach_to_entity <entity>` moves the orbit center from the player to that entity. Moving the target 12 blocks kept the target in the same place on screen while the player moved away. Attaching to `minecraft:free` or `minecraft:third_person` succeeds as a command but the camera does not change.
+
+**Limits.** A first person vehicle view with the camera fixed on an entity's head could not be made with these. `entity_offset 0 4 0` and `view_offset 3 0` on `follow_orbit` succeeded as commands but changed the screen too little to judge.
+
+**Use.** A fixed camera that keeps looking at a boss during its entrance, a spectator view that orbits a pet, vehicle or boss.
+
+## 3. Per-player screen color and lighting
+
+**Principle.** The prerelease script module `@minecraft/server-graphics` gives graphics override objects per player and per biome. Changing a value makes the server send `GraphicsOverrideParameterPacket` to that player, and the Vibrant Visuals screen changes at once. Like `/fog` it is a screen effect for one person, but it changes color grading, lighting, atmosphere and water rather than fog.
+
+**Evidence** `{code}`:
+
+- Function registration `0x14ba11d60`: `getBiomeAtmospherics`, `getPlayerAtmospherics`, `getBiomeColorGrading`, `getPlayerColorGrading`, `getBiomeLighting`, `getPlayerLighting`. The lighting object (`0x14dd24cf0`) has `setSunIlluminance`, `setMoonIlluminance`, `setFlashIlluminance`, `setAmbientIlluminance`, `setEmissiveDesaturation`, `setOrbitalOffsetDegrees` and a `reset…` for each.
+- The packet payload (`0x1429e92c0`) is `Biome Identifier`, `Player Identifier`, a parameter id, key frame values (`Float Value`, `Vec3 Value`) and `Reset Parameter`. The key frames suggest values over time can be sent too `{inferred}`.
+- The parameter enum `GraphicsOverrideParameterType` (`0x1429eb2a0`) has 52 entries across atmosphere (sky zenith and horizon color, horizon blend, Rayleigh and Mie scattering, sun glare shape), water (chlorophyll, CDOM, suspended sediment, wave depth, frequency, speed, shape and more) and color grading (contrast, gain, gamma, offset and saturation for highlights, midtones and shadows, and temperature). Player values take priority over biome values.
+
+**Minimal reproduction** `{measured}`. Manifest dependency `{ "module_name": "@minecraft/server-graphics", "version": "1.1.0-beta" }` (pairs with npm `1.1.0-beta.1.26.65-stable`, needs the Beta APIs experiment). `1.0.0-beta`, `0.1.0-beta` and `1.0.0-alpha` did not load.
+
+```js
+import { getPlayerColorGrading, getPlayerLighting } from "@minecraft/server-graphics";
+
+// Grayscale flashback: only this player, in the current biome
+function grayscale(player) {
+  const g = getPlayerColorGrading(player.dimension.getBiome(player.location), player);
+  for (const band of ["Highlights", "Midtones", "Shadows"]) g[`set${band}Saturation`]({ x: 0, y: 0, z: 0 });
+}
+```
+
+- Saturation 0 in all three bands: the whole screen, hand and blocks included, turned grayscale.
+- `setSkyZenithColor({ red: 1, green: 0, blue: 0 })` and `setSkyHorizonColor({ red: 1, green: 0.3, blue: 0 })` on `getPlayerAtmospherics`: the sky turned red.
+- `setSunIlluminance(0.5)` and `setAmbientIlluminance(0.05)` on `getPlayerLighting`: shaded areas got darker.
+- Example packet: `{"BiomeIdentifier":"minecraft:plains","PlayerIdentifier":{...},"ParameterType":42,"Values":[{"Time":0,"Value":[0.1,0.1,0.1]}],"Reset":false}`.
+
+**Limits.**
+
+- **Only players with Vibrant Visuals on see it.** In Fancy mode the packet arrived but the screen did not change. On the test PC Vibrant Visuals turned on only after switching the graphics API to DirectX 12 and choosing it in settings.
+- The first argument is a biome (`BiomeType`). When the player moves to another biome, the values must be set again for that biome.
+- The values are gone after leaving and rejoining the world. Set them again on each join.
+- `setSkyIntensity(0)` gave `InvalidArgumentError` (out of range). The allowed range of each value was not checked.
+- Tested with one client. That other players' screens stay unchanged was checked only as far as the packet carrying a player identifier.
+
+**Use.** Grayscale flashbacks, screen color for poison or fear states, a red boss fight sky, for one player only.
+
+## 4. Animated item icons
+
+**Principle.** The item atlas (`item_texture.json`) does not animate, but terrain atlas flipbooks (`flipbook_textures.json`) also animate in block item icons. Changing the block item's shape to flat geometry with `minecraft:item_visual` gives an animated icon that looks like an ordinary item. No JSON UI and no script are needed.
+
+**Evidence** `{code}`: flipbook handling is attached only to the terrain atlas, and the item atlas build path has no animation handling.
+
+**Observations** `{measured}`:
+
+| Attempt | Result |
+| --- | --- |
+| A vertical strip PNG in `item_texture.json` + an `atlas_tile` in `flipbook_textures.json` set to the item key | Only the first frame shows and it does not move |
+| An array of 4 in `textures` of `item_texture.json` | Only index 0 shows |
+| A flipbook on the block's terrain key (`ticks_per_frame` 10) | The block in the world and the block icon in the hotbar animate together |
+| Same block + flat `minecraft:item_visual` geometry | Shows as a flat icon in the hotbar and animates |
+
+**Minimal reproduction** `{measured}`. Components of the block definition (`format_version` 1.21.90):
+
+```json
+"minecraft:geometry": "minecraft:geometry.full_block",
+"minecraft:material_instances": { "*": { "texture": "rt_anim", "render_method": "opaque" } },
+"minecraft:item_visual": {
+  "geometry": "geometry.rt_icon",
+  "material_instances": { "*": { "texture": "rt_anim", "render_method": "alpha_test" } }
+}
+```
+
+`RP/flipbook_textures.json`: `[{ "flipbook_texture": "textures/blocks/rt_strip", "atlas_tile": "rt_anim", "ticks_per_frame": 10 }]`. `geometry.rt_icon` is one cube of size `[16, 16, 0]`, with bone rotation `[30, 45, 0]` to cancel the inventory view tilt so it faces front.
+
+**Limits.**
+
+- It is a block, so it can be placed. Preventing placement was not tested.
+- When held, it also uses the `item_visual` geometry, so it shows as a tilted plate in first person.
+- All icons follow the same terrain flipbook timing. A frame cannot be chosen by item state (charge and so on).
+- Blending between flipbook frames is on by default, so colors look mixed on in-between frames.
+- A block with `format_version` 1.21.60 and no `minecraft:geometry` showed the brown default texture whatever texture key it had (no log). With 1.21.90 and `minecraft:geometry.full_block` it was normal.
+
+**Use.** Sparkling rare items, blinking quest item icons.
+
+## 5. What does not work
+
+- **Changing biomes at runtime** `{measured, code}`: `/fillbiome`, `/setbiome` and `/biome` are all unknown commands. The biome members of `Dimension` are only `getBiome`, `containsBiomes` and `calculateClosestBiomeFromSeed`, all reads. The only writing path is the editor internal API (`Editor::API::EditorScriptInternalAPI::fillBiomes`, `ScriptBiomeFillUtilsInternal`). To change an area's sky and water color during play, use the per-player atmosphere values in section 3 (Vibrant Visuals only) or `/fog`. Biomes painted in the editor beforehand stay in the world (not measured).
+- **Item atlas flipbooks**: they stop at the first frame, as in the table in section 4.
