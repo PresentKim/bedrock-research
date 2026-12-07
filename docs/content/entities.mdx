@@ -238,7 +238,7 @@ BP 엔티티 파일(`BP/entities/*.json`)은 `minecraft:entity` 아래에 `descr
 
 ### /kill, 최소 체력, 폭발
 
-- `/kill` `{충돌}`: `/kill`은 피해가 아니라 damage_sensor로 막을 수 없다는 답이 있고, damage_sensor `cause: all` + `deals_damage: false`로 막았다는 보고도 있다. `minecraft:health`에서 `"value":1,"max":1,"min":1`처럼 min을 value/max와 같게 두는 방법은 /kill도 막지만 "died" 메시지는 나온다는 보고가 있다(출처: bedrock-wiki entities/invulnerable-entities). `min`은 공식 문서에 없고 동작하지 않았다는 보고도 있다. 대안은 사망 시 복제본을 스폰하는 것이다.
+- `/kill`: damage_sensor `cause: all` + `deals_damage: "no"`인 엔티티는 `/kill` 뒤에도 살아 있었다 `{실측}`(2026-12-07 Windows 1.26.65, 5틱 뒤 `isValid` true). "/kill은 damage_sensor로 막을 수 없다"는 답은 틀렸다. `minecraft:health`에서 `"value":1,"max":1,"min":1`처럼 min을 value/max와 같게 두는 방법은 /kill도 막지만 "died" 메시지는 나온다는 보고가 있다(출처: bedrock-wiki entities/invulnerable-entities). `min`은 공식 문서에 없고 동작하지 않았다는 보고도 있다. 대안은 사망 시 복제본을 스폰하는 것이다.
 - `health.min`은 죽지 않게 하지만 디스폰도 하지 않으므로 despawn 컴포넌트가 필요하다. 대안은 resistance 255다. `health.min`에 닿으면 이후 피해를 전혀 받지 않는 버그가 있고(회복하거나 다시 추가해도 영구 무적, 재현하지 못한 보고도 있음). 스크립트 KO 메커니즘: `world.beforeEvents.entityHurt`에서 치명타를 취소하고 `system.run` 안에서 `health.setCurrentValue(1)`, 필터 `{entityFilter: {families: ['dynamic_npc']}}`(families는 배열, `type`은 문자열 하나).
 - 스크립트 `entity.remove()`에 면역인 엔티티는 만들 수 없다.
 - 불사 엔티티가 TNT/폭발에 죽는 문제는 지면 1000블록 위로 옮겨 우회한 사례가 있다. `{단일 보고}`
@@ -584,9 +584,9 @@ proj.shoot({ x: v.x * 1.5, y: v.y * 1.5, z: v.z * 1.5 });
 - 디더링(카메라 가까이에서 흐려짐)은 플레이어 접근성 설정 "mob dithering"에서 오며 팩으로 끌 수 없다. 히트박스 0으로 꺼진다는 보고가 있지만 다른 것이 깨질 수 있다.
 - 그림자 크기는 히트박스/scale 컴포넌트를 따른다. 투명화 그림자 제거에는 `minecraft:renders_when_invisible` + 무한 투명 `spell_effects`를 쓴다.
 - 충돌 박스는 width/height만 있고 x/z를 따로 줄 수 없으며 여러 개도 없다. 우회법은 투명 블록이나 블록 안으로 튀어나온 박스다. 피해 히트박스만 바꾸는 `custom_hit_test`가 있지만 고정이고 회전하지 않으며 스크립트로 감지할 수 없다. 머리 히트박스는 본체에 탄 별도 머리 엔티티가 피해를 전달하게 한다(엔티티 두 개, 성능 비용).
-- 크기 0인 표시 전용 엔티티는 그림자가 없고 클릭되지 않는다는 기록과, 히트박스 크기가 0이어도 때릴 수 있다는 보고가 갈린다 `{충돌}`.
+- collision_box 크기가 0인 엔티티는 스크립트 광선(`getEntitiesFromRay`)에 걸리지 않았다 `{실측}`(2026-12-07 Windows 1.26.65). 근접 공격으로 때릴 수 있다는 보고는 아직 재지 못했다 `{미검증}`.
 - 충돌 박스는 회전하지 않고, `custom_hit_test`는 `is_collidable`과 함께 쓸 수 없다. 아주 크게 스케일한 엔티티의 충돌 때문에 블록 설치가 빨라지는 현상도 있었다.
-- `minecraft:scale`이 히트박스를 키우는지는 `{충돌}`이다(키운다는 보고와 안 키운다는 보고). collision_box를 함께 맞추는 것을 권한다.
+- `minecraft:scale`은 히트박스도 키운다. 0.6 x 0.9 엔티티에 scale 2를 주자 발 위 1.4 높이의 광선에도 걸렸다 `{실측}`(2026-12-07 Windows 1.26.65, 스크립트 광선 기준).
 - 고체 엔티티(위에 설 수 있음)는 최신 format에서 엔티티에 `"minecraft:is_collidable": {}`를 둔다. 갑옷 거치대처럼 다른 엔티티를 밀지 않는 엔티티는 알려진 방법이 없고 NPC 런타임 ID는 부작용이 있다.
 - 부위 표시(part visibility)로 숨긴 뼈도 드로우 콜을 제출한다(래스터라이저만 컬링)는 비효율 보고가 있다.
 - 지원되지 않는 것: 엔티티를 플레이어 목록 항목으로 보이게 하기(GameTest 시뮬레이션 플레이어 사용), display entity(블록 엔티티 트릭 MBE 갑옷 거치대 스케일, FMBE를 쓴다), 애드온의 플레이어 스킨 읽기(BDS에서는 외부 API가 다음 재시작 때 스킨을 변형으로 추가). 스킨을 텍스처로 쓰려면 팩에 png가 있어야 한다.
