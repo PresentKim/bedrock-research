@@ -235,3 +235,12 @@
 - DP 검사 `0x143d221b0`: 키와 문자열 값 모두 `std::string` 길이 `< 0x8000`. 정의된 최대 길이 `0x143d22060`, 합계 한도 `0x143d22f50`.
 - 루트 조건 팩토리 `0x14bc52ef0`, `int_property` 생성 `0x147bd5f20`, 평가 `0x147bd6170`(같음 비교), 공통 엔티티 찾기 `0x147bd5df0`(컨텍스트 `+0x10`, 프로퍼티 컴포넌트 해시 `0x86e1f2b7`).
 - BDS 메모리 watchdog 기본값은 BDS 1.26.70.26 `server.properties` 주석이다(BDS 바이너리는 분석하지 않음).
+
+## 애드온 기술 아이디어 리버싱 3차 (2026-12-07)
+
+짝: `docs/rendering/animations-and-controllers.mdx` "표현 기법", `docs/rendering/models-and-geometry.mdx` "로케이터", `docs/rendering/render-controllers.mdx` "시청자마다 다른 쿼리와 월드 조회 쿼리". 원 기록 `audit/ideas-results-reverse.md`(IG-04, IG-06, IG-08, IP-13).
+
+- 애니메이션 컨트롤러 파서 `0x14617f150`, `remap_curve` 참조 `0x146180186`.
+- 지오메트리 파서 4개 `0x14586f920`, `0x1458872c0`, `0x1458f7010`, `0x1458ff6a0`. `neverRender`는 즉시값으로 만든다(`0x14587150d`). `ignore_inherited_scale` 참조 `0x1458747a7`, `0x1458cea7c`, `0x1458ed465`, `0x1458f92d9`. `null_target`은 문자열과 즉시값 조각 모두 없음.
+- 렌더 컨트롤러 파서 `0x146b1e330`(`rebuild_animation_matrices` `0x146b204ca`), `0x146b36c50`(`0x146b38d41`).
+- 쿼리 등록 함수 `0x142c89600`(크기 0x13099)에서 설명과 이름 314쌍. `query.heightmap`, `query.graphics_mode_is_any`, `query.last_input_mode_is_any`, `query.client_memory_tier`, `query.server_memory_tier`는 다른 곳에서 등록.
