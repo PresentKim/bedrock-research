@@ -199,7 +199,7 @@ Windows 1.26.65, 2026-12-07, with several tests in one pack run through `/script
 | DP key | Empty string, `__proto__`, Korean, spaces, up to 32,767 characters. 40,000 gives `Argument max: 32767` |
 | Custom command parameters | Up to 8. 9 gives `has '9' parameters, the limit is '8'.` A change after `/reload` gives `cannot change parameters ... during reload.` |
 | Custom command enum | 10,000 values register and can be called. Values with spaces, Korean, uppercase, `:`, `-`, and the empty string work |
-| Custom command name | A name with uppercase registers but cannot be called. `ns:a:b` gives a namespace mismatch error |
+| Custom command name | A name with uppercase is not registered, with the warning `Keywords in commands need to be lower case`. `ns:a:b` gives a namespace mismatch error |
 | Custom command description | Up to 1,000 characters. **From 1,001 characters joining the world fails** (`InitialConnection-90`) |
 | `system.sendScriptEvent` | Up to 1 MiB, delivered on the same tick |
 | `/scriptevent` command path | Fails from about 2,048 characters |
@@ -209,6 +209,20 @@ Windows 1.26.65, 2026-12-07, with several tests in one pack run through `/script
 | Fake participant names | Up to 4,096 characters |
 | `/tick` | Not in the 1.26.65 release (syntax error) |
 
-## 10. What remains
+## 10. Pack file formats
+
+Measured on Windows 1.26.65, 2026-12-07.
+
+| Item | Verdict | Result |
+| --- | --- | --- |
+| `.lang` across packs | Works | Merged key by key. The same key takes the upper pack; a duplicate key in one file takes the last line |
+| lang format arguments | Partly works | `%s`, `%2$s`/`%1$s` (repeatable), `%d`, and nested translate work. `%.1f` and `%%` stay literal. Missing arguments leave `%s`, extra ones are dropped |
+| Functions at the same path | Works | Only the upper pack's runs. `/function ns:path` fails |
+| Lenient JSON syntax | Partly works | Comments and BOM work. Trailing commas, single quotes, and unquoted keys are rejected. Garbage after the root is accepted by entities and rejected by items. A duplicate `identifier` takes the later value for entities and the earlier one for items |
+| manifest | Partly works | A trailing comma keeps the pack from loading and drops it from the list. A first-line `//` comment works |
+| Texture paths | Partly works | Exact character match only. Including `.png` and Korean or space names work. Different case, `./`, `../`, `\`, and `//` give missing textures |
+| Combined BP and RP manifest | Does not work | The pack is dropped from the world pack list and neither functions nor lang are used. No error line |
+
+## 11. What remains
 
 The remaining ideas (server operation, pack delivery, particles, script runtime features, etc.) are being measured, and results will be added to this page.
