@@ -6,6 +6,7 @@ sources:
   - private-research
   - ms-learn
   - bedrock-wiki
+  - bedrock-protocol-docs
 ---
 
 ## server-ui 폼 요약
@@ -82,6 +83,16 @@ const res = await http.request(req);          // Promise<HttpResponse>
 
 애드온끼리 스크립트를 import할 수는 없으므로 `system.sendScriptEvent(id, message)`와 `scriptEventReceive`로 메시지를 주고받는다(앞의 이벤트 페이지 참고). `@minecraft/server-gametest`는 stable 버전이 없는 가장 오래된 모듈이며 콘텐츠 제작자용이 아니라 테스트용이다. `server-editor`는 에디터 프로젝트 월드에서만 쓴다(출처: bedrock-wiki, `scripting/api-modules.md`).
 
+## ScriptMessagePacket(177)
+
+`player.postClientMessage`, `world.broadcastClientMessage`(둘 다 베타)가 보내는 패킷이다. 2026-12-07에 Windows 클라이언트 1.26.65와 BDS 1.26.70.26을 역컴파일해 처리 경로를 확인했다.
+
+- **모양**: 문자열 두 개(`Message Id`, `Message Value`)만 담는다. 1.18.10(프로토콜 485)에 새로 추가된 패킷이다. `ScriptCustomEventPacket`(117)은 **다른 패킷**이고 1.20.10(프로토콜 594)에서 지워졌다. 두 패킷이 한동안 함께 있었으므로 "옛 이름"이 아니다 `{코드}`.
+- **서버가 받을 때**: 보낸 연결의 플레이어를 찾아 (플레이어, id, 값)을 레벨 이벤트 큐에 넣는다. 처리 함수에 길이, 네임스페이스, 문자 검사는 없고 연결 전체의 패킷 크기 제한만 남는다 `{코드}`. `/scriptevent`, `system.sendScriptEvent`가 쓰는 `ScriptEventCommandMessage`는 만들지 않으므로 `system.afterEvents.scriptEventReceive`로 오지 않고, 같은 모양의 베타 `world.afterEvents.messageReceive`(`MessageReceiveAfterEvent`: `id`, `message`, `player`) 쪽으로 가는 것으로 보인다. 다만 Microsoft 문서는 이 이벤트를 "현재 동작하지 않는다"고 적었다 `{실측 필요}`.
+- **클라이언트가 받을 때**: id와 값을 클라이언트 이벤트 큐에 넣는다. 받는 쪽은 클라이언트 스크립트 모듈 `@minecraft/client`(`ScriptClientMessage`, 보내기 `postServerMessage`)로 보이는데, 이 런타임은 숨은 옵션 `options.hidden.enable_client_script`와 묶인 내부 기능이다. 그래서 일반 바닐라 클라이언트에서는 받아도 눈에 띄는 효과가 없다 `{코드}`. "보내도 아무 일도 없다"는 커뮤니티 보고와 맞는다. 바닐라 클라이언트가 평소에 이 패킷을 보내는 경로는 찾지 못했다.
+- **실제 쓰임(바닐라 밖)**: 서버가 개조 클라이언트에 기능 제한을 보내는 통로(Onix `onix_client_event:restrict_features`, Flarial `flarial_client_event:restrict_features`, VoidLine `voidline:*`), 프록시와 하위 서버 사이 통로(WaterdogPE 계열 `waterdogpe:dispatch_command` 등). Geyser는 이 패킷을 양방향 모두 막아 보내는 클라이언트를 끊는다.
+- **정리**: 애드온끼리 통신에는 `system.sendScriptEvent`를 쓴다. 이 패킷은 바닐라 클라이언트에서 받는 쪽이 없으므로 서버 스크립트에서 클라이언트로 데이터를 보내는 수단이 되지 못한다.
+
 ## 커뮤니티 노트
 
 아래는 커뮤니티 조사로 모은 DDUI, server-ui 세부, BDS 운영, IPC, GameTest, Editor 정보다.
@@ -143,7 +154,7 @@ const res = await http.request(req);          // Promise<HttpResponse>
 - 메모리: BDS 서버 메모리가 청크 할당으로 시간당 50~100 MB 증가하는 건 정상, 스크립트 증가는 ~0이어야 한다. 사례: 플레이어별 Map 미정리 + 매 틱 사이드바 갱신 + 매 틱 `ping` promise 대기 + 바람/노이즈 시스템으로 150~200 MB/h였던 것을 50 MB/h로 줄였다.
 - Realm 팩 업데이트가 불안정: 팩 버전을 올리고, Realm에서 팩을 제거하고, 저장하고, 월드 선택으로 나간 뒤 재추가, `development_*`에서 먼저 제거. `/packstack server verbose exclude-vanilla`로 로드 확인, 스크립트는 `/reload all`. 반영 확인용으로 설명/버전 문자열을 바꾸거나 버전 출력 커맨드. 리소스 팩은 클라이언트에 캐시되므로 버전을 올린다.
 - BDS에서 생존 모드 빠른 블록 설치(브리징) 시 블록이 사라지는 엔진 버그 의심, Windows BDS `/listd` 크래시, 서브청크의 커스텀 엔티티 소실 보고(미해결). `/reload` 뒤 플레이어가 나갈 때 BDS가 약 50% 확률로 크래시했다는 보고(원인 미확인). 플레이어 데이터 손상(`world/db`)으로 특정 플레이어 접속 시 서버 크래시. 대응 도구: Bedrock-World-Editor, Bedrock Tool Chest, Chunker, Amulet.
-- `world.broadcastClientMessage`/`player.postClientMessage`는 ScriptMessagePacket을 클라이언트로 보낸다(바닐라는 무시; 커스텀 클라이언트/프록시용). IP/VPN 감지는 프록시(gophertunnel, WaterdogPE)로만.
+- `world.broadcastClientMessage`/`player.postClientMessage`는 ScriptMessagePacket을 클라이언트로 보낸다(바닐라는 무시; 커스텀 클라이언트/프록시용, [처리 경로](#scriptmessagepacket177)). IP/VPN 감지는 프록시(gophertunnel, WaterdogPE)로만.
 
 #### Realms·로컬 월드에서 외부와 통신
 

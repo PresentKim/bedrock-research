@@ -244,3 +244,9 @@
 - 지오메트리 파서 4개 `0x14586f920`, `0x1458872c0`, `0x1458f7010`, `0x1458ff6a0`. `neverRender`는 즉시값으로 만든다(`0x14587150d`). `ignore_inherited_scale` 참조 `0x1458747a7`, `0x1458cea7c`, `0x1458ed465`, `0x1458f92d9`. `null_target`은 문자열과 즉시값 조각 모두 없음.
 - 렌더 컨트롤러 파서 `0x146b1e330`(`rebuild_animation_matrices` `0x146b204ca`), `0x146b36c50`(`0x146b38d41`).
 - 쿼리 등록 함수 `0x142c89600`(크기 0x13099)에서 설명과 이름 314쌍. `query.heightmap`, `query.graphics_mode_is_any`, `query.last_input_mode_is_any`, `query.client_memory_tier`, `query.server_memory_tier`는 다른 곳에서 등록.
+
+## ScriptMessagePacket(177) 처리 경로 (2026-12-07)
+
+- 근거 전체: bedrock-json-ui-research `audit/script-message-packet.md`(브랜치 claude/project-thread-1nu2a6, 9442e90).
+- 클라이언트 1.26.65: 패킷 vtable `0x14f0f0b60`, `getId` `0x1443aa3b0`(0xB1), 생성자 `0x1443aa260`, 처리기 스텁 `0x1423a7f70`(오프셋 `0x2c8`), `ClientNetworkHandler` 처리 `0x146bba2a0`, 내장 서버 처리 `0x14228d8f0`, 이벤트 큐 `FUN_142ba4850`, `postClientMessage` 바인딩 `0x14d5e8fb0`, `@minecraft/client` 등록 `0x141638290`, `options.hidden.enable_client_script` `0x14f52fc8f`.
+- BDS 1.26.70.26: 패킷 vtable `0x14db19740`, 처리기 스텁 `0x1414a1900`(오프셋 `0x2f8`), `ServerNetworkHandler` 처리 `0x14135a460`.
