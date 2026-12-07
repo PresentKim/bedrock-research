@@ -13,6 +13,11 @@ sources:
 
 A server **sends resource packs down to the client** during join. The client caches a pack by `UUID + version`, and the server does not resend a pack whose UUID and version the client already has. So if you change the contents but the `manifest.json` version stays the same, the client does not receive the changed pack. Negotiation uses the `ResourcePacksInfo`, `ResourcePackStack` and `ResourcePackClientResponse` packets, and pack data is delivered in `ResourcePackDataInfo` and `ResourcePackChunkData` chunks. BDS handles this stage through the world's pack list (`world_resource_packs.json`) and `texturepack-required`, and custom servers handle it through library settings. The BDS-side settings are in [../basics/pack-delivery-and-encryption.mdx](../basics/pack-delivery-and-encryption.mdx).
 
+`{measured}` Windows 1.26.65 client with BDS 1.26.65.1 on the same PC (2026-12-07, [record](../design/addon-technique-ideas.mdx#15-bds-operation)):
+
+- **Cache key**: joining while changing the same UUID through 1.0.0 A → 1.0.0 B (contents only) → 1.0.1 B → 1.0.0 C (version lowered) → 1.0.0 D (+50 KiB) showed A, A, B, A, A. The client does not redownload even when the size the server announces changes, and each version keeps its own cache, so **lowering the version shows what was first downloaded for that version**. Raise the version for hotfixes and never reuse a version number.
+- **Transfer time (local)**: from `ResourcePackDataInfo` to having everything, 10 MiB took 0.6 s, 50 MiB 2.8 s, and 150 MiB 17.8 s (slower than proportional). Chunks are fixed at 102,400 bytes and the client sends several chunk requests ahead. At 150 MiB a "download resource packs?" confirmation appeared (not at 50 MiB or below). Real networks and CDNs were not measured.
+
 ## gophertunnel delivery settings (MIT)
 
 The gophertunnel `Listener` splits pack data into chunks and sends them. (Source: gophertunnel-repo, minecraft/resource_pack_delivery.go)
