@@ -96,8 +96,8 @@ attacker.spawnParticle("pdi:damage_glyph", pos, vars);
 
 ## 5. 함수 규칙 상세 (커뮤니티 조사 packs-versions 병합)
 
-- 줄바꿈은 LF(CRLF 아님)이고 명령은 `/`로 시작하지 않는다. 어기면 함수가 조용히 나타나지 않는다. bridge.로 만들거나 기존 함수를 복사하면 피할 수 있다. `{커뮤니티 확인}`
-- BP manifest/format이 1.17.0을 넘으면 `#` 주석이 동작하지 않는다는 보고가 있어 1절의 주석 예와 갈린다 `{충돌}`. 로드에 실패한 함수는 목록에 나오지 않으니, 함수가 보이지 않으면 주석을 지워 본다.
+- 명령은 `/`로 시작하지 않는다. `/`로 시작하는 줄이 하나라도 있으면 함수 전체가 로드되지 않고 콘텐츠 로그에 `Function <이름> failed to load correctly with error(s)`와 `Error on line 1: unknown or invalid command '/say' (Commands in functions may not begin with '/')` 경고가 남는다. 줄바꿈은 CRLF여도 된다(로더가 줄 끝 `\r`을 잘라 낸다) `{실측, 코드(바이너리)}`(Windows 1.26.65, 1.26.65.1 역컴파일). "LF가 아니면 함수가 조용히 사라진다"는 옛 보고는 재현되지 않는다.
+- `#` 주석은 팩 버전과 상관없이 동작한다. 1.26.65 함수 로더는 줄마다 앞뒤 공백·탭·`\r`을 잘라 낸 뒤 빈 줄과 `#`로 시작하는 줄을 건너뛰고, 이 처리에 min_engine_version이나 format_version 분기가 없다 `{코드(바이너리)}`(1.26.65.1 역컴파일). Windows 1.26.65에서 `min_engine_version` 1.21.90 BP의 `#` 주석 함수가 실행됐다 `{실측}`. 1.17.0을 넘으면 주석이 동작하지 않는다는 옛 보고는 다른 줄(명령 문법)의 실패였을 가능성이 크다. 로드에 실패한 함수는 목록에 나오지 않으니 콘텐츠 로그의 `Function ... failed to load correctly` 오류를 본다.
 - `Unexpected @a / @e` 오류나 `execute` 파싱 실패는 manifest가 1.19.50 이전 문법으로 파싱되기 때문이다. `"format_version": 2` + `"min_engine_version": [1,19,50]` 이상으로 고치거나 옛 문법을 쓴다. 변환: `execute @a ~ ~ ~ <cmd>` = `execute as @a at @s positioned ~ ~ ~ run <cmd>`, `detect ~ ~ ~ air` = `if block ~ ~ ~ air`.
 - `tick.json`은 `functions/`에 두고 매 틱 실행할 함수를 나열한다. 여러 애드온의 tick.json 함수는 동시에 실행된다. 점수 보유자 플래그로 다른 함수를 조건부 호출하는 `main.mcfunction` 하나를 두는 구성이 권장된다(`execute if score map_1 wiki:q.is_active matches 1 run function maps/map_1/on`). tick.json 대 엔티티 `environment_sensor` 러너의 성능은 보고가 엇갈린다. tick.json 폴링은 이벤트 기반 스크립트보다 느리다.
 - 조건부 체인은 없으니 `execute if/unless`나 스코어보드로 대신한다. `/schedule`은 함수 안에서 쓸 수 있고 `/schedule on_area_loaded`는 청크 로드를 기다린다. 다만 tick 함수에서 부른 mcfunction 안의 `/schedule delay add <function> 60`이 실행되지 않고 같은 명령이 커맨드 블록에서는 동작한 사례가 있다(원인 미확인, 2026-11). `/schedule delay add`로 예약한 함수는 실행자 컨텍스트를 잃어 `@s`가 아무도 가리키지 않는다. 예약 전에 플레이어에게 태그를 붙이고 함수 안에서 `@a[tag=book]`처럼 태그로 대상을 고른다.

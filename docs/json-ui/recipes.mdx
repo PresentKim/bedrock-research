@@ -366,9 +366,16 @@ ITEM|N007제목$$$$$$$$$$$$$$$$$
 
 ```js
 // BP/scripts/encode.js : 바이트 단위로 패딩하는 인코더(한글 3바이트)
-const enc = new TextEncoder();
+function utf8Length(str) {                               // 스크립트 런타임에는 TextEncoder가 없다
+  let bytes = 0;
+  for (const ch of str) {
+    const c = ch.codePointAt(0);
+    bytes += c < 0x80 ? 1 : c < 0x800 ? 2 : c < 0x10000 ? 3 : 4;
+  }
+  return bytes;
+}
 export function pad(str, bytes) {                       // 부족한 바이트를 '$'로 채운다
-  const n = bytes - enc.encode(str).length;
+  const n = bytes - utf8Length(str);
   return str + "$".repeat(Math.max(0, n));
 }
 export function itemRecord(num, title) {                 // [종류 5][번호 4][제목 …]
@@ -382,6 +389,7 @@ export function itemRecord(num, title) {                 // [종류 5][번호 4]
 2. UI는 `'%.5s' * #raw`로 앞 5바이트를 자르고, `#raw - #head5`로 그 부분을 지운 뒤 `'%.4s'`로 다시 4바이트를 잘라 번호를 얻는다. 제목은 앞 9바이트 `#head9`를 지우고 패딩 `$`를 지운다.
 3. `#title_key`에 번호를 이어 붙여 lang 키 `myui.item.N007`을 만든다(TXT 규칙의 lang 키 조립).
 4. 스크립트가 본문에서 `$`와 `|`를 미리 제거하므로 패딩과 구분자가 본문과 섞이지 않는다(HOST-08).
+5. 스크립트 런타임에는 `TextEncoder`가 없어서(`typeof TextEncoder`가 `undefined`) 바이트 수를 코드 포인트로 직접 센다. 이렇게 고친 팩에서 `ITEM|` 레코드만 보이고 제목과 lang 키 번역이 맞게 나왔다 `{실측}`(2026-12-07 Windows 1.26.65).
 
 ---
 

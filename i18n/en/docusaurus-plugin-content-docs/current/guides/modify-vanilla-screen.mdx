@@ -157,7 +157,7 @@ my_hud_pack/
 | Form | How to write | Coexistence with other packs |
 | --- | --- | --- |
 | Property override | Write only the changed properties in a definition with the vanilla name. Example: `{ "progress_text_label": { "shadow": false } }` (Bedrock Wiki example) | For the same property, the pack higher in the world's pack list wins (FILE-21) |
-| Path key | Change only a deep child's properties with `"parent/child": { "property": value }`. Vanilla does not use this syntax (FILE-20) | Same as a property override. If the child does not exist, an error is left in the Content Log (FILE-27) `{unverified, inferred}` |
+| Path key | Change only a deep child's properties with `"parent/child": { "property": value }`. Vanilla does not use this syntax (FILE-20) | Same as a property override. If the child does not exist, the file's other definitions and `modifications` are silently not applied either (FILE-27) `{measured}` |
 | `modifications` operations | Insert, move, replace and remove in `controls` and `bindings` (MOD-14) | Stack in pack order (MOD-13) |
 | Wrapping | Put the vanilla definition into my wrapper's `controls`, like `{ "long_form@server_form.long_form": {} }`, and put the condition on the wrapper (MOD-09) `{working pack}` | The wrapper's condition survives even if another pack replaces that definition wholesale |
 | Redeclaration | Rewrite the screen definition from `@base` at the same path and change `$screen_content` (MOD-11) | Only one side remains against a pack that redeclares the same screen (MOD-12) |
@@ -182,7 +182,7 @@ To insert relative to a control, use `"control_name": "reference_control_name"`;
 - A new file has one `"namespace"`. A reference is `"name@namespace.definition"`, and the namespace is that of the file holding the definition (FILE-05, FILE-06, FILE-07).
 - Do not put dots in control names. In a key without `@`, the part before the dot is read as a namespace (FILE-32).
 - The `operation` name must be exactly one of the 11: `insert_back`, `insert_front`, `insert_after`, `insert_before`, `move_back`, `move_front`, `move_after`, `move_before`, `swap`, `replace`, `remove` (MOD-14, MOD-23).
-- Use `controls` or `bindings` for `array_name`. Results for `variables` split, so do not use it (MOD-03, C-64).
+- `array_name` can be `controls`, `bindings` or `variables`. Variables inserted into `variables` apply both to a definition with its own `variables` array and to one without (MOD-03, MOD-25).
 - `value` is an array of the items to insert (MOD-01).
 - The insert target is the definition that **declares the array directly**. Inserting into an array that is only inherited removes the inherited content wholesale. A definition that has no such array at all is fine (MOD-04).
 - Do not `remove` an inherited child control. All modifications of that file are dropped with no log (MOD-05).
@@ -192,7 +192,7 @@ To insert relative to a control, use `"control_name": "reference_control_name"`;
 - When only changing properties of a vanilla definition, do not write `@` in the key. Writing a different `@base` discards the existing type, factory and bindings (MOD-19) `{code (source)}`.
 - A `$variable` is substituted only when it is the whole value (`"text": "$title"` works, `"Title: $title"` does not, FILE-10). `"$x|default"` is the default used when nothing is passed from above (FILE-09).
 - `ignored` is evaluated once at creation, in the parent scope, and cannot read `#bindings`. To hide by runtime values, use a `#visible` binding (FILE-16, FILE-34, FILE-45).
-- A view binding expression must contain at least one `#property`. Otherwise the whole `bindings` array of that control is discarded (BND-05, BND-42).
+- A view binding expression must contain at least one `#property`. Otherwise that binding is discarded. The other bindings in the same array still work (BND-05, BND-42).
 - `#visible` accepts only JSON booleans. Integers and strings become the default true, so make a boolean with a comparison (BND-27).
 - For an element that already has a `#visible` binding, `remove` that binding with `where`, then insert the original value ANDed with your condition (MOD-07) `{working pack}`.
 - JSON follows jsoncpp rules. Comments work, but trailing commas and unquoted keys are errors, and definitions after the error are dropped (FILE-30, FILE-03).
@@ -206,7 +206,7 @@ To insert relative to a control, use `"control_name": "reference_control_name"`;
 | The vanilla screen content disappears wholesale | Inserted into an array that is only inherited | Insert into the definition that declares the array directly (`root_panel` on the HUD) (MOD-04) |
 | My element does not show and the log has `UI control reference not found` | The new file is not registered in `_ui_defs.json`, or the namespace or definition name differs | Match the registered path and `@namespace.definition` (FILE-01, FILE-06, DBG-34) |
 | The hide condition is ignored and the element always shows | The expression failed (missing operators such as `>=`, `%`), or a non-boolean went into `#visible` | Rewrite with the existing operators (`=`, `<`, `>`, `not`, `and`, `or`, `+`, `-`, `*`, `/`) and make a boolean with a comparison (BND-09, BND-27, EXP-01, EXP-02, EXP-03) |
-| No binding of one control works and the log has `Must define a source property name in the binding!` | One view expression has no `#property` | Put a `#property` into the expression (BND-05, BND-42) |
+| One binding does not work and the log has `Must define a source property name in the binding!` | One view expression has no `#property` | Put a `#property` into the expression (BND-05, BND-42) |
 | My change disappears when another add-on is on | A property override or redeclaration overlapped with another pack | Use only `modifications` without definitions, or wrap (MOD-13, MOD-09, FILE-21) |
 | A vanilla element behaves completely differently (type and bindings gone) | A same-path redeclaration wrote a different `@base` | When only changing properties, drop `@` and write only the vanilla name (MOD-19) |
 | Only the definitions later in the file are missing | A trailing comma or an unquoted key | Fix the JSON (FILE-30) |
@@ -253,4 +253,3 @@ To insert relative to a control, use `"control_name": "reference_control_name"`;
 - [Debugging, verification and version management](../json-ui/debugging-and-versions.mdx#reading-logs): DBG-01, DBG-03, DBG-12, DBG-13, DBG-15, DBG-16, DBG-18, DBG-33, DBG-34, DBG-36
 - [Output checklist](../json-ui/checklist.mdx)
 - [HUD and title channels](../server-ui/hud-and-titles.mdx#2-adding-elements-to-the-hud): another example of adding elements to the HUD
-- [Conflict table](../json-ui/conflicts.mdx): C-64

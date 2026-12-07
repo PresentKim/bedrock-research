@@ -157,7 +157,7 @@ my_hud_pack/
 | 형태 | 쓰는 법 | 다른 팩과 공존 |
 | --- | --- | --- |
 | 속성 덮어쓰기 | 바닐라와 같은 이름 정의에 바꿀 속성만 적는다. 예: `{ "progress_text_label": { "shadow": false } }`(Bedrock Wiki 예) | 같은 속성이면 월드 팩 목록에서 위에 있는 팩이 이긴다(FILE-21) |
-| 경로 키 | `"부모/자식": { "속성": 값 }`으로 깊은 자식의 속성만 바꾼다. 바닐라는 이 문법을 쓰지 않는다(FILE-20) | 속성 덮어쓰기와 같다. 자식이 없으면 Content Log에 오류가 남는다(FILE-27) `{미검증, 추론}` |
+| 경로 키 | `"부모/자식": { "속성": 값 }`으로 깊은 자식의 속성만 바꾼다. 바닐라는 이 문법을 쓰지 않는다(FILE-20) | 속성 덮어쓰기와 같다. 자식이 없으면 로그 없이 그 파일의 다른 정의와 `modifications`까지 적용되지 않는다(FILE-27) `{실측}` |
 | `modifications` 연산 | `controls`, `bindings`에 넣고, 옮기고, 바꾸고, 뺀다(MOD-14) | 팩 순서대로 쌓인다(MOD-13) |
 | 감싸기 | 내 래퍼의 `controls`에 `{ "long_form@server_form.long_form": {} }`처럼 바닐라 정의를 넣고 래퍼에 조건을 건다(MOD-09) `{작동팩}` | 다른 팩이 그 정의를 통째로 바꿔도 래퍼 조건이 남는다 |
 | 재선언 | 화면 정의를 같은 경로에서 `@기반`부터 다시 쓰고 `$screen_content`를 바꾼다(MOD-11) | 같은 화면을 재선언한 팩과는 한쪽만 남는다(MOD-12) |
@@ -182,7 +182,7 @@ my_hud_pack/
 - 새 파일은 `"namespace"`를 하나 가진다. 참조는 `"이름@namespace.정의"`이고 namespace는 정의가 든 파일의 것이다(FILE-05, FILE-06, FILE-07).
 - 컨트롤 이름에 점을 쓰지 않는다. `@`가 없는 키의 점 앞은 namespace로 읽힌다(FILE-32).
 - `operation` 이름은 11개 중 하나와 정확히 같아야 한다: `insert_back`, `insert_front`, `insert_after`, `insert_before`, `move_back`, `move_front`, `move_after`, `move_before`, `swap`, `replace`, `remove`(MOD-14, MOD-23).
-- `array_name`은 `controls`나 `bindings`를 쓴다. `variables`는 결과가 갈리므로 쓰지 않는다(MOD-03, C-64).
+- `array_name`은 `controls`, `bindings`, `variables`를 쓸 수 있다. `variables`에 넣은 변수는 자기 `variables` 배열이 있는 정의에도 없는 정의에도 적용된다(MOD-03, MOD-25).
 - `value`는 넣을 항목의 배열이다(MOD-01).
 - 넣는 대상은 그 배열을 **직접 선언한** 정의다. 상속만 받은 배열에 넣으면 상속 내용이 통째로 사라진다. 원래 그 배열이 없는 정의는 괜찮다(MOD-04).
 - 상속받은 자식 컨트롤을 `remove`하지 않는다. 그 파일의 수정 전체가 로그 없이 빠진다(MOD-05).
@@ -192,7 +192,7 @@ my_hud_pack/
 - 바닐라 정의의 속성만 바꿀 때는 키에 `@`를 적지 않는다. 다른 `@기반`을 적으면 기존 타입, 팩토리, 바인딩이 버려진다(MOD-19) `{코드(소스)}`.
 - `$변수`는 값 전체가 변수일 때만 치환된다(`"text": "$title"`은 되고 `"제목: $title"`은 안 된다, FILE-10). `"$x|default"`는 위에서 넘기지 않았을 때의 기본값이다(FILE-09).
 - `ignored`는 생성 시점에 한 번, 부모 스코프에서 평가되고 `#바인딩`을 읽지 못한다. 런타임 값으로 숨길 때는 `#visible` 바인딩을 쓴다(FILE-16, FILE-34, FILE-45).
-- view 바인딩 식에는 `#속성`이 하나 이상 있어야 한다. 없으면 그 컨트롤의 `bindings` 배열 전체가 버려진다(BND-05, BND-42).
+- view 바인딩 식에는 `#속성`이 하나 이상 있어야 한다. 없으면 그 바인딩이 버려진다. 같은 배열의 다른 바인딩은 동작한다(BND-05, BND-42).
 - `#visible`은 JSON 불리언만 받는다. 정수나 문자열은 기본값 참이 되므로 비교식으로 불리언을 만든다(BND-27).
 - 원래 `#visible` 바인딩이 있는 요소는 그 바인딩을 `where`로 `remove`한 뒤 원래 값과 내 조건을 AND로 다시 넣는다(MOD-07) `{작동팩}`.
 - JSON은 jsoncpp 규칙이다. 주석은 되지만 뒤따르는 쉼표와 따옴표 없는 키는 오류이고, 오류 뒤 정의는 빠진다(FILE-30, FILE-03).
@@ -206,7 +206,7 @@ my_hud_pack/
 | 바닐라 화면 내용이 통째로 사라진다 | 상속만 받은 배열에 insert했다 | 배열을 직접 선언한 정의(HUD는 `root_panel`)에 넣는다(MOD-04) |
 | 내 요소가 안 보이고 로그에 `UI control reference not found` | 새 파일을 `_ui_defs.json`에 등록하지 않았거나 namespace, 정의 이름이 다르다 | 등록 경로와 `@namespace.정의`를 맞춘다(FILE-01, FILE-06, DBG-34) |
 | 숨김 조건이 무시되고 늘 보인다 | 식이 실패했다(없는 연산자 `>=`, `%` 등) 또는 불리언이 아닌 값을 `#visible`에 넣었다 | 있는 연산자(`=`, `<`, `>`, `not`, `and`, `or`, `+`, `-`, `*`, `/`)로 다시 쓰고 비교식으로 불리언을 만든다(BND-09, BND-27, EXP-01, EXP-02, EXP-03) |
-| 한 컨트롤의 바인딩이 전부 안 먹고 로그에 `Must define a source property name in the binding!` | `#속성`이 없는 view 식이 하나 있다 | 식에 `#속성`을 하나 넣는다(BND-05, BND-42) |
+| 바인딩 하나가 안 먹고 로그에 `Must define a source property name in the binding!` | `#속성`이 없는 view 식이 하나 있다 | 식에 `#속성`을 하나 넣는다(BND-05, BND-42) |
 | 다른 애드온과 같이 켜면 내 변경이 사라진다 | 속성 덮어쓰기나 재선언이 다른 팩과 겹쳤다 | 정의 없이 `modifications`만 쓰거나 감싼다(MOD-13, MOD-09, FILE-21) |
 | 바닐라 요소의 동작이 통째로 바뀌었다(타입, 바인딩이 없어짐) | 같은 경로 재선언에 다른 `@기반`을 적었다 | 속성만 바꿀 때는 `@`를 빼고 바닐라 이름만 쓴다(MOD-19) |
 | 파일 뒤쪽 정의만 빠진다 | 뒤따르는 쉼표나 따옴표 없는 키 | JSON을 고친다(FILE-30) |
@@ -253,4 +253,3 @@ my_hud_pack/
 - [디버깅, 검증, 버전 관리](../json-ui/debugging-and-versions.mdx#로그-읽기): DBG-01, DBG-03, DBG-12, DBG-13, DBG-15, DBG-16, DBG-18, DBG-33, DBG-34, DBG-36
 - [결과물 점검표](../json-ui/checklist.mdx)
 - [HUD와 타이틀 채널](../server-ui/hud-and-titles.mdx#2-hud에-요소-추가하기): HUD에 요소를 넣는 다른 예
-- [충돌 판정표](../json-ui/conflicts.mdx): C-64
