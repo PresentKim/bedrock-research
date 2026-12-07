@@ -22,7 +22,8 @@ This page collects techniques that make "things thought impossible" work. The or
 | [Camera that orbits an entity](#2-cameras-that-look-at-or-orbit-an-entity) | Partly works | `follow_orbit` + `attach_to_entity` makes that entity the orbit center. No effect on free or third person cameras |
 | [Per-player screen color](#3-per-player-screen-color-and-lighting) | Works (Vibrant Visuals only) | `@minecraft/server-graphics` gives one player grayscale, a red sky or darker lighting |
 | [Animated item icons](#4-animated-item-icons) | Works | A terrain atlas flipbook block + flat `minecraft:item_visual` geometry. It animates in the hotbar too |
-| [Changing biomes at runtime](#5-what-does-not-work) | Does not work | No command and no script setter. The writing path is editor only |
+| [Particles that fade by camera distance](#5-particles-that-fade-by-camera-distance) | Works | `query.camera_distance_range_lerp(near, far)` in the particle alpha. Same effect as the internal-only `particle_appearance_camera_distance_fade` |
+| [Changing biomes at runtime](#6-what-does-not-work) | Does not work | No command and no script setter. The writing path is editor only |
 
 ## 1. Behavior pack camera splines
 
@@ -222,7 +223,38 @@ function grayscale(player) {
 
 **Use.** Sparkling rare items, blinking quest item icons.
 
-## 5. What does not work
+## 5. Particles that fade by camera distance
+
+**Principle.** The client has a `minecraft:particle_appearance_camera_distance_fade` component that fades particles close to the camera, but it is left out of the pack schema, so JSON cannot use it. Putting the Molang `query.camera_distance_range_lerp(a, b)` in the alpha slot of `minecraft:particle_appearance_tinting` gives the same effect. The query returns 0 when the camera distance is `a` or less, 1 when it is `b` or more, and a linear value in between.
+
+**Evidence** `{code}`: `particle_appearance_camera_distance_fade` is registered at runtime but excluded from the schema, so packs cannot read it. No other hidden particle JSON keys were found.
+
+**Observation** `{measured}` (Windows 1.26.65, default Fancy graphics, no experiment toggle):
+
+| Camera distance (blocks) | 3 or less | 4.5 | 6 | 7.5 | 9 | 10.5 | 12 or more |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Measured opacity | Invisible | 0.22 | 0.33 | 0.56 | 0.67 | 0.88 | Full |
+| Formula `(d-3)/9` | 0 | 0.17 | 0.33 | 0.50 | 0.67 | 0.83 | 1 |
+
+Storing it in a variable in `per_render_expression` and using that in the alpha gave the same result.
+
+**Minimal repro** `{measured}`. On a particle with material `particles_blend` and a white 16x16 texture:
+
+```json
+"minecraft:particle_appearance_tinting": {
+  "color": [1, 0.2, 0.2, "query.camera_distance_range_lerp(3, 12)"]
+}
+```
+
+**Limits.**
+
+- Whether the distance is measured from the emitter or from each particle was not distinguished (tested with one particle per emitter).
+- The reverse, `1 - query.camera_distance_range_lerp(a, b)` to show particles only up close, follows from the formula but was not checked on screen.
+- It uses alpha, so it needs a translucent material such as `particles_blend`. With `particles_alpha` (alpha test) it would likely cut off at a threshold. Not tested.
+
+**Use.** Fog or dust that clears as you approach, signal lights visible only from afar, removing particles that block the first person camera.
+
+## 6. What does not work
 
 - **Changing biomes at runtime** `{measured, code}`: `/fillbiome`, `/setbiome` and `/biome` are all unknown commands. The biome members of `Dimension` are only `getBiome`, `containsBiomes` and `calculateClosestBiomeFromSeed`, all reads. The only writing path is the editor internal API (`Editor::API::EditorScriptInternalAPI::fillBiomes`, `ScriptBiomeFillUtilsInternal`). To change an area's sky and water color during play, use the per-player atmosphere values in section 3 (Vibrant Visuals only) or `/fog`. Biomes painted in the editor beforehand stay in the world (not measured).
 - **Item atlas flipbooks**: they stop at the first frame, as in the table in section 4.
