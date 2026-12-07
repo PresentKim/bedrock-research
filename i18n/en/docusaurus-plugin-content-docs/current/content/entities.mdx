@@ -94,7 +94,7 @@ The responses an event can give are as follows (Source: bedrock-wiki, entity-eve
 - If an entity disappears after raising the format, the cause is an old form such as `"minecraft:fire_immune": true` (content log: `expected an object`). The Blockception VSCode plugin flags old components.
 - As a counter case, there is a report that a mob that did not chase was fixed by adding the `attack` component and changing the format from 1.26 to 1.16. `{single report}`
 - Change `run_command` to `queue_command`. If a component exists only in format 1.16.0, replace it with the Script API.
-- `minecraft:remove_in_peaceful` was added in 1.21.90.20 and dropped from the example in 1.21.90.25 with no changelog entry and gives a schema error. On Windows 1.26.65.1 it was rejected in a format 1.21.90 entity with `this component was found in the input, but is not present in the Schema`, and the name is not in the client code either `{measured, code}`. Whether `is_sheared` really exists is uncertain. `{unverified}`
+- `minecraft:remove_in_peaceful` was added in 1.21.90.20 and dropped from the example in 1.21.90.25 with no changelog entry and gives a schema error. On Windows 1.26.65.1 it was rejected in a format 1.21.90 entity with `this component was found in the input, but is not present in the Schema`, and the name is not in the client code either `{measured, code}`. `is_sheared` exists: the 1.26.65 client registers both the entity component `minecraft:is_sheared` and the Molang query `query.is_sheared` `{code (binary)}` (1.26.65.1 decompiled).
 - Molang cannot be used in most component values. They accept only constants, strings are parsed as 0.0, and putting `query.scoreboard` in `minecraft:health.max` kills the entity. To change values, use component groups. Molang expressions cannot be used in filter `value` either.
 - `minecraft:scale` is an object: `{ "value": 0.5 }`.
 - Wrongly writing a component that should be an object, such as `"minecraft:burns_in_daylight": true`, can make the entity disappear with no content log error (no spawn egg and cannot be summoned). It was fixed by changing to `{}`. `{single report}`
@@ -122,7 +122,7 @@ The responses an event can give are as follows (Source: bedrock-wiki, entity-eve
 
 - There is one `runtime_identifier` per entity, and the hardcoded behaviors tied to it (panda eating, parrot dismounting a shoulder, zombie/skeleton undead handling, phantom ignoring spawn rules) cannot be mixed. `minecraft:copper_golem` was suggested as a candidate with little hardcoded behavior. `{unverified}`
 - Even if you add `runtime_identifier`, mobs already spawned keep old data, so kill them and spawn again. Experienced members recommend not using it if possible.
-- For immunity to slowing blocks such as cobwebs, one answer says the entity component `minecraft:block_movement_slowdown_immunity` (26.50 schema, used by spider.json in bedrock-samples) replaces `runtime_identifier`; another says it does not work yet (MCPE-244598). `{conflict}`
+- For immunity to slowing blocks such as cobwebs, one answer says the entity component `minecraft:block_movement_slowdown_immunity` (26.50 schema, used by spider.json in bedrock-samples) replaces `runtime_identifier`; another says it does not work yet (MCPE-244598). The component itself is registered in the 1.26.65 client `{code (binary)}`. Whether cobweb slowdown actually goes away was not checked in game `{conflict}`
 - A goat runtime ID clone did not spawn on snowy peaks, and removing the runtime ID loses ramming and horn drops. There is a report that the guardian's attack, eye animation and spawning are also hardcoded.
 - Using the `armor_stand` runtime ID on a decorative entity removes the hit sound and the red hit effect.
 
@@ -487,7 +487,7 @@ proj.shoot({ x: v.x * 1.5, y: v.y * 1.5, z: v.z * 1.5 });
 
 ### Inventory
 
-- Size `{conflict}`: there is a report of a max of 256 slots, but with `inventory_size: 54` in `container_type: container` only 27 cells showed. The entity inventory UI shows at most 27 cells, and a chest UI needs a custom screen. To exceed 27, raise `inventory_size` and add cells to the JSON UI. The player inventory size cannot be changed.
+- Size: `inventory_size` is an integer and defaults to 5 when left out. The component parser of the 1.26.65 client has no code that clamps it to a maximum `{code (binary)}` (1.26.65.1 decompiled). The report of a maximum of 256 is not backed by this parser. With `inventory_size: 54` in `container_type: container` only 27 cells showed, which is a UI limit. The entity inventory UI shows at most 27 cells, and a chest UI needs a custom screen. To exceed 27, raise `inventory_size` and add cells to the JSON UI. The player inventory size cannot be changed.
 - `container_type` is required. `behavior.pickup_items` works only with a type other than "none" (for example `inventory`) and otherwise fails silently. `behavior.equip_item` and `minecraft:shareables` also need `inventory`. Flying-pattern mobs such as bees/bats/ghasts cannot pick up items well.
 - `private: true` makes the inventory not viewable.
 - For picking up items, configure the options of `behavior.pickup_items`, inventory and `behavior.equip_item` together, and decide items to exclude with `excluded_items` (query filters possible).
