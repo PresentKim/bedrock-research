@@ -35,6 +35,9 @@ sources:
 | 샘플러 `textureWrap: Repeat`로 엔티티 UV 타일링 | 불가(이 구성) | `uv_size`를 텍스처의 4배로 줘도 반복되지 않았다. |
 | JSON UI 애니메이션 `end_event`로 도는 시계 | 부분 가능 | `destroy_at_end`는 자기 이름일 때만 지운다. `end_event`로 토글을 뒤집는 시계는 동작하지 않았다. |
 | `/title times` 값을 JSON UI 숫자로 쓰기 | 부분 가능 | 애니메이션 `duration`에는 쓰이고, `size`와 글에는 못 쓴다. |
+| 클라이언트 글로벌 팩과 서버 팩 함께 쓰기 | 조건부 가능 | `texturepack-required=false` 서버에서만 글로벌 팩이 서버 팩 아래에 붙는다. `true`면 통째로 빠진다. |
+| 장수명 파티클을 개인 표식으로 | 가능(세션 한정) | `max_lifetime`만큼 남고 멀리 갔다 와도 남지만, 차원 이동과 재접속에서 사라진다. |
+| `tick_world` 엔티티로 영역 돌리기 | 가능 | 블록 틱, 작물 랜덤 틱, 호퍼가 `/tickingarea`와 같이 돈다. |
 
 ## 3. Script API와 엔티티 이벤트
 
@@ -142,6 +145,31 @@ HUD 제목 팩토리가 만든 컨트롤에서 잰 결과다.
 - `size: ["($title_stay_time * 50)px", 6]`은 폭 0, `["$title_stay_time", 6]`은 `Dangling number (no % or px in Size)`.
 - 라벨 `text: "$title_stay_time"`은 `JSON UI parse failure - expected a string.`이고 문자열 더하기는 숫자 자리가 빈 글이다. 세 변수는 숫자형이라 크기나 글로 바로 바꿀 수 없다.
 
-## 8. 아직 남은 것
+## 8. 서버와 월드
+
+### 8.1 클라이언트 글로벌 팩과 서버 팩 (조건부 가능)
+
+- 구성: 같은 PC의 BDS 1.26.65.1에 서버 리소스 팩(`stone.png` 빨강, HUD 라벨 `SERVER HUD`)을 올리고, 클라이언트 글로벌 리소스 팩(같은 `stone.png` 파랑, 서버 팩에 없는 `dirt.png` 초록, HUD 라벨 `LOCAL HUD`)을 켰다. 두 HUD 수정은 같은 `ui/hud_screen.json`에서 이름이 다른 컨트롤을 넣는다.
+- `texturepack-required=true`: 돌 빨강, 흙 바닐라, `SERVER HUD`만 보였다. 서버 팩과 겹치지 않는 파일도 바닐라라서 **글로벌 팩이 팩 스택에서 통째로 빠진다.**
+- `texturepack-required=false`: 돌 빨강, 흙 초록, 두 HUD 라벨이 함께 보였다. 글로벌 팩은 서버 팩 아래에 붙고, 같은 파일은 서버 팩이, 서버에 없는 파일은 글로벌 팩이 쓰이며, JSON UI `modifications`는 둘 다 적용된다.
+- 1.26.65 클라이언트는 주소 접속에 NetherNet만 쓴다. BDS를 `transport=raknet`으로 띄우면 시작 때 `NetherNet is the only supported transport type`가 남는다.
+
+### 8.2 장수명 파티클 표식 (가능, 세션 한정)
+
+`player.spawnParticle`로 `max_lifetime` 60, 600, 3600초인 정지 빌보드 파티클을 찍었다. 60초짜리는 68초에, 600초짜리는 610초에 없었고(560초에는 있음) 3600초짜리는 남았다. 80블록, 310블록 밖에 갔다 와도 그대로였다. 네더에 갔다 오거나 세계에 다시 들어오면 모두 사라졌다. 한 플레이어에게만 보이는 표식을 한 세션, 한 차원 안에서는 수명만큼 유지할 수 있고, 차원 이동과 재접속 뒤에는 스크립트가 다시 찍어야 한다.
+
+### 8.3 `tick_world` 엔티티 영역 (가능)
+
+`tick_world {radius: 2, never_despawn: true, distance_to_players: 0}` 엔티티를 둔 영역, `/tickingarea add circle ... 2` 영역, 아무것도 없는 영역에 같은 장치를 만들고(`randomtickspeed` 100) 멀리서 약 2분 기다렸다.
+
+| 항목 | `tick_world` 엔티티 | `/tickingarea` | 없음 |
+| --- | --- | --- | --- |
+| 커스텀 블록 `minecraft:tick` 카운터 | 144 | 134 | 2 |
+| 밀 성장 단계 | 7 | 7 | 0 |
+| 호퍼(조약돌 64개) | 모두 옮김 | 모두 옮김 | 멈춤 |
+
+블록 틱, 작물, 호퍼는 두 방식이 같았다. 두 영역의 소는 사라졌는데 원인은 확인하지 않았다. 로드되지 않은 청크에는 `/summon`이 `commands.summon.failed`로 실패하므로 엔티티는 청크를 연 뒤 만든다.
+
+## 9. 아직 남은 것
 
 나머지 아이디어(서버 운영, 팩 배포, 파티클, 스크립트 런타임 기능 등)는 실측 중이고, 결과가 나오면 이 페이지에 더한다.

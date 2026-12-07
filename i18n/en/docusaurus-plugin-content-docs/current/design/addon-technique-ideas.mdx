@@ -35,6 +35,9 @@ This is a record of "does this work too?" ideas that had no answer in the wiki o
 | Entity UV tiling with sampler `textureWrap: Repeat` | Does not work (this setup) | Giving `uv_size` four times the texture did not repeat it. |
 | A clock driven by JSON UI animation `end_event` | Partly works | `destroy_at_end` removes only its own name. A clock that flips a toggle with `end_event` did not work. |
 | Using `/title times` values as JSON UI numbers | Partly works | Usable for animation `duration`, not for `size` or text. |
+| Using client global packs together with server packs | Works conditionally | Only on a `texturepack-required=false` server do global packs attach below the server packs. With `true` they are dropped entirely. |
+| Long-lived particles as personal markers | Works (session only) | They last for `max_lifetime` and survive travelling far away, but vanish on dimension change and rejoin. |
+| Keeping an area running with a `tick_world` entity | Works | Block ticks, crop random ticks, and hoppers run as with `/tickingarea`. |
 
 ## 3. Script API and entity events
 
@@ -142,6 +145,31 @@ Measured in controls made by the HUD title factory.
 - `size: ["($title_stay_time * 50)px", 6]` gave width 0, and `["$title_stay_time", 6]` gave `Dangling number (no % or px in Size)`.
 - Label `text: "$title_stay_time"` gives `JSON UI parse failure - expected a string.`, and string concatenation leaves the number part empty. The three variables are numbers, so they cannot be turned directly into size or text.
 
-## 8. What remains
+## 8. Server and world
+
+### 8.1 Client global packs and server packs (works conditionally)
+
+- Setup: a server resource pack (`stone.png` red, HUD label `SERVER HUD`) on BDS 1.26.65.1 on the same PC, with a client global resource pack turned on (the same `stone.png` blue, a `dirt.png` green that the server pack lacks, HUD label `LOCAL HUD`). Both HUD edits add differently named controls in the same `ui/hud_screen.json`.
+- `texturepack-required=true`: red stone, vanilla dirt, and only `SERVER HUD` showed. Even files that do not overlap with the server pack were vanilla, so **global packs are dropped from the pack stack entirely.**
+- `texturepack-required=false`: red stone, green dirt, and both HUD labels showed. Global packs attach below the server packs; for the same file the server pack is used, for files the server lacks the global pack is used, and JSON UI `modifications` from both apply.
+- The 1.26.65 client uses only NetherNet for address connections. Starting BDS with `transport=raknet` logs `NetherNet is the only supported transport type` at startup.
+
+### 8.2 Long-lived particle markers (works, session only)
+
+Stationary billboard particles with `max_lifetime` 60, 600, and 3600 seconds were spawned with `player.spawnParticle`. The 60-second one was gone at 68 seconds, the 600-second one was gone at 610 seconds (present at 560), and the 3600-second one remained. They stayed after travelling 80 and 310 blocks away and back. All of them vanished after a round trip to the Nether or after rejoining the world. A marker visible to only one player can last its lifetime within one session and one dimension, and the script must spawn it again after a dimension change or rejoin.
+
+### 8.3 `tick_world` entity areas (works)
+
+The same setup was built in an area with a `tick_world {radius: 2, never_despawn: true, distance_to_players: 0}` entity, a `/tickingarea add circle ... 2` area, and an area with nothing (`randomtickspeed` 100), and the player waited about 2 minutes far away.
+
+| Item | `tick_world` entity | `/tickingarea` | Nothing |
+| --- | --- | --- | --- |
+| Custom block `minecraft:tick` counter | 144 | 134 | 2 |
+| Wheat growth stage | 7 | 7 | 0 |
+| Hopper (64 cobblestone) | Moved all | Moved all | Stopped |
+
+Block ticks, crops, and hoppers behaved the same in both. The cows in both areas disappeared, and the cause was not checked. `/summon` into an unloaded chunk fails with `commands.summon.failed`, so create the entity after opening the chunk.
+
+## 9. What remains
 
 The remaining ideas (server operation, pack delivery, particles, script runtime features, etc.) are being measured, and results will be added to this page.
