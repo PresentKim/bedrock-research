@@ -226,3 +226,12 @@
 - `texture_file_system` 값 표 `0x14efff550`({포인터, 길이} 8쌍), 기본값 `InUserPackage`를 쓰는 곳은 컨트롤 파서 `0x141c6c8e0`의 `0x141c7696c`. `RawPath` 참조 `0x145173b00`, `0x145173fb0`, `0x145174350`. 각 값의 루트 폴더 매핑은 따라가지 않았다.
 - 함수 로더 `0x14856cb80`(사이트 반영은 위키 정리 PR 쪽에서 다룬다): BOM 비교 `0x14f50d824`, 줄 나누기 `0x1403e9b30`, 앞뒤 자르기 `0x1403e6fa0`, 명령 이름 찾기 `0x14558af20`.
 - jsoncpp 계열: 파싱 `0x14e947d10`, 진입점 `0x14e9449f0`(호출 135곳), `0x14e944aa0`(49곳), `0x14e944b30`(15곳), 토크나이저 `0x14e945700`, 객체 읽기 `0x14e945e40`, 멤버 넣기 `0x14e935ac0`(insert_or_assign), strictRoot 플래그 `+0xb9`, BOM 비교 전역 `0x15230b018`(런타임에 채워짐). rapidjson 계열 오류 문구 `Missing a comma or '}' after an object member.`, `The document root must not be followed by other values.`가 따로 있다.
+
+## 애드온 기술 아이디어 리버싱 2차 (2026-12-07)
+
+짝: `docs/scripting/commands.mdx` 등록 필드 표 아래, `docs/scripting/dynamic-properties-and-storage.mdx` 크기 제한, `docs/content/loot-and-trading.mdx` 프로퍼티 조건, `docs/server/server-software.mdx` 기타 속성. 원 기록 `audit/ideas-results-reverse.md`(IS-10, IS-05, IE-14, IP-03).
+
+- 커스텀 커맨드 등록 `0x14bd7a310`: 필수+선택 벡터 길이(원소 0x50바이트) 합이 9 미만인지 비교, 오류 문구 `0x14f81c9df`.
+- DP 검사 `0x143d221b0`: 키와 문자열 값 모두 `std::string` 길이 `< 0x8000`. 정의된 최대 길이 `0x143d22060`, 합계 한도 `0x143d22f50`.
+- 루트 조건 팩토리 `0x14bc52ef0`, `int_property` 생성 `0x147bd5f20`, 평가 `0x147bd6170`(같음 비교), 공통 엔티티 찾기 `0x147bd5df0`(컨텍스트 `+0x10`, 프로퍼티 컴포넌트 해시 `0x86e1f2b7`).
+- BDS 메모리 watchdog 기본값은 BDS 1.26.70.26 `server.properties` 주석이다(BDS 바이너리는 분석하지 않음).
