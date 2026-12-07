@@ -170,6 +170,45 @@ The same setup was built in an area with a `tick_world {radius: 2, never_despawn
 
 Block ticks, crops, and hoppers behaved the same in both. The cows in both areas disappeared, and the cause was not checked. `/summon` into an unloaded chunk fails with `commands.summon.failed`, so create the entity after opening the chunk.
 
-## 9. What remains
+## 9. Script runtime
+
+Windows 1.26.65, 2026-12-07, with several tests in one pack run through `/scriptevent`. The manifest asked for `@minecraft/server` 2.0.0, but the runtime was promoted to 2.11.0 (`promoted [@minecraft/server] from [2.0.0] to [2.11.0]`).
+
+### 9.1 JS features and web globals
+
+| Kind | Result |
+| --- | --- |
+| Missing | `setTimeout`, `setInterval`, `queueMicrotask`, `structuredClone`, `URL`, `performance`, `crypto`, `TextEncoder`/`TextDecoder`, `AbortController`, `atob`/`btoa`, `fetch`, `Intl`, `eval`, `Array.fromAsync`, `Iterator`, `Atomics`, the regex `v` flag. `new Function` gives `Function from string is not supported` |
+| Present | `toSorted`, `toReversed`, `with`, `at`, `findLast`, `Object.groupBy`, `Map.groupBy`, `Object.hasOwn`, `replaceAll`, `isWellFormed`, `Promise.withResolvers`, `WeakRef`, `FinalizationRegistry`, `BigInt`, `Proxy`, `Error` `cause` |
+| Regex | Lookbehind, named groups, `\p{Script=Hangul}`, and the `s`, `d`, `y` flags work |
+| Syntax | Top-level `await`, `async function*` and `for await`, private fields and `#x in obj`, static blocks, `??=`, numeric separators, a first-line `#!` work. `import.meta` is `{}` |
+| Locale | `"가".localeCompare("나")` is a code unit difference (-1176), `"i".toLocaleUpperCase("tr")` is `"I"`. There is no locale handling |
+
+- The runtime API surface (559 exports) matched bedrock-samples' `server-bindings_2.11.0.json`. The only runtime-only member is `BlockLocationIterator.prototype.next`. The engine-only `Object.__getClass(world)` returns `"World"`, and `'a"b'.__quote()` returns `"a\"b"`.
+- The same entity is the same wrapper (`===`) wherever it is obtained. After `remove()`, `WeakRef` was emptied within 10 ticks, but `FinalizationRegistry` callbacks did not arrive for over 40 minutes.
+- When one subscriber throws, other subscribers, the next `runInterval` run, and other scheduled callbacks still run. Unhandled rejections are logged as `Unhandled promise rejection` errors.
+- A catastrophic backtracking regex (`/(a+)+$/`, n=26) ran for over 8 seconds and finished, leaving only a `[Watchdog] Spike` warning. The script is not cut off.
+- Module paths: an omitted extension and `//` are the same module; `..`, query strings, different case, and folder imports fail. A `.mjs` entry is rejected.
+
+### 9.2 DP, custom command, and scriptevent limits
+
+| Item | Result |
+| --- | --- |
+| DP string | 32,767 UTF-8 bytes (32,767 ASCII characters, 16,383 `é`, 10,922 Korean, 8,191 emoji). Lone surrogates survive a rejoin. A value containing NUL reads back as an empty string |
+| DP number, Vector3 | Lossless double (`2**53+2`, `5e-324`, `-0`). `NaN` and `Infinity` give `Native variant type conversion failed`. Vector3 is rounded to float32 |
+| DP key | Empty string, `__proto__`, Korean, spaces, up to 32,767 characters. 40,000 gives `Argument max: 32767` |
+| Custom command parameters | Up to 8. 9 gives `has '9' parameters, the limit is '8'.` A change after `/reload` gives `cannot change parameters ... during reload.` |
+| Custom command enum | 10,000 values register and can be called. Values with spaces, Korean, uppercase, `:`, `-`, and the empty string work |
+| Custom command name | A name with uppercase registers but cannot be called. `ns:a:b` gives a namespace mismatch error |
+| Custom command description | Up to 1,000 characters. **From 1,001 characters joining the world fails** (`InitialConnection-90`) |
+| `system.sendScriptEvent` | Up to 1 MiB, delivered on the same tick |
+| `/scriptevent` command path | Fails from about 2,048 characters |
+| scriptevent characters | Both paths cut at NUL. Newlines, `§`, quotes, and backslashes are kept |
+| Entity tags | No block up to 3,000, length 255. A tag containing `"` cannot be matched by a selector |
+| `nameTag` | Reads back unchanged up to 70,000 characters |
+| Fake participant names | Up to 4,096 characters |
+| `/tick` | Not in the 1.26.65 release (syntax error) |
+
+## 10. What remains
 
 The remaining ideas (server operation, pack delivery, particles, script runtime features, etc.) are being measured, and results will be added to this page.
