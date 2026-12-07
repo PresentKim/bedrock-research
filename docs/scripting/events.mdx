@@ -3,6 +3,7 @@ title: "이벤트와 전투"
 description: "world/system 이벤트 구독 규칙, 개명된 이벤트, 입장·상호작용·아이템·전투 이벤트와 entityHurt, 넉백"
 sidebar_position: 3
 sources:
+  - npm-minecraft-server
   - private-research
   - ms-learn
   - bedrock-samples
@@ -158,7 +159,7 @@ system.afterEvents.scriptEventReceive.subscribe((ev) => {
 - **차징 취소**: `world.beforeEvents.itemUse`로 활 발사 취소 가능, `afterEvents.itemStartUse`는 불가. 빈 `world.beforeEvents.itemUse` 리스너만 등록해도 번들 드롭/우클릭이 깨지는 버그(MCPE-222669; 2026-08, 2026-10 재보고). 먹기 취소 API 없음(슬롯 전환/장비 제거 트릭은 desync·삭제 위험).
 - **쇠뇌**: 전용 이벤트 없음, 장전 상태(`minecraft:charged_item`) 비공개. 완료 사용 시 "장전됨"을 기록하고 다음 사용을 발사로 간주(아이템 DP는 슬롯에 되돌려 써야 유지). shooter/throwable 컴포넌트는 스크립트에 비공개.
 - **커스텀 아이템 컴포넌트 `onUse`가 엔티티 조준 시 멈춤**(26.20 이후, `minecraft:interact_button`이 있을 때). 해결: 해당 컴포넌트 제거.
-- **오프핸드(26.70.26 프리뷰 실험)**: `player.selectedSlotIndex`는 여전히 0-8이고 오프핸드는 컨테이너 슬롯이 아니라 장비 슬롯이다(equippable의 `EquipmentSlot.Offhand`). 아이템 사용 이벤트, 아이템 커스텀 컴포넌트, `playerSwing`에는 어느 손을 썼는지 알려 주는 속성이 없다. 사용한 아이템이 주손에 있다고 가정하고 주손이나 `selectedSlotIndex` 슬롯에 되돌려 쓰는 스크립트는 아이템이 오프핸드에 있을 때 아이템을 복제할 수 있다. 27.0.20 프리뷰는 Entity에 `getItemInHand()`, `setItemInHand()`와 `Hand` 열거형을, 커스텀 컴포넌트 이벤트에 손을 알려 주는 속성(`handSlot` 류)을 더했다. 정확한 시그니처는 확인하지 않았다 `{미검증}`.
+- **오프핸드(26.70.26 프리뷰 실험)**: `player.selectedSlotIndex`는 여전히 0-8이고 오프핸드는 컨테이너 슬롯이 아니라 장비 슬롯이다(equippable의 `EquipmentSlot.Offhand`). 아이템 사용 이벤트, 아이템 커스텀 컴포넌트, `playerSwing`에는 어느 손을 썼는지 알려 주는 속성이 없다. 사용한 아이템이 주손에 있다고 가정하고 주손이나 `selectedSlotIndex` 슬롯에 되돌려 쓰는 스크립트는 아이템이 오프핸드에 있을 때 아이템을 복제할 수 있다. 27.0.20 프리뷰의 beta(2.14.0-beta)는 Entity에 `getItemInHandSlot(handSlot: HandSlot): ItemStack | undefined`와 `setItemInHandSlot(handSlot: HandSlot, itemStack?: ItemStack): void`, 열거형 `HandSlot`(`Mainhand`, `Offhand`)을 더했다. `handSlot: HandSlot` 속성은 `ItemComponentUseEvent`, `ItemComponentUseOnEvent`, `ItemStartUseAfterEvent`, `ItemStopUseAfterEvent`, `ItemCompleteUseAfterEvent`, `ItemReleaseUseAfterEvent`, `BlockComponentPlayerInteractEvent`, `BlockComponentPlayerPlaceBeforeEvent`에 있다 `{코드}`(출처: npm-minecraft-server 타입 정의).
 
 #### 입력과 클릭 감지
 
@@ -166,7 +167,7 @@ system.afterEvents.scriptEventReceive.subscribe((ev) => {
 - **`player.inputInfo`**: `getButtonState(InputButton.Jump) === ButtonState.Pressed`, `getMovementVector()`(Vector2 x,y; 입력 권한으로 이동을 막아도 갱신되므로 드론/탈것 조작에 유용), `lastInputModeUsed`.
 - **상태 속성**: `isSneaking`, `isSprinting`(읽기 전용, 이동 비활성 시 무용), `isJumping`(비계 오르기 중 true), `isOnGround`, `isFalling`, `isClimbing`(사다리만), `isInWater`, `isGliding`(읽기 전용), `isSleeping`. 웅크림 이벤트는 `entityStartSneaking`만(~2026-05 추가, stop 없음)이라 매 틱 폴링도 충분히 싸다. 수면 시작 이벤트 없음(`isSleeping` 폴링).
 - **점프 감지(자동 점프 포함)**: 한 `runInterval`에서 `isJumping`, `!isOnGround && !isInWater && !isClimbing`, 수직 속도 좁은 범위(비계 Y 속도 `0.15000152587890625`; float은 `===` 금지), 지면 복귀 시 캐시 리셋. 넉백(방패, 낚싯대, 급류, 슬라임)은 오탐 가능. 수동 점프만이면 `playerButtonInput`.
-- **스윙/좌클릭**: `world.afterEvents.playerSwingStart`(`player`, `heldItemStack`, `swingSource`: Attack/Build/Drop 등, `EntitySwingSource`)로 허공 펀치 감지. 2025-12~2026-02엔 beta 전용(stable 1.9.0에선 undefined), 2026-04 무렵 안정 API로 사용됨(`{미검증}` 시점). 상호작용 포함 모든 스윙에 발생, 약 6 cps로 제한(CPS 계산엔 `entityHitEntity`가 정확), 모바일은 블록/엔티티를 치지 않으면 스윙이 없음(새 터치 스킴의 공격 버튼은 동작). 실제 팔 스윙에 맞춰 발생하므로 스윙 간격 동안의 클릭은 놓치고, 1틱 일찍 올 수 있다. enum 값은 `EntitySwingSource.Attack`(대문자). `minecraft:piercing_weapon` 아이템도 이 이벤트를 발생시킨다. 취소할 before 이벤트 없음. 스윙 애니메이션 강제 실행 API는 없다는 보고와 `Player.swing()`이 있다는 단일 보고가 엇갈린다 `{충돌}`. 블록 정보가 없어 모바일에서 레이캐스트가 빗나가면 `playerStartBreakingBlock` 사용. 초기에 `playerSwing`(2025-12)이라는 이름도 언급됨.
+- **스윙/좌클릭**: `world.afterEvents.playerSwingStart`(`player`, `heldItemStack`, `swingSource`: Attack/Build/Drop 등, `EntitySwingSource`)로 허공 펀치 감지. stable `@minecraft/server` 2.5.0(1.26.0, 2026-02-10 게시)부터 있다 `{코드}`(출처: npm-minecraft-server 타입 정의). 그 전에는 beta 전용이었다(stable 1.9.0에선 undefined). 상호작용 포함 모든 스윙에 발생, 약 6 cps로 제한(CPS 계산엔 `entityHitEntity`가 정확), 모바일은 블록/엔티티를 치지 않으면 스윙이 없음(새 터치 스킴의 공격 버튼은 동작). 실제 팔 스윙에 맞춰 발생하므로 스윙 간격 동안의 클릭은 놓치고, 1틱 일찍 올 수 있다. enum 값은 `EntitySwingSource.Attack`(대문자). `minecraft:piercing_weapon` 아이템도 이 이벤트를 발생시킨다. 취소할 before 이벤트 없음. 스윙 애니메이션을 강제로 실행하는 API는 없다. stable 2.11.0과 27.0 프리뷰의 2.14.0-beta 타입 어디에도 `swing()` 메서드가 없다 `{코드}`(출처: npm-minecraft-server 타입 정의). 블록 정보가 없어 모바일에서 레이캐스트가 빗나가면 `playerStartBreakingBlock` 사용. 초기에 `playerSwing`(2025-12)이라는 이름도 언급됨.
 - **모바일 허공 좌클릭**: 창(spear) 아이템 컴포넌트를 쓴 아이템으로 감지한다. 26.50에서는 동작했고 26.60에서는 버그가 있다는 보고다 `{단일 보고}`.
 - **26.60 이후 허공 좌클릭**: 스크립트 스윙 이벤트로 잘 감지된다는 보고와, 모바일에서는 애니메이션 컨트롤러만 동작하고 PC에서도 클릭이 자주 잡히지 않는다는 보고가 엇갈린다 `{충돌}`.
 - **우클릭 허공(빈손)**: 감지 불가(블록·엔티티·아이템 대상 필요). 우회: 스윙 시 임시 아이템 지급 후 그 `itemUse`. 좌클릭 유지 시간: API 없음(player.json + 애니메이션 컨트롤러로만). 가운데 클릭·커스텀 키가 없으니 PC 키보드 단축키에 `/scriptevent shortcut:a` 바인딩(PC 전용) 또는 커스텀 커맨드, 모바일은 HUD 버튼(PC에선 못 누름, 액션 폼을 깨뜨리는 불안정 보고).
@@ -194,7 +195,7 @@ system.afterEvents.scriptEventReceive.subscribe((ev) => {
 - **`entitySpawn`**: 스크립트 스폰에도 발생(스폰 직후 설정한 nameTag가 핸들러에서 아직 안 보일 수 있으니 무한 스폰 루프 가드). `initializationCause === EntityInitializationCause.Transformed`로 좀비 주민 치료 결과 획득(`minecraft:entity_transformed` 트리거보다 나음). `Loaded` cause는 동작하지 않으니 `entityLoad`를 쓴다(스폰 시엔 미발생). 마을 주민/골렘 "Event", 플레이어 제작 눈골렘/위더 "Spawned". 낚시찌를 `entitySpawn`에서 제거해 낚시를 막거나 스포너 몹에 이름을 붙이는 데 쓴다. 불화살로 점화돼 생긴 TNT 엔티티에는 `entitySpawn`이 발생하지 않았다는 미해결 보고가 있다.
 - **`afterEvents.pistonActivate`**: `isExpanding`(false=수축), `block`은 피스톤. `getAttachedBlocksLocations()`는 `runTimeout` 전에 호출, 이동 중 블록은 `moving_block`이라 ~2틱 후 facing 방향 오프셋으로 실제 위치 계산(facing_direction 인덱스 [down, up, south(+z), north(-z), east(+x), west(-x)]). `getAttachedBlocks()`는 `moving_block`/피스톤 팔을 반환. before 이벤트는 제거됐고 슬라임/모래 등 때문에 클레임 보호가 불완전(피스톤 비활성화한 서버도).
 - **폭발**: `explosion` before는 after를 확장(`getImpactedBlocks()`, before에 `setImpactedBlocks`), 위치는 없음(소스 엔티티 위치 또는 블록 무게중심 사용), 블록 목록이 빌 수 있다. 메서드 구조분해 금지. 윈드차지 폭발도 폭발 데미지로 처리. `ExplosionBeforeEvent`는 영향 블록이 정해지기 전에 발생하고, 프리뷰에 폭발 위치 속성이 보였다는 보고가 있다 `{단일 보고}`. 실제 원점(윈드차지는 명중 면 법선으로 0.25 밖, TNT는 발 위 0.06125)은 `{미검증}`. `blockExplode` after의 `event.block`은 이미 공기이므로 이벤트의 퍼뮤테이션 속성으로 원래 타입을 읽는다.
-- **버튼, 탑승**: `world.afterEvents.buttonPush`는 `source`와 `block`을 준다. `world.afterEvents.entityMount`로 몹 탑승을 막았다는 단일 보고가 아래 "탑승 이벤트 없음"과 엇갈린다 `{충돌}`.
+- **버튼, 탑승**: `world.afterEvents.buttonPush`는 `source`와 `block`을 준다. 탑승 이벤트는 없다. `entityMount`라는 이벤트는 stable 2.11.0에도 2.14.0-beta에도 없으므로 그것으로 탑승을 막았다는 단일 보고는 틀렸다 `{코드}`(출처: npm-minecraft-server 타입 정의).
 - **효과**: `effectAdd`(before/after) `{entity, effectType}`: before의 `effectType`은 typeId가 아닌 현지화된 표시 문자열("Mining Fatigue"), 이미 걸린 효과 재추가 시 미발생, `removeEffect` 후 `Effect` 인스턴스 무효, before 안에서 `EffectTypes.get()`은 throw. 마녀 물약 감지에 사용. 독 같은 효과에 맞춰 동작하려면 `world.afterEvents.effectAdd`에서 효과의 피해 주기에 맞춘 `system.runInterval`을 돌리고 효과가 사라지면 해제한다. 바닐라 독을 다른 효과로 바꾸면 그 효과를 확인하는 다른 애드온과 호환이 깨지므로, 대안으로 `magic` 피해를 취소하고 직접 다시 구현한다.
 - **체력/회복**: `world.afterEvents.entityHealthChanged`(oldValue/newValue; 저체력 효과에 인터벌보다 나음), `entityHeal` before/after(2025-12 프리뷰; before 취소는 2.8.0-beta 기준 beta 전용; `EntityHealCause`/`HealReason` `SelfHeal`, `TotemOfUndying`은 26.20.23-24).
 - **차원/날씨/기타**: `playerDimensionChange`(after만, 포털 차단 불가; 되돌릴 땐 `fromLocation`보다 기본 스폰), `weatherChange`(dimension 문자열이 `overworld`/`Overworld`로 대소문자가 불일치하므로 `DimensionTypes.get(id)?.typeId`나 정규화), `pressurePlatePush`(`source`, before 없음, 이미 서 있는 판에 두 번째 플레이어는 미발생), `afterPlayerUseNameTag`(프리뷰 2026-03), `EntityUpgradeAfterEvent`(엔티티 버저닝 `https://learn.microsoft.com/en-us/minecraft/creator/documents/entity-versioning`), `packSettingChange`(커스텀 팩 설정, 실험), `system.beforeEvents.shutdown`.
@@ -202,7 +203,7 @@ system.afterEvents.scriptEventReceive.subscribe((ev) => {
 
 #### 존재하지 않는 이벤트 (2026-11 기준 보고)
 
-이동(`playerMove`), 점프(`entityJump`), 웅크림 해제, 수면 시작, 태그 추가/제거, 인벤토리 화면 열기, 제작대 조합과 제련(위 `playerCraftRecipe` 참고), 거래(주민), 낚시 성공, 바이옴 변경, 플레이어의 청크 진입, 탑승(`{충돌}`, 위 `entityMount` 보고), 월드 저장, `/fill` 가로채기, 돌 생성기, 몹이 몹 먹기, 작물 짓밟기 취소, 크리티컬 히트, 경험치 구슬 픽업, 커서 아이템 변경, 청크 최초 생성, 엔티티 인벤토리 변경, 구조물 진입, 좀비의 주민 타깃팅, `entityHitEntity`/`entityHitBlock` before, 스윙 취소, 피스톤 before, 차원 변경 before, 압력판 before, 물·용암 흐름에 따른 블록 업데이트. 대부분 폴링(`runInterval`)이나 인벤토리 diff, 커스텀 블록/아이템 컴포넌트, 엔티티 JSON 이벤트에서 `scriptevent`를 보내는 방식으로 우회한다.
+이동(`playerMove`), 점프(`entityJump`), 웅크림 해제, 수면 시작, 태그 추가/제거, 인벤토리 화면 열기, 제작대 조합과 제련(위 `playerCraftRecipe` 참고), 거래(주민), 낚시 성공, 바이옴 변경, 플레이어의 청크 진입, 탑승, 월드 저장, `/fill` 가로채기, 돌 생성기, 몹이 몹 먹기, 작물 짓밟기 취소, 크리티컬 히트, 경험치 구슬 픽업, 커서 아이템 변경, 청크 최초 생성, 엔티티 인벤토리 변경, 구조물 진입, 좀비의 주민 타깃팅, `entityHitEntity`/`entityHitBlock` before, 스윙 취소, 피스톤 before, 차원 변경 before, 압력판 before, 물·용암 흐름에 따른 블록 업데이트. 대부분 폴링(`runInterval`)이나 인벤토리 diff, 커스텀 블록/아이템 컴포넌트, 엔티티 JSON 이벤트에서 `scriptevent`를 보내는 방식으로 우회한다.
 
 ### 데미지와 전투
 
