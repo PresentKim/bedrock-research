@@ -1,0 +1,147 @@
+---
+title: "Add-on technique ideas measured: does this work too?"
+description: Combination and workaround ideas that add-on creators might ask "does this work too?" about, judged on Windows 1.26.65 by in-game measurement and client reverse engineering. What works, what partly works, and what does not.
+sidebar_position: 9
+sources:
+  - private-research
+---
+
+# Add-on technique ideas measured: does this work too?
+
+This is a record of "does this work too?" ideas that had no answer in the wiki or the community conversations, collected and judged. The topic pages carry the results briefly, and the setups and observed values are kept here.
+
+## 1. Method
+
+- Candidates: candidates came from six different viewpoints (JSON UI, Script API, rendering, entity and block components, server operation, beginners), and the 78 left after removing what the wiki and the Discord notes already had were kept.
+- Measurement: Windows Minecraft Bedrock 1.26.65 release (UWP 1.26.6501.0), 2026-12-07, packs loaded as development pack folders into a flat world with cheats on. Script output was read from chat.
+- Reverse engineering: `{code}` evidence from reading the Windows 1.26.65.1 client executable. Addresses are in `native-notes/client-1-26-65-findings.md` in the repository. Reverse engineering results moved straight into topic pages are marked `{code}` on those pages.
+- Verdicts: works, partly works, does not work. Ideas not yet measured are not on this page.
+
+## 2. At a glance
+
+| Idea | Verdict | Point |
+| --- | --- | --- |
+| Using entity filters as a read API for scripts | Works | Store the filter result of an event `sequence` with `set_property` and read it with `getProperty` on the next tick. |
+| Reading server Molang queries through a `set_property` expression | Does not work | `set_property` expressions in server events accept only `q.property`, `q.has_property`, and `math.*`. |
+| Custom commands as `execute` conditions and synchronous calls | Partly works | Runs synchronously inside `runCommand` and `successCount` follows the result. `execute if <custom>` is a syntax error. |
+| Event `trigger` loops and depth | Works (limit confirmed) | The engine runs a loop once and cuts it. `queue_command` recursion runs once per tick. |
+| `redstone_strength_at_position` filter | Works | Splits signal strength boundaries (1, 8, 15) exactly. |
+| `using_converts_to` chains and loops | Works | Each eat turns it into the next item, and a two-item loop works too. |
+| Two files with the same identifier in one pack | Works (rule confirmed) | For entities and geometry the later file by path order wins; for items and blocks the earlier file wins. |
+| Referencing assets of another resource pack | Works | Uses another pack's geometry, textures, and animations without a dependency declaration. |
+| Merging `item_texture.json` and `terrain_texture.json` across packs | Works | Merged key by key, and the same key takes the upper pack's value. |
+| `remap_curve` lookup in controller `variables` | Works | Linear between points; out of range takes the end values. |
+| Per-face `uv_rotation` and `material_instance` on entity cubes | Partly works | `uv_rotation` works; per-face `material_instance` has no effect. |
+| Entity UV tiling with sampler `textureWrap: Repeat` | Does not work (this setup) | Giving `uv_size` four times the texture did not repeat it. |
+| A clock driven by JSON UI animation `end_event` | Partly works | `destroy_at_end` removes only its own name. A clock that flips a toggle with `end_event` did not work. |
+| Using `/title times` values as JSON UI numbers | Partly works | Usable for animation `duration`, not for `size` or text. |
+
+## 3. Script API and entity events
+
+### 3.1 Reading filter results from scripts (works)
+
+- Setup: an entity with 4 bool properties, and one event that applies `set_property` per filter inside a `sequence`. The filters were `is_daytime`, `weather_at_position` (`rain`), `has_biome_tag` (`plains`), and `on_ground`. The script read them with `getProperty` on the same tick after `triggerEvent`, 1 tick later, and 2 ticks later.
+- Observed: on the same tick the old values remained, and the results showed **from the next tick** (`day=true rain=false plains=true ground=true` in daytime, clear weather, plains, on ground). 5 ticks after `/weather rain` it was still `rain=false`, and it became true later. The weather filter changes late, following actual precipitation rather than the command. Within 2 ticks of teleporting 20 blocks up, `on_ground` did not change.
+- Giving `"plains"` to `is_biome` rejects the filter at load with `Filter member value of test is_biome must be a preset string.`. Read biomes with `has_biome_tag`.
+- Use: get state the Script API lacks (weather checks, biome tags, other filter tests) with one event and one property.
+
+### 3.2 Reading server Molang queries (does not work)
+
+- Setup: 24 float properties and a separate event per query (`set_property: {"ns:out": "<expression>"}`).
+- Observed: at load the Content Log wrote `Failed to resolve query query.moon_phase.  Either the query does not exist or it is not supported in this context.` for all 21 of `q.time_of_day`, `q.day`, `q.moon_phase`, `q.is_on_ground`, `q.is_in_water`, `q.is_in_water_or_rain`, `q.health`, `q.max_health`, `q.position`, `q.is_sneaking`, `q.is_baby`, `q.variant`, `q.mark_variant`, `q.life_time`, `q.has_any_family`, `q.is_alive`, `q.is_item_name_any`, `q.equipped_item_any_tag`, `q.block_neighbor_has_any_tag`, `q.distance_from_camera`, and `q.skin_id`. Only `q.property('ns:in') * 2 + math.sqrt(16)`, `q.has_property`, and `math.random` worked.
+- **An event containing an expression that fails to resolve disappears entirely.** If several expressions are gathered in one event, the script's `triggerEvent` fails with `The event ... does not exist`.
+- The `range` and `default` of a float property must be written with decimals. `"default": -1` gives `'default' value does not match the specified type 'float'`, and `"range": [-100000, 100000]` gives `'range' array should contain only 'float' type elements`, and the whole property fails to load.
+
+### 3.3 Event loops and processing order (works, limit confirmed)
+
+- When one event's `sequence` wrote n+1 and n+1 and a tail event it `trigger`ed wrote n+10, the result was 10. **All `set_property` expressions within one event's processing read the value from before the processing, and only the last write remains.**
+- If event a `trigger`s b and b `trigger`s a, it runs once and stops (property and score both 1). Content Log: `[AI][error]-Detected loop in event execution, trying to re-execute event 'ie01:a', aborting event execution`. The game did not hang.
+- With `queue_command` running `event entity @s[scores={ie01=..19}] <its own event>`, it ran once per tick and stopped at 20 after 20 ticks. Going through the command queue lets you repeat across ticks.
+
+### 3.4 Calling custom commands (partly works)
+
+- With `dimension.runCommand('is09:pred 1')`, the callback runs **before it returns**, and `successCount` was 1 when the callback gave `Success` and 0 for `Failure`.
+- `execute as @e[tag=x] run is09:pred 1` was called once per target (`successCount=3`), and `origin.sourceEntity` was each entity.
+- `execute if is09:pred 1 run ...` is a syntax error (`unexpected "is09:pred"`). Custom commands cannot be used as `execute if/unless` conditions. Bedrock `execute` also has no `store`.
+
+## 4. Entity filters and items
+
+### 4.1 `redstone_strength_at_position` (works)
+
+Measured with three `environment_sensor` triggers (`>= 1`, `>= 8`, `== 15`), read after 40 ticks.
+
+| Position | `>= 1` | `>= 8` | `== 15` |
+| --- | --- | --- | --- |
+| Redstone dust strength 15 | true | true | true |
+| Strength 8 | true | true | false |
+| Strength 3 | true | false | false |
+| Air beside or above a redstone block | true | true | true |
+| No redstone | false | false | false |
+
+Replacing the power source (the redstone block) with stone made all of them false. Making blocks or entities react to signal strength needs no script.
+
+### 4.2 `using_converts_to` state machine (works)
+
+- Chain bread-look → cookie-look → apple-look → bowl: eating three times in survival changed them in turn.
+- Loop `loop_a` ↔ `loop_b`: each eat swapped them.
+- An item in the 1.20.50 format also converted. It left the warning `The "minecraft:food" component requires "minecraft:use_modifiers > use_duration" to be set with a non-zero value.`, but eating worked.
+- Use: make food with remaining uses or rechargeable items without scripts.
+
+## 5. Pack setup
+
+### 5.1 The same identifier within one pack (rule confirmed)
+
+| Kind | Winner | Observed |
+| --- | --- | --- |
+| Entity | The later file by path string order | `a.json` (health 10) and `b.json` (99) gave 99, `c.json` (99) and `d.json` (10) gave 10, `sub/a.json` (99) and `z.json` (10) gave 10 |
+| Item | The earlier file | `a.json` (max 7) and `b.json` (13) gave 7. Warning `Item '...' has already been overridden by a pack higher in the pack stack!` |
+| Block | The earlier file | The tag of `a.json` remained |
+| Geometry | The later file | Of `a.geo.json` and `b.geo.json` with the same name, it was drawn with `b` |
+
+This was measured with Windows folder packs, so the order may be the folder enumeration order. `.mcpack` and other platforms were not measured. Not putting the same identifier in two files is safest.
+
+### 5.2 Referencing assets of another resource pack (works)
+
+- A library pack (geometry, textures, and animations only) and a pack with only the client entity were kept separate, with **no dependency declared**. Whether the library was above or below, the entity was drawn with the library's model and animation.
+- Removing the library from the world made the entity invisible and left `[Animation][error]-ib07:probe | Error: can't find animation spin`.
+- Use: several add-ons can share one common model pack. Still, tie them with manifest `dependencies` in case the library is missing.
+
+### 5.3 Merging texture maps across packs (works)
+
+The `texture_data` of `item_texture.json` and `terrain_texture.json` is **merged key by key** across packs. Keys only in the lower pack are used as they are, and when both packs have the same key the upper pack's value is used (item `a` was the upper pack's green, `only_a` that only the lower pack had was red, and `b` that only the upper pack had was blue; blocks were the same). So several add-ons using the same file name do not erase each other's textures. `sound_definitions.json` and `flipbook_textures.json` were not measured.
+
+In block format 1.21.90, giving only `material_instances` without `minecraft:geometry` rejects the block definition with `Block needs both a geometry and material instances component.`.
+
+## 6. Rendering
+
+### 6.1 `remap_curve` lookup (works)
+
+- Setup: controller state `variables: { "e": { "input": "q.property('ig04:t') / 10", "remap_curve": { "0.0": 0.0, "0.5": 0.9, "1.0": 1.0 } } }`, and `v.e` as the weight of a 90-degree z-axis animation.
+- Observed: t=0 upright, 3 about 50 degrees, 5 almost lying, 7 and 10 lying. t=-1 and -2 upright, 11 and 12 lying. **It is linear between points, and out-of-range input is clamped to the end values.** The angles were judged by eye.
+
+### 6.2 Per-face keys on entity cubes (partly works)
+
+On an entity cube in geometry format 1.21.0, giving one face `uv_rotation: 90` rotated only that face's arrow by 90 degrees. Another face got `material_instance: "glow"` with `glow: entity_emissive_alpha` in the client entity `materials`, but it did not glow even at night. Per-face materials have no effect on entities.
+
+### 6.3 `textureWrap: Repeat` tiling (does not work, this setup)
+
+A material inheriting `entity_alphatest` got Repeat through `+samplerStates`, and a cube face got `uv_size` 64 (texture 16x16), but only one copy of the grid showed. It was the same as Clamp. A plane scrolled with `uv_anim` was drawn almost black. The cause (face UV normalization, material inheritance) was not measured.
+
+## 7. JSON UI
+
+### 7.1 Animation clock (partly works)
+
+- `destroy_at_end` removed the control only when it named **the control the animation is on**. Giving a child's name in the parent panel's animation left the child.
+- On the HUD, a 1-second `wait` animation repeated itself and sent `end_event`, and a toggle with the same `toggle_name` received that event through a `global` mapping, but the toggle did not change for over a minute. Another repeating animation on the same screen ran.
+
+### 7.2 `/title times` as a number channel (partly works)
+
+Measured in controls made by the HUD title factory.
+
+- Size animation `duration: "$title_fade_in_time"`: with fadeIn 40 ticks and 100 ticks the bar length at the same moment differed. **It can be used for animation time.**
+- `size: ["($title_stay_time * 50)px", 6]` gave width 0, and `["$title_stay_time", 6]` gave `Dangling number (no % or px in Size)`.
+- Label `text: "$title_stay_time"` gives `JSON UI parse failure - expected a string.`, and string concatenation leaves the number part empty. The three variables are numbers, so they cannot be turned directly into size or text.
+
+## 8. What remains
+
+The remaining ideas (server operation, pack delivery, particles, script runtime features, etc.) are being measured, and results will be added to this page.

@@ -159,6 +159,9 @@ The responses an event can give are as follows (Source: bedrock-wiki, entity-eve
 - Calling scripts from events: `queue_command` runs `scriptevent ns:id` or `function name`, and the script receives it with `system.afterEvents.scriptEventReceive` (`sourceEntity`, `id`). Entities cannot run `/place` and op-only commands, so work around it by having the script that receives `/scriptevent` call `placeFeature`.
 - Several `/event entity` command blocks each fire their event. There is a report that the `on_kill` entity event is broken. `{single report}`
 - `minecraft:entity_placer` spawns a variant by firing an event with `"entity": "your:mob<event_name>"`. The spawn event needs a namespace.
+- All `set_property` expressions within one event's processing read the value from before the processing, and only the last write remains (including `trigger`ed events). Events that `trigger` each other run once and are cut with `Detected loop in event execution`. To repeat across ticks, call your own event with `queue_command` (once per tick) `{measured}` ([record](../design/addon-technique-ideas.mdx#33-event-loops-and-processing-order-works-limit-confirmed), 2026-12-07 Windows 1.26.65).
+- In `set_property` expressions of server events, only `q.property`, `q.has_property`, and `math.*` resolve. 21 queries such as `q.time_of_day`, `q.is_on_ground`, and `q.is_item_name_any` gave `Failed to resolve query`, and an event containing such an expression disappears entirely. Instead, storing a filter result with `set_property` in a `sequence` lets a script read it with `getProperty` on the next tick `{measured}` ([record](../design/addon-technique-ideas.mdx#31-reading-filter-results-from-scripts-works)).
+
 
 ### Timers
 
@@ -178,6 +181,8 @@ The responses an event can give are as follows (Source: bedrock-wiki, entity-eve
 - Only one sensor is active per component, so two environment_sensors cannot be placed at the same time. Active sensors are evaluated every tick.
 - Filter notes: weather is `weather`/`weather_at_position` (`is_weather` is deprecated), altitude is `is_altitude`, effects are `has_mob_effect`, the held item is `has_equipment`, and the health threshold is `actor_health`. Empty-hand interaction cannot be detected. `minecraft:is_block` works only in components that give a block subject, and there is a report that `rider_count` did not work.
 - `minecraft:block_sensor` reacts only to block breaking. The `on_exit` of `minecraft:inside_block_notifier` does not fire while any part of the hitbox is inside the block, so for plant-type entities `in_block` of environment_sensor is recommended.
+- The `redstone_strength_at_position` filter reads the redstone signal strength at the entity's position. `>= 1`, `>= 8`, and `== 15` split dust strengths 15, 8, and 3 exactly, and all became false when the power was cut `{measured}` ([record](../design/addon-technique-ideas.mdx#41-redstone_strength_at_position-works)).
+
 
 ## 3. Properties and variants
 
