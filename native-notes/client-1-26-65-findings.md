@@ -217,3 +217,12 @@
 - 열거값 파서: `draggable` `0x1400f6c80`(`not_draggable` 0, `horizontal` 1, `vertical` 2, `both` 3), `priority_rule` `0x1400f6eb0`(`default`, `show_when_controls_are_hidden`, 컨트롤 `+0x173`, 크기 계산 `0x14050ad30` `case 0x14`에서 읽음), `debug` 색 `0x141c8fcc0`(호출 `0x141c7fbf4`, 길이로 나눠 비교).
 - 팩 병합 `0x1400fd6b0`이 부르는 `0x1400fc2e0`: 원본 객체에 `uv` 또는 `uv_size`가 있으면 `texture`를 `"texture:" + 팩 순번` 키에 쓴다(즉시값 `0x74786574`, `0x65727574`). 이 키를 읽는 쪽은 찾지 못했다.
 - 정의 저장소 가상 함수 표 `0x14efcc210`(15칸, 생성자 `0x1400da670`). 칸 12 `0x1400dd600`은 정의마다 `0x1400ddd30`으로 컨트롤 경로를 돈다. 칸 14가 `#item_id_aux` 재작성 `0x1400dee30`이다. 경로 집합 `0x140119a20`(`{no name}`)의 쓰임은 읽지 않았다.
+
+## 애드온 기술 아이디어 리버싱 1차 (2026-12-07)
+
+짝: `docs/json-ui/bindings.mdx` "엔진 속성: 자주 쓰는 바인딩 대상", `docs/json-ui/images-and-animation.mdx` `texture_file_system` 행, `docs/basics/file-formats.mdx` "JSON과 주석", ".mcfunction과 tick.json". 원 기록은 bedrock-json-ui-research `audit/ideas-results-reverse.md`(IJ-12, IJ-06, IB-03, IB-05).
+
+- 적용 함수 `0x141919fb0`의 대상 해시 47개 전부: 위 "바인딩 적용" 절과 레이아웃 절의 이름에 더해, 남았던 4개는 `#propagateAlpha` `0x01821c87`(불리언, 컨트롤 `+0x19`의 0x20 비트), `#size_binding_x_absolute` `0xf8a28f2a`, `#size_binding_y_absolute` `0x8feb27ef`(실수, 레이아웃 `+0xb0`), `#init_selection_wheel_input_mode` `0xee696d78`(정수, 컴포넌트 `+0x90`)다. 뒤의 셋은 바닐라·위키 낱말 2,149개를 FNV-1a로 해싱해 맞췄다. 없는 해시: `#layer` `0xfbb6c9bf`, `#uv` `0x334101a9`, `#uv_size` `0x9f904b8b`, `#max_size` `0xc4484fa0`, `#min_size` `0x4ad4a93a`, `#font_size` `0x145a718d`, `#anchor_from` `0x9c11816c`, `#anchor_to` `0x5726606d`, `#fill` `0x50f67c8f`.
+- `texture_file_system` 값 표 `0x14efff550`({포인터, 길이} 8쌍), 기본값 `InUserPackage`를 쓰는 곳은 컨트롤 파서 `0x141c6c8e0`의 `0x141c7696c`. `RawPath` 참조 `0x145173b00`, `0x145173fb0`, `0x145174350`. 각 값의 루트 폴더 매핑은 따라가지 않았다.
+- 함수 로더 `0x14856cb80`: BOM 비교 `0x14f50d824`, 줄 나누기 `0x1403e9b30`, 앞뒤 자르기 `0x1403e6fa0`, 명령 이름 찾기 `0x14558af20`.
+- jsoncpp 계열: 파싱 `0x14e947d10`, 진입점 `0x14e9449f0`(호출 135곳), `0x14e944aa0`(49곳), `0x14e944b30`(15곳), 토크나이저 `0x14e945700`, 객체 읽기 `0x14e945e40`, 멤버 넣기 `0x14e935ac0`(insert_or_assign), strictRoot 플래그 `+0xb9`, BOM 비교 전역 `0x15230b018`(런타임에 채워짐). rapidjson 계열 오류 문구 `Missing a comma or '}' after an object member.`, `The document root must not be followed by other values.`가 따로 있다.
