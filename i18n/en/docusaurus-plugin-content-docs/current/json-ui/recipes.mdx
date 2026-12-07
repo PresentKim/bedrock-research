@@ -366,9 +366,16 @@ ITEM|N007Title$$$$$$$$$$$$$$$$$
 
 ```js
 // BP/scripts/encode.js : an encoder that pads in bytes (Hangul is 3 bytes)
-const enc = new TextEncoder();
+function utf8Length(str) {                               // the script runtime has no TextEncoder
+  let bytes = 0;
+  for (const ch of str) {
+    const c = ch.codePointAt(0);
+    bytes += c < 0x80 ? 1 : c < 0x800 ? 2 : c < 0x10000 ? 3 : 4;
+  }
+  return bytes;
+}
 export function pad(str, bytes) {                       // Fill the missing bytes with '$'
-  const n = bytes - enc.encode(str).length;
+  const n = bytes - utf8Length(str);
   return str + "$".repeat(Math.max(0, n));
 }
 export function itemRecord(num, title) {                 // [kind 5][number 4][title …]
@@ -382,6 +389,7 @@ Step explanation
 2. The UI cuts the first 5 bytes with `'%.5s' * #raw`, erases that part with `#raw - #head5`, and cuts 4 bytes again with `'%.4s'` to get the number. For the title it erases the first 9 bytes `#head9` and erases the padding `$`.
 3. Attach the number to `#title_key` to make the lang key `myui.item.N007` (assembling lang keys in the TXT rules).
 4. The script removes `$` and `|` from the body in advance, so padding and delimiters do not mix with the body (HOST-08).
+5. The script runtime has no `TextEncoder` (`typeof TextEncoder` is `undefined`), so the byte count is taken from code points by hand. With this fix only the `ITEM|` records showed and titles and lang key translations came out right `{measured}` (2026-12-07 Windows 1.26.65).
 
 ---
 
