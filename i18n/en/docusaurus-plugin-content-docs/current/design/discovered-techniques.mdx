@@ -25,8 +25,11 @@ This page collects techniques that make "things thought impossible" work. The or
 | [Particles that fade by camera distance](#5-particles-that-fade-by-camera-distance) | Works | `query.camera_distance_range_lerp(near, far)` in the particle alpha. Same effect as the internal-only `particle_appearance_camera_distance_fade` |
 | [Showing the end credits from an add-on](#6-showing-the-end-credits-from-an-add-on) | Works (once per player) | Place an `end_portal` block in the End with a command and put the player in it. No dragon kill needed |
 | [Controlling HUD vignette strength](#7-controlling-hud-vignette-strength) | Works | Drive `opacity_override` of the HUD `vignette_renderer` with a view binding, so one title darkens the screen edges |
-| [Changing biomes at runtime](#8-what-does-not-work) | Does not work | No command and no script setter. The writing path is editor only |
-| [Center screen animation from an effect](#8-what-does-not-work) | Does not work | None of the 37 `/effect` effects sent `OnScreenTextureAnimation` |
+| [Keeping particle size on a growing body](#8-keeping-particle-size-on-a-growing-body) | Works | `ignore_inherited_scale: true` on the locator. The position follows the bone scale; only the attached particle shape keeps its size |
+| [Connected glass that joins only matching states](#9-connected-glass-that-joins-only-matching-states) | Works | Culling `condition: "same_block_permutation"`. Boundary faces are removed only between blocks with the same color state |
+| [Reading where a script function is defined](#10-reading-where-a-script-function-is-defined) | Works | `fn.fileName` and `fn.lineNumber` give the file and line where a function was defined |
+| [Changing biomes at runtime](#11-what-does-not-work) | Does not work | No command and no script setter. The writing path is editor only |
+| [Center screen animation from an effect](#11-what-does-not-work) | Does not work | None of the 37 `/effect` effects sent `OnScreenTextureAnimation` |
 
 ## 1. Behavior pack camera splines
 
@@ -325,8 +328,103 @@ At 1 or more there is no vignette, 0.5 is medium, 0 is dark and negative values 
 
 **Use.** Darkening the screen edges when hit or in tense scenes. From scripts, toggle it with `setTitle`.
 
-## 8. What does not work
+## 8. Keeping particle size on a growing body
+
+**Principle.** With `"ignore_inherited_scale": true` on an object-form locator, the locator position still follows the parent bone's scale, but whatever is attached to it does not inherit that scale. Particles attached to a body that grows by animation do not grow with it.
+
+**Evidence** `{code}`: all four geometry parsers of Windows 1.26.65.1 read `ignore_inherited_scale` on locators. The allowed keys of an object-form locator are `offset`, `rotation` and `ignore_inherited_scale`.
+
+**Observation** `{measured}`: the `body` bone was scaled 3x by animation, and the same particle (local space disc, radius 0.5 blocks) was attached to two locators on that bone.
+
+| Locator | Circle center | Circle radius |
+| --- | --- | --- |
+| No key | About 1.5 blocks from the body (3x the 8 pixel offset) | About 1.4 blocks (3x) |
+| `ignore_inherited_scale: true` | Same | About 0.46 blocks (original size) |
+
+**Minimal repro** `{measured}`. `locators` of the geometry bone:
+
+```json
+"locators": {
+  "loc_ignore": { "offset": [8, 8, 0], "rotation": [0, 0, 0], "ignore_inherited_scale": true }
+}
+```
+
+**Limits.**
+
+- `rotation` is required on an object-form locator. Without it, "Required child rotation not found" makes **the whole geometry file** fail validation.
+- Tested with a local space emitter. World space particles never take the bone scale in the first place.
+- The position is not decoupled. To fix the position too, put the locator on a bone that is not scaled.
+
+**Use.** Keeping a growing boss's eye glow or flames at their original size.
+
+## 9. Connected glass that joins only matching states
+
+**Principle.** Besides the documented `same_block` and `same_culling_layer`, the block culling rule `condition` also takes `same_block_permutation`. `same_block` removes boundary faces against the same block whatever its states, while `same_block_permutation` removes them only when the states match too. One glass block with a color state can join only same-colored neighbors and keep a boundary against other colors.
+
+**Evidence** `{code}`: `same_block_permutation` is in the block culling parser's list of `condition` values.
+
+**Observation** `{measured}`: translucent (`blend`) blocks with the same geometry and an `rt:color` state (0 red, 1 blue) were placed red, red, blue and viewed along the row.
+
+| Culling condition | Red-red boundary | Red-blue boundary |
+| --- | --- | --- |
+| `same_block` | Removed | Removed |
+| `same_block_permutation` | Removed | Kept |
+| No rule | Kept | Kept |
+
+**Minimal repro** `{measured}`. A rule in the block culling file (same form on all six faces):
+
+```json
+{ "direction": "north", "condition": "same_block_permutation", "geometry_part": { "bone": "body", "cube": 0, "face": "north" } }
+```
+
+The block attaches this rule file (`format_version` 1.21.80, identifier `rt:culling.same_permutation`) with `"minecraft:geometry": { "identifier": "geometry.rt_glass", "culling": "rt:culling.same_permutation" }`. The color is switched by `material_instances` in a permutation.
+
+**Limits.**
+
+- It compares the whole permutation, so a different state unrelated to color (direction and so on) would likely keep the boundary even for the same color (not tested).
+- The other culling rule limits (only one neighbor direction is checked, not usable on full_block geometry) are as in the [blocks](../content/blocks.mdx) page.
+
+**Use.** Per-color connected windows from one stained glass block with a selectable color.
+
+## 10. Reading where a script function is defined
+
+**Principle.** `Function.prototype` in the script runtime (QuickJS) has the non-standard `fileName` and `lineNumber`. For a function, they give the file name and line where it was defined, so logs and error reports can carry a source location.
+
+**Evidence** `{code}`: a full survey of the 495 runtime built-ins found these non-standard members: `Object.__getClass`, `String.prototype.__quote` and `Function.prototype.fileName`/`lineNumber`.
+
+**Observation** `{measured}` (`@minecraft/server` 2.12.0-beta):
+
+| Target | fileName | lineNumber |
+| --- | --- | --- |
+| Plain, arrow, async and generator functions, class methods, static methods | `main.js` | The defining line |
+| A function imported from another file | `lib.js` | The defining line in that file |
+| A class itself | `main.js` | The line where the class body **ends** |
+| A `bind` result, native API, built-in function | undefined | undefined |
+
+- `fileName` is just the file name inside `scripts/`, with no path. Lines count from 1. There is no `columnNumber`.
+- `Object.__getClass(world)` returns `"World"`, `player` `"Player"` and `system` `"System"`. Primitives such as numbers give an empty string.
+- `'a"b\n'.__quote()` returns the string with quotes and escapes added.
+
+**Minimal repro** `{measured}`:
+
+```js
+function log(fn, msg) {
+  console.warn(`[${fn.fileName}:${fn.lineNumber}] ${msg}`);
+}
+```
+
+**Limits.**
+
+- It is where the function is **defined**, not where it is called. It helps when you pass a callback or handler.
+- It is not a standard API, so other engines or later versions may drop it.
+
+**Use.** Finding which file's subscription callback threw, recording where event handlers came from.
+
+## 11. What does not work
 
 - **Changing biomes at runtime** `{measured, code}`: `/fillbiome`, `/setbiome` and `/biome` are all unknown commands. The biome members of `Dimension` are only `getBiome`, `containsBiomes` and `calculateClosestBiomeFromSeed`, all reads. The only writing path is the editor internal API (`Editor::API::EditorScriptInternalAPI::fillBiomes`, `ScriptBiomeFillUtilsInternal`). To change an area's sky and water color during play, use the per-player atmosphere values in section 3 (Vibrant Visuals only) or `/fog`. Biomes painted in the editor beforehand stay in the world (not measured).
 - **Item atlas flipbooks**: they stop at the first frame, as in the table in section 4.
 - **Center screen animation from an effect** `{measured, code}`: the client's add-effect function sends `OnScreenTextureAnimation` (130) only when the target is a player and the effect has a certain flag set. But giving all 37 current effects with `/effect` (omens included), or drinking an ominous bottle, never produced this packet, in a local world or on BDS. Which effect sets that flag was not found.
+- **Thickness for texture meshes with `use_pixel_depth`** `{measured}`: `texture_meshes` are already extruded 1 pixel. `use_pixel_depth: true` did not add thickness; the only difference was the bottom face showing through when seen from above.
+- **Bone `binding` on ordinary entities** `{measured, code}`: the expression is not evaluated (returning a missing bone name gives no error). It is evaluated only on the equipment slot path (attachables).
+- **Geometry keys `reset`, `bind_pose_rotation`, `debug`, `poly_mesh.normalized_uvs`** `{measured}`: accepted, but no visible difference.

@@ -25,8 +25,11 @@ sources:
 | [카메라 거리로 옅어지는 파티클](#5-카메라-거리로-옅어지는-파티클) | 된다 | 파티클 알파에 `query.camera_distance_range_lerp(가까운, 먼)`. 내부 전용 `particle_appearance_camera_distance_fade`와 같은 효과 |
 | [애드온에서 엔딩 크레딧 띄우기](#6-애드온에서-엔딩-크레딧-띄우기) | 된다(플레이어당 한 번) | 엔드에 `end_portal` 블록을 명령으로 놓고 플레이어를 넣는다. 드래곤 처치가 필요 없다 |
 | [HUD 비네트 세기 조절](#7-hud-비네트-세기-조절) | 된다 | HUD `vignette_renderer`의 `opacity_override`를 뷰 바인딩으로 바꿔 타이틀 하나로 화면 가장자리를 어둡게 한다 |
-| [실행 중 바이옴 바꾸기](#8-안-되는-것) | 안 된다 | 명령도 스크립트 setter도 없다. 쓰는 경로는 에디터 전용 |
-| [효과로 화면 가운데 애니메이션 띄우기](#8-안-되는-것) | 안 된다 | `/effect` 37종 모두 `OnScreenTextureAnimation`을 보내지 않았다 |
+| [커지는 몸에 붙인 파티클 크기 고정](#8-커지는-몸에-붙인-파티클-크기-고정) | 된다 | 로케이터에 `ignore_inherited_scale: true`. 위치는 본 스케일을 따르고 붙은 파티클 모양만 원래 크기 |
+| [같은 상태끼리만 잇는 연결 유리](#9-같은-상태끼리만-잇는-연결-유리) | 된다 | 컬링 `condition: "same_block_permutation"`. 색 상태가 같은 블록끼리만 경계 면이 지워진다 |
+| [스크립트 함수의 정의 위치 읽기](#10-스크립트-함수의-정의-위치-읽기) | 된다 | `fn.fileName`, `fn.lineNumber`로 함수가 정의된 파일과 줄을 얻는다 |
+| [실행 중 바이옴 바꾸기](#11-안-되는-것) | 안 된다 | 명령도 스크립트 setter도 없다. 쓰는 경로는 에디터 전용 |
+| [효과로 화면 가운데 애니메이션 띄우기](#11-안-되는-것) | 안 된다 | `/effect` 37종 모두 `OnScreenTextureAnimation`을 보내지 않았다 |
 
 ## 1. 행동 팩 카메라 스플라인
 
@@ -325,8 +328,103 @@ function grayscale(player) {
 
 **쓰임.** 피격·긴장 장면에서 화면 가장자리를 어둡게 하는 연출. 스크립트에서는 `setTitle`로 켜고 끈다.
 
-## 8. 안 되는 것
+## 8. 커지는 몸에 붙인 파티클 크기 고정
+
+**원리.** 객체형 로케이터에 `"ignore_inherited_scale": true`를 주면, 로케이터 위치는 부모 본의 스케일을 그대로 따라가지만 그 로케이터에 붙은 것의 크기는 부모 스케일을 받지 않는다. 애니메이션으로 커지는 몸에 붙인 파티클이 함께 커지지 않게 할 수 있다.
+
+**근거** `{코드}`: Windows 1.26.65.1의 지오메트리 파서 네 개가 모두 로케이터의 `ignore_inherited_scale`을 읽는다. 객체형 로케이터의 허용 키는 `offset`, `rotation`, `ignore_inherited_scale`이다.
+
+**관찰** `{실측}`: 본 `body`를 애니메이션으로 3배 키우고, 그 본의 로케이터 두 개에 같은 파티클(로컬 공간 원판, 반지름 0.5블록)을 붙였다.
+
+| 로케이터 | 원 중심 | 원 반지름 |
+| --- | --- | --- |
+| 키 없음 | 몸통에서 약 1.5블록(오프셋 8픽셀의 3배) | 약 1.4블록(3배) |
+| `ignore_inherited_scale: true` | 같음 | 약 0.46블록(원래 크기) |
+
+**최소 재현** `{실측}`. 지오메트리 본의 `locators`:
+
+```json
+"locators": {
+  "loc_ignore": { "offset": [8, 8, 0], "rotation": [0, 0, 0], "ignore_inherited_scale": true }
+}
+```
+
+**한계.**
+
+- 객체형 로케이터에서는 `rotation`이 필수다. 빠지면 "Required child rotation not found"로 **지오메트리 파일 전체**가 검증에 실패한다.
+- 파티클은 로컬 공간 이미터로 시험했다. 월드 공간 파티클에는 처음부터 본 스케일이 걸리지 않는다.
+- 위치는 끊기지 않는다. 위치까지 고정하려면 로케이터를 스케일하지 않는 본에 둔다.
+
+**쓰임.** 거대화하는 보스의 눈빛·불꽃을 원래 크기로 유지하기.
+
+## 9. 같은 상태끼리만 잇는 연결 유리
+
+**원리.** 블록 컬링 규칙의 `condition`에는 문서에 있는 `same_block`, `same_culling_layer` 말고 `same_block_permutation`도 있다. `same_block`은 상태가 달라도 같은 블록이면 경계 면을 지우지만, `same_block_permutation`은 상태까지 같은 블록일 때만 지운다. 색 상태가 있는 유리 하나로 "같은 색끼리만 이어지고 다른 색과는 경계가 남는" 연결을 만들 수 있다.
+
+**근거** `{코드}`: 블록 컬링 파서의 `condition` 값 목록에 `same_block_permutation`이 있다.
+
+**관찰** `{실측}`: 같은 지오메트리와 `rt:color` 상태(0 빨강, 1 파랑)를 가진 반투명(`blend`) 블록을 빨강, 빨강, 파랑 순서로 놓고 줄 방향으로 보았다.
+
+| 컬링 조건 | 빨강-빨강 경계 | 빨강-파랑 경계 |
+| --- | --- | --- |
+| `same_block` | 지워짐 | 지워짐 |
+| `same_block_permutation` | 지워짐 | 남음 |
+| 규칙 없음 | 남음 | 남음 |
+
+**최소 재현** `{실측}`. 블록 컬링 파일의 규칙(여섯 면 모두 같은 형태):
+
+```json
+{ "direction": "north", "condition": "same_block_permutation", "geometry_part": { "bone": "body", "cube": 0, "face": "north" } }
+```
+
+블록의 `"minecraft:geometry": { "identifier": "geometry.rt_glass", "culling": "rt:culling.same_permutation" }`로 이 규칙 파일(`format_version` 1.21.80, 식별자 `rt:culling.same_permutation`)을 건다. 색은 퍼뮤테이션에서 `material_instances`로 바꾼다.
+
+**한계.**
+
+- 퍼뮤테이션 전체를 비교하므로 색과 상관없는 상태(방향 등)가 다르면 같은 색이어도 경계가 남을 것으로 보인다(시험하지 않음).
+- 컬링 규칙의 다른 제약(한 방향 이웃만 검사, full_block 지오메트리 불가)은 [블록](../content/blocks.mdx) 문서와 같다.
+
+**쓰임.** 색을 고를 수 있는 스테인드글라스 블록 하나로 색별 연결 창 만들기.
+
+## 10. 스크립트 함수의 정의 위치 읽기
+
+**원리.** 스크립트 런타임(QuickJS)의 `Function.prototype`에는 표준에 없는 `fileName`, `lineNumber`가 있다. 함수를 넘기면 그 함수가 정의된 파일 이름과 줄 번호를 돌려준다. 로그나 오류 보고에 호출한 쪽 위치를 붙일 수 있다.
+
+**근거** `{코드}`: 런타임 내장 495개를 전수 조사한 결과 비표준 멤버는 `Object.__getClass`, `String.prototype.__quote`, `Function.prototype.fileName`/`lineNumber`였다.
+
+**관찰** `{실측}` (`@minecraft/server` 2.12.0-beta):
+
+| 대상 | fileName | lineNumber |
+| --- | --- | --- |
+| 일반·화살표·async·제너레이터 함수, 클래스 메서드, static 메서드 | `main.js` | 정의한 줄 |
+| 다른 파일에서 import한 함수 | `lib.js` | 그 파일의 정의 줄 |
+| 클래스 자체 | `main.js` | 클래스 본문이 **끝나는** 줄 |
+| `bind`로 만든 함수, 네이티브 API, 내장 함수 | undefined | undefined |
+
+- `fileName`은 경로 없이 `scripts/` 안의 파일 이름만 준다. 줄 번호는 1부터 센다. `columnNumber`는 없다.
+- `Object.__getClass(world)`는 `"World"`, `player`는 `"Player"`, `system`은 `"System"`을 돌려준다. 숫자 같은 원시값은 빈 문자열이다.
+- `'a"b\n'.__quote()`는 따옴표와 이스케이프를 붙인 문자열을 돌려준다.
+
+**최소 재현** `{실측}`:
+
+```js
+function log(fn, msg) {
+  console.warn(`[${fn.fileName}:${fn.lineNumber}] ${msg}`);
+}
+```
+
+**한계.**
+
+- 호출 위치가 아니라 **함수가 정의된** 위치다. 콜백이나 핸들러 함수를 넘겨야 쓸모가 있다.
+- 표준 API가 아니므로 다른 엔진이나 이후 버전에서 사라질 수 있다.
+
+**쓰임.** 어느 파일의 구독 콜백이 오류를 냈는지 찾기, 등록한 이벤트 핸들러의 출처 기록.
+
+## 11. 안 되는 것
 
 - **실행 중 바이옴 바꾸기** `{실측, 코드}`: `/fillbiome`, `/setbiome`, `/biome`은 모두 알 수 없는 명령이다. `Dimension`의 바이옴 멤버는 `getBiome`, `containsBiomes`, `calculateClosestBiomeFromSeed` 세 개뿐이고 모두 읽기다. 쓰는 경로는 에디터 내부 API(`Editor::API::EditorScriptInternalAPI::fillBiomes`, `ScriptBiomeFillUtilsInternal`)뿐이다. 구역의 하늘·물 색을 게임 중에 바꾸려면 위 3절의 플레이어별 대기 값(Vibrant Visuals 한정)이나 `/fog`를 쓴다. 에디터에서 미리 칠한 바이옴은 세계에 남는다(실측하지 않음).
 - **아이템 아틀라스 플립북**: 위 4절 표대로 첫 프레임에서 멈춘다.
 - **효과로 화면 가운데 애니메이션 띄우기** `{실측, 코드}`: 클라이언트 효과 추가 함수는 대상이 플레이어이고 효과에 특정 플래그가 켜져 있을 때만 `OnScreenTextureAnimation`(130)을 보낸다. 하지만 `/effect`로 지금 있는 효과 37종(흉조 계열 포함)을 주어도, 불길한 병을 마셔도, 로컬 세계와 BDS 모두 이 패킷은 나오지 않았다. 어떤 효과가 그 플래그를 켜는지는 찾지 못했다.
+- **`use_pixel_depth`로 텍스처 메시에 두께 주기** `{실측}`: `texture_meshes`는 원래 1픽셀 두께로 돌출된다. `use_pixel_depth: true`는 두께를 늘리지 않고, 위에서 볼 때 아랫면이 비쳐 그려지는 차이만 있었다.
+- **일반 엔티티에서 본 `binding`** `{실측, 코드}`: 식이 평가되지 않는다(없는 본 이름을 돌려줘도 오류가 없다). 장비 칸 경로(어태처블)에서만 평가된다.
+- **지오메트리 키 `reset`, `bind_pose_rotation`, `debug`, `poly_mesh.normalized_uvs`** `{실측}`: 받지만 보이는 차이가 없었다.
