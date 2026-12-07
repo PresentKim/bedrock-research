@@ -159,6 +159,9 @@ BP 엔티티 파일(`BP/entities/*.json`)은 `minecraft:entity` 아래에 `descr
 - 이벤트에서 스크립트 호출: `queue_command`로 `scriptevent ns:id` 또는 `function name`을 실행하고, 스크립트는 `system.afterEvents.scriptEventReceive`(`sourceEntity`, `id`)로 받는다. 엔티티는 `/place`와 op 전용 명령을 실행할 수 없으므로 `/scriptevent`를 받은 스크립트가 `placeFeature`를 부르는 식으로 우회한다.
 - `/event entity` 명령 블록 여러 개는 각각 이벤트를 발동한다. `on_kill` 엔티티 이벤트는 고장 났다는 보고가 있다. `{단일 보고}`
 - `minecraft:entity_placer`는 `"entity": "your:mob<event_name>"`로 이벤트를 발동해 변형을 스폰한다. spawn 이벤트에는 네임스페이스가 필요하다.
+- 한 이벤트 처리 안의 `set_property` 식은 모두 처리 전 값을 읽어 마지막 쓰기만 남는다(`trigger`한 이벤트 포함). 서로를 `trigger`하는 이벤트는 한 번 돌고 `Detected loop in event execution`으로 끊긴다. 틱을 나눠 반복하려면 `queue_command`로 자기 이벤트를 부른다(틱당 1회) `{실측}` ([기록](../design/addon-technique-ideas.mdx#33-이벤트-순환과-처리-순서-가능-한도-확인), 2026-12-07 Windows 1.26.65).
+- 서버 이벤트의 `set_property` 식에서는 `q.property`, `q.has_property`, `math.*`만 해석된다. `q.time_of_day`, `q.is_on_ground`, `q.is_item_name_any` 등 21개 쿼리는 `Failed to resolve query`였고, 그런 식이 든 이벤트는 통째로 없어진다. 대신 필터 결과를 `sequence`의 `set_property`로 남기면 스크립트가 다음 틱에 `getProperty`로 읽을 수 있다 `{실측}` ([기록](../design/addon-technique-ideas.mdx#31-필터-결과를-스크립트로-읽기-가능)).
+
 
 ### 타이머
 
@@ -178,6 +181,8 @@ BP 엔티티 파일(`BP/entities/*.json`)은 `minecraft:entity` 아래에 `descr
 - 센서는 컴포넌트마다 하나만 활성이라 environment_sensor 두 개를 동시에 둘 수 없다. 활성 센서는 매 틱 평가된다.
 - 필터 참고: 날씨는 `weather`/`weather_at_position`(`is_weather`는 폐기), 고도는 `is_altitude`, 효과는 `has_mob_effect`, 손 아이템은 `has_equipment`, 체력 임계값은 `actor_health`다. 빈손 상호작용은 감지할 수 없다. `minecraft:is_block`은 블록 subject를 주는 컴포넌트에서만 동작하고, `rider_count`는 동작하지 않았다는 보고가 있다.
 - `minecraft:block_sensor`는 블록 파괴에만 반응한다. `minecraft:inside_block_notifier`의 `on_exit`는 히트박스 일부라도 블록 안에 있으면 발동하지 않아, 식물형 엔티티에는 environment_sensor의 `in_block`을 권한다.
+- `redstone_strength_at_position` 필터는 엔티티 위치의 레드스톤 신호 세기를 읽는다. `>= 1`, `>= 8`, `== 15`가 가루 세기 15, 8, 3을 정확히 갈랐고, 전원을 끄면 모두 거짓이 됐다 `{실측}` ([기록](../design/addon-technique-ideas.mdx#41-redstone_strength_at_position-가능)).
+
 
 ## 3. 속성(properties)과 변형(variant)
 

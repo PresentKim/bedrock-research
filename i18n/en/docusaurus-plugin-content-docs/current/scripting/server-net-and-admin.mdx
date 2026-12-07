@@ -6,6 +6,7 @@ sources:
   - private-research
   - ms-learn
   - bedrock-wiki
+  - bedrock-protocol-docs
 ---
 
 ## server-ui form summary
@@ -82,6 +83,17 @@ const res = await http.request(req);          // Promise<HttpResponse>
 
 Add-ons cannot import each other's scripts, so they exchange messages with `system.sendScriptEvent(id, message)` and `scriptEventReceive` (see the earlier events page). `@minecraft/server-gametest` is the oldest module with no stable version and is for testing, not for content creators. `server-editor` is used only in editor project worlds (Source: bedrock-wiki, `scripting/api-modules.md`).
 
+## ScriptMessagePacket (177)
+
+This is the packet sent by `player.postClientMessage` and `world.broadcastClientMessage` (both beta). Its handling path was checked on 2026-12-07 by decompiling the Windows client 1.26.65 and BDS 1.26.70.26.
+
+- **Shape**: It carries only two strings (`Message Id`, `Message Value`). It was added as a new packet in 1.18.10 (protocol 485). `ScriptCustomEventPacket` (117) is a **different packet** and was removed in 1.20.10 (protocol 594). The two existed side by side for a while, so it is not an "old name" `{code}`.
+- **When the server receives it**: It finds the player of the sending connection and puts (player, id, value) on the level event queue. The handler does no length, namespace, or character checks, leaving only the connection-wide packet size limit `{code}`. It does not build the `ScriptEventCommandMessage` that `/scriptevent` and `system.sendScriptEvent` use, so it does not arrive at `system.afterEvents.scriptEventReceive`; it arrives at the beta `world.afterEvents.messageReceive` (`MessageReceiveAfterEvent`: `id`, `message`, `player`) `{code}`.
+- `{measured}` **Destination and limits** (BDS 1.26.65.1, beta API world, `@minecraft/server` `2.12.0-beta`, sent from a gophertunnel client, 2026-12-07): every packet arrived at `messageReceive` with `player` set to the sender. `scriptEventReceive` was never called (it works, unlike Microsoft's documentation saying it "currently does not work"). The id is not checked, so names without a namespace, `minecraft:`, and the empty string all arrived as is. Invalid UTF-8 in the value becomes replacement characters and NUL is not cut (`/scriptevent` and `sendScriptEvent` cut at NUL). Values up to 9 MiB passed, and 10 MiB or more were silently dropped without closing the connection. The values compressed well, so whether this limit applies before compression was not determined.
+- **When the client receives it**: It puts the id and value on the client event queue. The receiver appears to be the client script module `@minecraft/client` (`ScriptClientMessage`, send with `postServerMessage`), and this runtime is an internal feature tied to the hidden option `options.hidden.enable_client_script`. So on an ordinary vanilla client receiving it has no visible effect `{code}`. This matches community reports that "sending it does nothing". No path by which the vanilla client normally sends this packet was found.
+- **Real uses (outside vanilla)**: A channel for servers to send feature restrictions to modified clients (Onix `onix_client_event:restrict_features`, Flarial `flarial_client_event:restrict_features`, VoidLine `voidline:*`), and between a proxy and its backend servers (the WaterdogPE family, `waterdogpe:dispatch_command` etc.). Geyser blocks this packet in both directions and disconnects a client that sends it.
+- **Summary**: Use `system.sendScriptEvent` for communication between add-ons. Since the vanilla client has no receiver for this packet, it cannot serve as a way to send data from server scripts to the client. The other direction is usable only when a modified client or a proxy sends it, and then it accepts far larger values than `/scriptevent` (about 2,048 characters) or `sendScriptEvent` (1 MiB).
+
 ## Community notes
 
 Below is information on DDUI, server-ui details, BDS operation, IPC, GameTest and Editor gathered from the community research.
@@ -143,7 +155,7 @@ Verification level marks follow the [legend on the wiki home page](../index.mdx#
 - Memory: BDS server memory growing 50~100 MB per hour from chunk allocation is normal, and script growth should be ~0. Case: per-player Maps not cleaned + sidebar updates every tick + awaiting `ping` promises every tick + wind/noise systems gave 150~200 MB/h, which was reduced to 50 MB/h.
 - Realm pack updates are unstable: raise the pack version, remove the pack from the Realm, save, leave to world selection, then add it again, and remove it from `development_*` first. Check loading with `/packstack server verbose exclude-vanilla`, and `/reload all` for scripts. To confirm it applied, change the description/version string or have a version output command. Resource packs are cached on the client, so raise the version.
 - On BDS, suspected engine bug of blocks vanishing during fast block placement (bridging) in survival mode, Windows BDS `/listd` crash, and reports of custom entities vanishing in subchunks (unresolved). A report that BDS crashed with about 50% probability when a player left after `/reload` (cause unconfirmed). Corrupted player data (`world/db`) crashes the server when a particular player joins. Tools to handle it: Bedrock-World-Editor, Bedrock Tool Chest, Chunker, Amulet.
-- `world.broadcastClientMessage`/`player.postClientMessage` send a ScriptMessagePacket to the client (vanilla ignores it; for custom clients/proxies). IP/VPN detection only through a proxy (gophertunnel, WaterdogPE).
+- `world.broadcastClientMessage`/`player.postClientMessage` send a ScriptMessagePacket to the client (vanilla ignores it; for custom clients/proxies, [handling path](#scriptmessagepacket-177)). IP/VPN detection only through a proxy (gophertunnel, WaterdogPE).
 
 #### Communicating with the outside from Realms and local worlds
 

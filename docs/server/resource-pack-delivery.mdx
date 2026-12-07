@@ -13,6 +13,11 @@ sources:
 
 서버는 접속 중에 **리소스팩을 클라이언트에 내려보낸다**. 클라이언트는 팩을 `UUID + 버전`으로 캐시하고, 이미 가진 UUID+버전의 팩은 서버가 다시 보내지 않는다. 그러므로 내용을 바꿨는데 `manifest.json`의 버전이 같으면 클라이언트는 바뀐 팩을 받지 못한다. 협상은 `ResourcePacksInfo`, `ResourcePackStack`, `ResourcePackClientResponse` 패킷으로 하고, 팩 데이터는 `ResourcePackDataInfo`와 `ResourcePackChunkData` 청크로 전달된다. BDS는 월드의 팩 목록(`world_resource_packs.json`)과 `texturepack-required`로, 커스텀 서버는 라이브러리 설정으로 이 단계를 맡는다. BDS 쪽 설정은 [../basics/pack-delivery-and-encryption.mdx](../basics/pack-delivery-and-encryption.mdx)에 있다.
 
+`{실측}` Windows 1.26.65 클라이언트와 같은 PC의 BDS 1.26.65.1(2026-12-07, [기록](../design/addon-technique-ideas.mdx#15-bds-운영)):
+
+- **캐시 키**: 같은 UUID로 1.0.0 A → 1.0.0 B(내용만 바꿈) → 1.0.1 B → 1.0.0 C(버전 내림) → 1.0.0 D(+50 KiB)로 바꾸며 접속하자 A, A, B, A, A가 보였다. 서버가 알리는 크기가 달라져도 다시 받지 않고, 버전마다 캐시가 따로 남아 **버전을 내리면 그 버전으로 처음 받은 내용**이 나온다. 핫픽스는 버전을 올리고, 쓴 적 있는 버전 번호는 다시 쓰지 않는다.
+- **전송 시간(로컬)**: `ResourcePackDataInfo`부터 모두 받기까지 10 MiB 0.6초, 50 MiB 2.8초, 150 MiB 17.8초(크기 비례보다 느림). 청크는 102,400바이트 고정이고 클라이언트는 청크 요청을 여러 개 앞서 보낸다. 150 MiB에서는 "리소스 팩을 다운로드할까요?" 확인 창이 떴다(50 MiB 이하는 안 뜸). 실제 네트워크와 CDN은 재지 않았다.
+
 ## gophertunnel의 전달 설정 (MIT)
 
 gophertunnel `Listener`는 팩 데이터를 청크로 쪼개 보낸다. (출처: gophertunnel-repo, minecraft/resource_pack_delivery.go)

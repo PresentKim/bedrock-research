@@ -82,6 +82,8 @@ A block_placer item shows the 3D icon of the block if `minecraft:icon` is omitte
 
 A comment notes that `cooldown.duration` and `swing_duration.value` should be set to the same value.
 
+`{measured}` `piercing_weapon` and `kinetic_weapon` both work on a non-spear item (no tag, no animation). However, even with `reach` (`creative_reach`) at 12 or 100, hits stop at about 7.5 blocks from the target's front, so a cap outside the item value applies (the vanilla iron spear reaches 5.0 in survival and 8.0 in creative). `max_duration` 72000 was rejected as "invalid numeric value". In survival, a kinetic use held for 3 seconds knocked a zombie out of a boat, while iron sword attacks did not (2026-12-07 Windows 1.26.65, [record](../design/addon-technique-ideas.mdx#14-more-rendering-items-and-packets)).
+
 ## 2. format_version, identifiers, names
 
 ### format_version
@@ -205,6 +207,8 @@ Basic form:
 - The automatic cooldown applies only to items that have a usable component (shooter, throwable, food, bundle_interaction). There is no generic usable component. For other items, call `itemStack.getComponent("minecraft:cooldown").startCooldown(player)` in `onUse`. Some say `onUse` does not fire during a cooldown and others say itemUse does. `{conflict}` To apply the cooldown only after use ends, set the JSON cooldown to 0 and call `source.startItemCooldown(category, ticks)` in `onCompleteUse`.
 - There is a report that the item is removed when the cooldown ends (may be a Mojang change, no answer).
 - A cooldown can be used as a signal sent to an attachable: `q.cooldown_time_remaining('myaddon:toggle1')` + `player.startItemCooldown('myaddon:toggle1', 200)`. The cooldown of other players reads as 0 on my client, so it does not suit multiplayer. The attack cooldown can be made 0 with `startItemCooldown` (spear/lunge items are data-driven).
+- `using_converts_to` can build item chains (the next item on each eat) and two-item loops. This makes food with remaining uses without scripts `{measured}` ([record](../design/addon-technique-ideas.mdx#42-using_converts_to-state-machine-works), 2026-12-07 Windows 1.26.65).
+
 
 ## 7. Tools, durability, mining, enchantments
 
@@ -275,7 +279,9 @@ Basic form:
 - For the dyeable of a block item weapon, only the held look is dyed and the inventory icon is not (a bug). Crafting table dyeing is a Java feature, and one answer says Bedrock `minecraft:dyeable` items are dyed in a cauldron. Items with fixed color variants, like bundles, need one recipe per color (about 32).
 - There is no loot function that sets leather armor color, and `random_dye` is the best (`set_data` does not give black). Wolf armor does not accept `random_dye` (seen as a bug). A mob spawner cannot hold an equipment loot table in NBT, so a zombie in dyed armor is brought in with a structure. As of 2026-03 a dyed leather armor could not be made with ItemStack + ItemDyeableComponent.
 - Dyeable bugs in 2026: if `default_color` is set and the `default`/`dyed` textures differ, the held look differs from the icon (MCPE-237529). `ItemDyeableComponent#color` is `undefined` even with `default_color` until dyed in a cauldron (MCPE-237576). `#defaultColor` is always `undefined` (MCPE-237575). Vanilla dye items do not expose dyeable to scripts (MCPE-237577). A crash on accessing a cloned ItemStack (MCPE-237909) was said to be fixed on 2026-04-30, but errors still occurred on 2026-05-15. The dyeable of a block item override does not keep its color once placed.
+- `{measured}` `query.armor_color_slot(1, 0~2)` also gives the chest armor color on armor stands and zombies (with the vanilla render controller overridden). The `default_color` of a custom `minecraft:dyeable` item and the default leather chestplate color were read. There is no script path to put a different color on a non-player (`minecraft:equippable` is player-only, and the vanilla leather armor `ItemStack` has no `dyeable` component), so equip a separate item per color with its own `default_color` through `/replaceitem` (2026-12-07 Windows 1.26.65, [record](../design/addon-technique-ideas.mdx#14-more-rendering-items-and-packets)).
 - `q.armor_color_slot` works only in armor slots. How to set `variable.is_dyed` on a non-armor attachable and the leather armor dye color of custom entities are unresolved.
+- Armor with `minecraft:damage_absorption` (`absorbable_causes`) takes damage from the chosen causes as durability instead of the wearer. `["fall"]` absorbed only falls, and `["all"]` absorbed everything including magic. **Damage beyond the remaining durability only broke the armor and did not carry over to the wearer** (fall 25 on boots with durability 20). An unknown cause name is a load error with `Damage Source not found` `{measured}` ([record](../design/addon-technique-ideas.mdx#11-entities-items-and-worldgen), Windows 1.26.65, 2026-12-07).
 
 ## 9. Weapons
 

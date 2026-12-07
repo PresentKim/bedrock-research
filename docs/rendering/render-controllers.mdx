@@ -250,6 +250,16 @@ entity.wiki:skin_mob.name=Skin Mob
 - 값은 액터에 붙은 바이트 플래그다. 렌더러가 "이번 프레임에 보인다"고 판정해 부를 때만 1이 된다. 화면 밖이라 컬링됐지만 `scripts.should_update_effects_offscreen`, `should_update_bones_and_effects_offscreen` 식 때문에 갱신만 도는 엔티티에서는 0이다. 호출하는 쪽이 그 판정을 프러스텀 컬링 결과로 계산하는지는 찾지 못했다 `{추론}`. 두 식과 이 플래그의 대응도 `{추론}`이다.
 - 측정: 엔티티를 바라본 상태에서 `q.is_on_screen`을 조건으로 건 소리 자막과 늘 거는 자막이 둘 다 떴다(참 쪽). 엔티티가 카메라 뒤에 있으면 1인칭에서도 3인칭에서도 거짓이었다. 1인칭에서 엔티티가 등 뒤 6.5칸이면 늘 거는 소리만 반복되고 조건을 건 소리는 없었다. 이때 화면 밖 갱신식이 1이라 애니메이션은 계속 돌았다. 거리 컬링, 페이퍼돌, 자기 자신은 재지 않았다 `{실측}`.
 
+### 시청자마다 다른 쿼리와 월드 조회 쿼리 `{코드}`
+
+Windows 1.26.65.1 클라이언트의 쿼리 등록 함수에서 설명 문자열을 읽어 분류했다(2026-12-07 역컴파일). 서버 패킷 없이 보는 사람마다 다른 값을 내는 쿼리는 아래와 같다.
+
+- 카메라 기준: `query.distance_from_camera`, `query.camera_rotation`, `query.rotation_to_camera`, `query.lod_index`(거리 배열의 구간 번호), `query.camera_distance_range_lerp`, `query.is_on_screen`.
+- 보는 사람 기준: `query.is_first_person`, `query.is_local_player`(분할 화면의 다른 로컬 플레이어 화면에서는 0, BP에서는 늘 0).
+- 클라이언트 설정: `query.client_max_render_distance`, `query.touch_only_affects_hotbar`, `query.get_pack_setting`, `query.is_pack_setting_enabled`, `query.is_pack_setting_selected`. 프레임 계열(`query.delta_time`, `query.frame_alpha`, `query.actor_count` 등)도 클라이언트마다 다르다.
+
+그래서 "멀리서는 단순 모델", "본인에게만 보이는 표시", "팩 설정에 따른 표시"는 리소스 팩만으로 만든다. 월드 조회로는 블록 태그(`query.relative_block_has_any_tag`, `query.block_has_any_tag`, `query.block_neighbor_has_any_tag`와 `_all_` 변형), 바이옴(`query.entity_biome_has_any_identifier`, `_has_any_tags`, `_has_all_tags`, 리소스 팩 전용), 발밑 표면 블록의 파티클 색과 UV(`query.surface_particle_*`), `query.time_of_day`, `query.moon_phase`, `query.moon_brightness`가 있다. **빛 밝기나 비 세기를 주는 쿼리는 없다.** 렌더 컨트롤러 파서는 문서에 없는 `rebuild_animation_matrices`도 읽는다(`true`로 줘도 오류나 화면 차이가 없었다). `{실측}` 렌더 컨트롤러 `overlay_color`에서 `query.time_of_day`(시간 6000에 0.25), `query.moon_brightness`, `query.is_in_water_or_rain`, `query.entity_biome_has_any_identifier`, `query.entity_biome_has_any_tags`가 맞는 값을 줬다. `query.has_biome_tag`, `query.heightmap`은 `Failed to resolve query`로 **그 렌더 컨트롤러 파일 전체를 무효로** 만든다(2026-12-07 Windows 1.26.65, [기록](../design/addon-technique-ideas.mdx#14-렌더링-아이템-패킷-추가)). 각 쿼리가 파티클, 어태처블, 블록 컨텍스트에서도 값을 내는지는 재지 않았다.
+
 ## 팀별 플레이어 가시성
 
 `player.json`과 클라이언트 애니메이션에서 `variable.invisible = temp.self_team != query.property('visible:team') && query.property('visible:invisible')==1;`과 client_sync property를 쓰고, 렌더 컨트롤러에서 투명 머티리얼로 바꾼다. `temp`는 플레이어별이다. 몹에는 이 방법을 쓸 수 없으니 특정 플레이어로 제한한 스크립트 `playAnimation`을 쓴다. 플레이어별 가시성으로 엔티티 클라이언트 애니메이션을 재생하는 `setPropertyOverrideForEntity`(서버 모듈 2.6.0 `Player` 클래스)도 있다.

@@ -26,11 +26,13 @@ sources:
 
 - `{바닐라, 작동팩}` UI 파일은 `//`, `/* */` 주석을 허용하는 JSON이다(FILE-03).
 - `{코드}` UI 파일은 jsoncpp 규칙으로 읽는다. 주석과 앞자리 0은 되지만 **뒤따르는 쉼표와 따옴표 없는 키는 오류**다. 오류가 나면 그 앞까지 읽은 정의만 로드되고 뒤는 조용히 빠진다. 같은 경로의 첫 파일이 실패하면 뒤 팩의 덮어쓰기도 받지 않는다(FILE-30).
+- `{코드}` Windows 1.26.65.1의 jsoncpp 계열 파서(UI 파일 등)를 읽은 결과: 문자열은 `"`로만 열려 **작은따옴표는 오류**다. **같은 키가 두 번 나오면 뒤 값이 이긴다**(오류 없음). 루트 값을 다 읽은 뒤의 글자는 검사하지 않아 **닫는 `}` 뒤의 쓰레기는 오류가 아니다**(게임에서 엔티티 파일은 받았고 아이템 파일은 `Item is an invalid json object`로 거부했다). 파일 앞의 BOM은 건너뛰는 것으로 보인다. 공백으로는 스페이스, 탭, CR, LF만 인정한다. 블록 JSON처럼 후행 쉼표를 받는 파일은 다른(rapidjson 계열) 파서로 읽는 것으로 보이며, 어떤 파일 종류가 어느 파서인지는 실측 전이다. (출처: 2026-12-07 역컴파일)
 - 블록 주석은 키 콜론 뒤, 값 뒤, 배열 원소 사이, 파일 끝 어디든 올 수 있다. 난독화기가 이를 이용한다.
 - 등록한 파일의 확장자는 `.json`이 아니어도 로드된다(FILE-02, 예: `ui/adv/_screen.r4ui`).
 - 끝의 쉼표, 닫는 괄호 과다, 곡선 따옴표가 파일 전체를 깨뜨린다. 블록 JSON은 26.20부터 후행 쉼표를 허용했다.
 - 도구에서 주석을 지울 때는 정규식 대신 실제 파서를 쓴다(Python `jsonc-parser`, Node `decomment`).
 - 챗봇이 만든 애드온 파일은 자주 틀린다. MS 문서, bedrock.dev, wiki.bedrock.dev를 기준으로 삼는다.
+- `{실측}` 2026-12-07 Windows 1.26.65: 엔티티와 아이템 파일 모두 주석과 BOM은 되고, 끝 쉼표, 작은따옴표, 따옴표 없는 키는 거부됐다. 한 객체 안에 `identifier`가 두 번 있으면 엔티티는 뒤 값, 아이템은 앞 값을 썼다. **manifest에 끝 쉼표가 있으면 팩이 실리지 않고 월드 팩 목록에서도 빠진다**(오류 줄 없음). manifest 첫 줄의 `//` 주석은 된다 ([기록](../design/addon-technique-ideas.mdx#10-팩-파일-형식)).
 
 ### JSON 숫자 타입
 
@@ -101,6 +103,7 @@ wiki.example_translation.multiline=The first line!\nThe second line!
 - **언어 팩**: `texts/languages.json`, `language_names.json`, `.lang` 추가. 업적 로컬라이제이션은 미해결, 아랍어는 공식 언어가 아니다. 상점 탭 키 예: `store.editorial.tab.about`.
 - **스플래시 텍스트**: 팩 루트 `splashes.json` `{"canMerge":true,"splashes":["text"]}`, `canMerge:false`는 바닐라 교체, 빈 목록 + false는 비활성화. https://wiki.bedrock.dev/text/splashes#editing-splashes . `loading_messages.json`도 존재.
 - **커스텀 글리프/이모지**: `font/glyph_E1.png`(페이지 E1, 위치 예 E100), 페이지당 256x256(512/1024면 아이콘이 더 크게 보임), 2의 거듭제곱 크기 격자. 실측(2026-11-19 Windows 1.26.65.1): 2의 거듭제곱이 아닌 1056x1056 페이지(`glyph_E9.png`)도 그려졌고, 글리프는 칸 픽셀 크기에 비례해 512x512 페이지의 약 2.06배(132px 대 64px)로 커졌다([기록](../design/content-rendering-claims.mdx#10-언어와-글꼴)). E2에서 E3로 이름을 바꿔 페이지 추가. Noto Sans는 이모지를 망가뜨리니 Mojangles 사용. 문서: https://wiki.bedrock.dev/text/custom-emojis , HUD용 https://wiki.bedrock.dev/text/emojis#hud . 무료 CC0 스코어보드 아이콘 세트 V2 공유됨. 글리프별 크기 지정은 없다. 텍스트 이모지는 `:crafting_table:` 형식 이름으로 쓴다(https://wiki.bedrock.dev/text/emojis). 2026-11 프리뷰(26.70)에서 Ore UI 일부 화면에도 글리프가 표시된다.
+- `{실측}` 2026-12-07 Windows 1.26.65 ([기록](../design/addon-technique-ideas.mdx#10-팩-파일-형식)): 팩 사이의 `.lang`은 **키 단위로 합쳐지고** 같은 키는 위 팩 값, 한 파일 안 중복 키는 마지막 줄 값이다. 포맷 인자는 `%s`, 위치 지정 `%2$s`/`%1$s`(같은 인자 반복 가능), `%d`(score rawtext도 됨), 중첩 translate가 된다. `%.1f`와 `%%`는 글자 그대로 남고, 인자가 모자라면 `%s`가 그대로, 남으면 버려진다.
 
 ## .mcfunction과 tick.json
 
@@ -109,6 +112,7 @@ wiki.example_translation.multiline=The first line!\nThe second line!
 - **줄바꿈은 LF**(CRLF 아님), 명령은 `/`로 시작하지 않는다. 어기면 함수가 조용히 나타나지 않는다. bridge.로 만들거나 기존 함수를 복사하면 피할 수 있다. `{커뮤니티 확인}`
 - **BP manifest/format이 1.17.0을 넘으면 `#` 주석이 동작하지 않으며** 로드에 실패한 함수는 목록에 나오지 않는다.
 - **"Unexpected @a / @e" 오류나 `execute` 파싱 실패**는 manifest가 1.19.50 이전 문법으로 파싱되기 때문이다. `"format_version": 2` + `"min_engine_version": [1,19,50]` 이상(최신 권장)으로 고치거나 옛 문법 `execute @a[...] ~ ~ ~ tp ...`을 쓴다. 옛 문법에서 새 문법으로 변환: `execute @a ~ ~ ~ <cmd>` = `execute as @a at @s positioned ~ ~ ~ run <cmd>`, `detect ~ ~ ~ air` = `if block ~ ~ ~ air`. 옛 위키 튜토리얼은 1.19.50 이전 문법이었다. https://wiki.bedrock.dev/commands/new-execute
+- 두 BP에 같은 경로의 함수가 있으면 **위 팩의 것만** 돈다. 한쪽에만 있는 함수는 순서와 상관없이 돈다. `/function ns:path` 표기는 `':' 문자는 행동 이름에 허용되지 않습니다`로 실패한다 `{실측}` ([기록](../design/addon-technique-ideas.mdx#10-팩-파일-형식)).
 - **`tick.json`**은 `functions/`에 두고 매 틱 실행할 함수를 나열한다. 여러 애드온의 tick.json 함수는 동시에 실행된다. 문서: learn.microsoft.com "tickjsonintroduction".
 - **조건부 체인 없음**: `execute if/unless`나 스코어보드로 대신한다.
 - **`/schedule`은 함수 안에서 사용 가능**(unknown syntax는 팩 버전에 따름). `/schedule on_area_loaded`는 청크 로드를 기다린다. 다만 tick 함수에서 호출한 mcfunction 안의 `/schedule delay add <function> 60`이 실행되지 않고 커맨드 블록에서는 동작한 사례가 있다(원인 미해결).
@@ -127,6 +131,7 @@ wiki.example_translation.multiline=The first line!\nThe second line!
 - **아이템 제거**는 BP 아이템 JSON과 RP 정의를 둘 다 지워야 null 아이템이 남지 않는다.
 - **`entity.material`** 파일은 .json 확장자가 없고 이름이 중요하다.
 - **레거시 이름**: 사탕수수 텍스처는 "reeds", 갈색 염료는 `dye_powder_brown`/`dye_powder_brown_new`다. 그림 텍스처는 `textures/painting`(`kz.png` 아틀라스), 화살 모델은 `models/entity/arrow.geo.json`. 블록 이름에서 텍스처를 찾을 때는 `blocks.json`(이름)과 `terrain_texture.json`(경로)을 함께 본다.
+- `{실측}` 텍스처 경로는 **글자 그대로 일치할 때만** 찾는다. 확장자 `.png`를 붙인 경로와 한글·공백 파일 이름은 됐지만, 대소문자가 다른 경로(Windows에서도), `./`, `../`, 겹 슬래시, 역슬래시는 오류 줄 없이 누락 텍스처가 됐다(2026-12-07 Windows 1.26.65, [기록](../design/addon-technique-ideas.mdx#10-팩-파일-형식)).
 
 ## 사운드 파일 구조
 

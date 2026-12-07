@@ -93,6 +93,7 @@ server-authoritative-block-breaking=false
 - **Other properties**
   - `msa-gamertags-only=true`: `Player.name` becomes the Xbox gamertag.
   - `script-watchdog-memory-limit=0`: Turns off the script memory watchdog (cannot be changed on Realms).
+  - Script memory defaults (comments in the `server.properties` shipped with the BDS 1.26.70.26 preview): above `script-watchdog-memory-warning` 100 MB a Content Log warning is written, and above `script-watchdog-memory-limit` 250 MB **the world is saved and the server shuts down**. 0 turns either off, and the maximum is 2000. `{measured}` Measured on BDS 1.26.65.1 with a script that holds memory every tick: the warning came at about 96 MiB, and exceeding the limit at 256 to 264 MiB gave `[Watchdog] Out of memory exception` followed at once by `Server stop requested`, **shutting down the whole server**. `system.beforeEvents.watchdogTerminate` (beta) was **not called** then, so `cancel` cannot prevent it, and `script-watchdog-enable-shutdown=false` did not prevent this shutdown either. With `memory-limit=0` it went all the way to 600 MiB. `watchdogTerminate` was called only for a 10-second hang (`terminateReason: Hang`), and `event.cancel = true` there kept the server and scripts running (2026-12-07, [record](../design/addon-technique-ideas.mdx#15-bds-operation)).
   - `op-permission-level`
   - `max-threads`
   - `server-wakeup-frequency` (default presumed to be 200) `{unverified}`
@@ -105,6 +106,15 @@ server-authoritative-block-breaking=false
 - **Editing `level.dat` directly**: Put in `experiments: {gametest:1b, upcoming_creator_features:1b, experimental_creator_cameras:1b, voxel_shapes:1b, experiments_ever_used:1b, saved_with_toggled_experiments:1b}` (`gametest` is the old Beta APIs key). All flags must be present, and it still fails occasionally. Experiments are often dropped during world export/import.
 - **A world made without experiments**: BDS does not run experimental Script APIs unless the world was created with experimental features on (be careful with automatic world generation). There is a case where a world copied after turning on Beta in the client failed on Docker BDS, while a world made on BDS worked.
 - **Problems after an update**: `ReferenceError: Module [@minecraft/server] is unrecognized` (1.21.120/121 Linux, `"2.4.0-beta"`) was resolved by a clean reinstall of the server. If scripts do not run after an update, restart BDS and check the beta API and manifest dependency versions.
+
+### 14.3 `save hold` backups and script changes
+
+`{measured}` On BDS 1.26.65.1, with a script raising a world dynamic property and placing a block every tick, we ran `save hold`, `save query`, copied the files truncated to the listed lengths, and ran `save resume` (2026-12-07, [record](../design/addon-technique-ideas.mdx#15-bds-operation)).
+
+- Scripts keep running during hold.
+- The copy opens with dynamic properties and blocks consistent with each other, but that state was the **last normal save (shutdown)**, not the moment of hold. A new world with no save history had none of that session's changes.
+- The `save query` list has only `db/*`, `level.dat`, `level.dat_old`, and `levelname.txt`. `world_behavior_packs.json` and `world_resource_packs.json` must be copied separately for the packs to attach.
+- Hold after an autosave interval had passed was not measured.
 
 ## Hosting and deployment
 

@@ -93,6 +93,7 @@ server-authoritative-block-breaking=false
 - **기타 속성**
   - `msa-gamertags-only=true`: `Player.name`이 Xbox gamertag가 된다.
   - `script-watchdog-memory-limit=0`: 스크립트 메모리 watchdog을 끈다(Realms에서는 바꿀 수 없다).
+  - 스크립트 메모리 기본값(BDS 1.26.70.26 프리뷰에 든 `server.properties` 주석): `script-watchdog-memory-warning` 100 MB를 넘으면 Content Log 경고, `script-watchdog-memory-limit` 250 MB를 넘으면 **월드를 저장하고 서버를 끈다**. 둘 다 0이면 끄고 최대 2000이다. `{실측}` BDS 1.26.65.1에서 매 틱 메모리를 붙잡는 스크립트로 쟀더니 경고는 약 96 MiB, 한도 초과는 256~264 MiB에서 `[Watchdog] Out of memory exception` 뒤 곧바로 `Server stop requested`로 **서버 전체가 꺼졌다**. 이때 `system.beforeEvents.watchdogTerminate`(베타)는 **불리지 않아** `cancel`로 막을 수 없고, `script-watchdog-enable-shutdown=false`도 이 종료를 막지 못했다. `memory-limit=0`이면 600 MiB까지 끝까지 갔다. `watchdogTerminate`는 10초 멈춤(`terminateReason: Hang`)에서만 불렸고, 거기서 `event.cancel = true`면 서버와 스크립트가 계속 돌았다(2026-12-07, [기록](../design/addon-technique-ideas.mdx#15-bds-운영)).
   - `op-permission-level`
   - `max-threads`
   - `server-wakeup-frequency`(기본값 200으로 추정) `{미검증}`
@@ -105,6 +106,15 @@ server-authoritative-block-breaking=false
 - **`level.dat` 직접 편집**: `experiments: {gametest:1b, upcoming_creator_features:1b, experimental_creator_cameras:1b, voxel_shapes:1b, experiments_ever_used:1b, saved_with_toggled_experiments:1b}`를 넣는다(`gametest`가 옛 Beta APIs 키다). 플래그를 모두 넣어야 하고, 그래도 가끔 실패한다. 월드 export/import 과정에서 실험이 자주 빠진다.
 - **실험 없이 만든 월드**: BDS는 실험 기능을 켜고 만든 월드가 아니면 실험 Script API를 돌리지 않는다(자동 월드 생성 시 주의). 클라이언트에서 Beta를 켜고 복사한 월드는 Docker BDS에서 실패했고, BDS에서 만든 월드는 됐다는 사례가 있다.
 - **업데이트 뒤 문제**: `ReferenceError: Module [@minecraft/server] is unrecognized`(1.21.120/121 Linux, `"2.4.0-beta"`)는 서버를 깨끗이 다시 설치하자 풀렸다. 업데이트 뒤 스크립트가 안 돌면 BDS를 재시작하고, beta API와 manifest 의존성 버전을 확인한다.
+
+### 14.3 `save hold` 백업과 스크립트 변경
+
+`{실측}` BDS 1.26.65.1에서 틱마다 월드 동적 속성을 올리고 블록을 놓는 스크립트를 돌리며 `save hold`, `save query`, 목록대로 잘라 복사, `save resume`을 했다(2026-12-07, [기록](../design/addon-technique-ideas.mdx#15-bds-운영)).
+
+- hold 중에도 스크립트는 멈추지 않는다.
+- 복사본은 동적 속성과 블록이 서로 맞는 상태로 열리지만, 그 상태는 hold 시점이 아니라 **마지막 정상 저장(종료) 시점**이었다. 저장 이력이 없는 새 월드는 그 세션의 변경이 하나도 없었다.
+- `save query` 목록은 `db/*`, `level.dat`, `level.dat_old`, `levelname.txt`뿐이다. `world_behavior_packs.json`, `world_resource_packs.json`은 따로 복사해야 팩이 붙는다.
+- 자동 저장 주기가 지난 뒤의 hold는 재지 않았다.
 
 ## 호스팅과 배포
 
