@@ -79,8 +79,14 @@ The camera goes once around the circle and, after `total_time`, returns to where
 
 Why splines kept failing in custom servers was checked against the real bytes from BDS 1.26.65.1 `{measured, code}`. The server sends two packets.
 
-1. On join, `CameraSplinePacket` (id 338) with the list of definitions.
-2. `CameraInstructionPacket` (id 300) with `Set` to `minecraft:free`, then the same packet's `Spline` carrying only the name and `loadFromJson` true to start playback.
+1. After join, `CameraPresetsPacket` with the preset list. In BDS's list `minecraft:free` is index 3.
+2. `CameraSplinePacket` (id 338) with the list of definitions.
+3. `CameraInstructionPacket` (id 300) with `Set` to the free camera preset index (3).
+4. A following `CameraInstructionPacket` whose `Spline` carries only the name and `loadFromJson` true to start playback.
+
+`Set` points at a preset by its index in the step 1 list, not by name. **Dragonfly does not send `CameraPresetsPacket`**, so the client has no preset at that index, the free camera is never set and playback cannot start. This is a second cause of failure, separate from the gophertunnel struct problem `{measured}`.
+
+Code that builds the three packets (all but the preset list) as bytes was checked to produce the same bytes as the BDS capture. However, the test client could not connect to the custom server (NetherNet ICE timeout), so **playback on screen from a custom server was not confirmed.** With BDS (same bytes) it played.
 
 Neither packet has hand-written serialization; both are written in cereal schema order (no field names in the bytes). Array and string lengths are varuint (all values were one byte here), floats are 4-byte little endian.
 
