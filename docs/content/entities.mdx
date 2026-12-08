@@ -175,7 +175,7 @@ BP 엔티티 파일(`BP/entities/*.json`)은 `minecraft:entity` 아래에 `descr
 ### 센서
 
 - `minecraft:entity_sensor`는 주변 엔티티를 감지한다. 점수판 값을 검사하는 필터는 없으니 태그나 속성을 쓴다. `behavior.look_at_player`에 `has_component`를 쓰면 기대대로 동작하지 않았다. "주변에 플레이어 없음"은 `distance_to_player` 필터로 만든다.
-- `minecraft:environment_sensor`는 시간대나 빛 필터로 이벤트를 발동한다. 반복 발동은 `minecraft:breathable` 같은 것을 깨뜨리므로(거품 깜빡임) 한 번만 발동하도록 필터를 건다.
+- `minecraft:environment_sensor`는 시간대나 빛 필터로 이벤트를 발동한다. 반복 발동은 `minecraft:breathable` 같은 것을 깨뜨리므로(거품 깜빡임) 한 번만 발동하도록 필터를 건다. 바이옴에 따른 이벤트도 environment_sensor에 `has_biome_tag` 필터를 걸어 만든다.
 - "무언가를 들고 있는지"는 `any_slot_empty` 필터로 확인한다. 비만 맞는 상태는 `in_water_or_rain` AND NOT `in_water`다(비 오는 날 1블록 물에 서 있으면 틀린다).
 - 현재 format의 `entity_sensor`는 `subsensors` 배열(`event`, `event_filters`, `range`)이 필요하다. cooldown 1초는 실제로 약 1.05초다. `minimum_count: 0`과 `maximum_count: 0`을 함께 주면 "주변에 없음" 조건이 된다.
 - 센서는 컴포넌트마다 하나만 활성이라 environment_sensor 두 개를 동시에 둘 수 없다. 활성 센서는 매 틱 평가된다.
@@ -543,7 +543,7 @@ proj.shoot({ x: v.x * 1.5, y: v.y * 1.5, z: v.z * 1.5 });
 
 ### 공격과 상태 애니메이션
 
-- 공격 트리거는 `v.attack_time > 0`(커스텀 엔티티만, 어태처블 제외), 탈출은 `!v.attack_time`이다. 긴 애니메이션이 끝나게 하려면 `q.all_animations_finished`를 같이 쓴다. `v.attack_time`은 약 0.2초뿐이므로 긴 공격 애니메이션의 정해진 시점에 맞히려면 `behavior.delayed_attack`의 `query.is_delayed_attacking`(windup 동안 계속 참)을 쓴다. 휘두르기 behavior가 없는 엔티티의 `attack_time`은 0이고 `query.is_swinging`은 없다. 지연 공격 애니메이션이 실제 타격과 약 80% 어긋났다는 보고가 있다.
+- 공격 트리거는 `v.attack_time > 0`(커스텀 엔티티만, 어태처블 제외), 탈출은 `!v.attack_time`이다. 긴 애니메이션이 끝나게 하려면 `q.all_animations_finished`를 같이 쓴다. `v.attack_time`은 약 0.2초뿐이므로 긴 공격 애니메이션의 정해진 시점에 맞히려면 `behavior.delayed_attack`의 `query.is_delayed_attacking`(windup 동안 계속 참)을 쓴다. 휘두르기 behavior가 없는 엔티티의 `attack_time`은 0이고 `query.is_swinging`은 없다. 지연 공격 애니메이션이 실제 타격과 약 80% 어긋났다는 보고가 있다. 공격 상태의 탈출 조건을 `q.all_animations_finished` 하나로만 두면 엔티티가 멈춰 보일 수 있다는 보고도 있다 `{단일 보고}`.
 - 무작위 공격 애니메이션: 컨트롤러 `pre_animation: ["variable.attack_rand = math.die_roll_integer(1, 0, 2);"]`, `attack_selector` 상태, `query.is_delayed_attacking && variable.attack_rand == N` 전환, `!query.is_delayed_attacking`이면 idle로 돌아간다. 걷기 변형은 진입 시 `math.random`으로 변수를 정하는 중간 상태를 둔다.
 - 피격 시 애니메이션은 네이티브로 없다(warden 런타임 ID + `query.hurt_time > 0` 트릭, 일부 엔티티에서만 동작). 원거리 충전은 `query.is_charged`/`q.is_charging`, 스크립트에서는 `entity.hasComponent(EntityComponentTypes.IsCharged)`다. 웅크림은 `query.is_sneaking`이다.
 - "달리기" 쿼리는 없다. `query.ground_speed`는 방향이 아니라 속도이고 신뢰하기 어렵다. 앞/뒤 구분은 `query.movement_direction`이나 태그/속성/스크립트 조합으로 한다. 넉백 중 이동 애니메이션을 끄려면 `query.is_moving`이 낫다.
