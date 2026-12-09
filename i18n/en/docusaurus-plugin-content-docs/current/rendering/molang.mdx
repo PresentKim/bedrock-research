@@ -1,0 +1,539 @@
+---
+title: Molang reference
+description: Molang syntax, operator precedence, math functions, the full query list and versioned changes as of the 1.26.70.3 in-game documentation
+sidebar_position: 3.5
+sources:
+  - bedrock-dot-dev-docs
+  - private-research
+---
+
+# Molang reference
+
+This page summarizes and rewrites the Molang documentation that Minecraft Bedrock 1.26.70.3 generates in game. The source is `1.26.0.0/1.26.70.3/Molang.html` in the `bedrock-dot-dev/docs` repository that bedrock.dev mirrors. Every table and sentence here is a fact taken from that document, `{docs}`, and not measured in game. Usage tips and measurements are on other pages: [Animations and controllers](./animations-and-controllers.mdx), [Render controllers](./render-controllers.mdx), [Particles](./particles.mdx).
+
+## Syntax summary
+
+Expressions use a C-family style syntax. A simple expression is one statement with no `;`, and its value is the result. A complex expression ends each statement with `;` (the last one too), and the last statement needs `return` to set the result. Without `return` the result is 0.0. A simple expression cannot contain `;`. `{docs}`
+
+- Everything is case-insensitive except strings, which keep the case typed.
+- All numbers are floats. Booleans are stored as 0.0 (false) and 1.0 (true), and in a condition anything other than 0.0 is true.
+- Array indices are cast to int the C way. Negative values become 0 and large values wrap by the array size.
+- Errors such as division by zero, missing variables and null references generally yield 0.0.
+- A query without arguments takes no parentheses. With arguments, write them in parentheses separated by commas, for example `query.is_baby` or `query.is_item_equipped('main_hand')`.
+- Identifiers not listed in the document are reserved for future use.
+
+### Aliases
+
+Both sides of an alias behave identically and can be mixed.
+
+| Full name | Alias |
+| --- | --- |
+| `context.moo` | `c.moo` |
+| `query.moo` | `q.moo` |
+| `temp.moo` | `t.moo` |
+| `variable.moo` | `v.moo` |
+
+### Variable lifetimes
+
+- `temp.` is read/write and valid in the scope where it is defined. For performance its lifetime spans the whole expression run, so a value may survive outside the outermost scope. Be careful in complex expressions.
+- `variable.` is read/write and its value lives on the entity as long as the entity does. It is not saved, so reloading the world resets it and despawning the entity drops it.
+- `context.` is read-only and supplied by the game in specific situations. Which variables appear is documented where the expression is used.
+- A mob's variables are private to that mob by default. To let other mobs read one, turn on the `public` setting for that variable in the owning entity's resource definition. The document also advises initializing it with a default.
+
+`{docs}`
+
+### Keywords
+
+| Keyword | Meaning |
+| --- | --- |
+| `1.23` | numeric constant |
+| `! && \|\| < <= >= > == !=` | logical and comparison operators |
+| `* / + -` | basic arithmetic operators |
+| `(` `)` | parentheses for grouping evaluation order |
+| `{` `}` | braces that delimit an execution scope |
+| `??` | null coalescing; gives a default for missing variables or stale actor references |
+| `geometry.name` | reference to a geometry named in the entity definition |
+| `material.name` | reference to a material named in the entity definition |
+| `texture.name` | reference to a texture named in the entity definition |
+| `math.function_name` | math functions |
+| `query.function_name` | reads entity properties and other game values |
+| `variable.variable_name` | read/write variable stored on an actor |
+| `temp.variable_name` | read/write temporary variable |
+| `context.variable_name` | read-only variable supplied by the game in some situations |
+| ` ? ` | binary conditional operator |
+| ` ? : ` | ternary conditional operator; unparenthesized nesting was parsed wrongly before 1.18.10 (see versioned changes) |
+| `this` | current value of the target this expression will write to (context dependent) |
+| `return` | in a complex expression, evaluates the following statement, ends the expression and returns it |
+| `->` | arrow operator; reaches data on another entity |
+| `loop` | repeats statements n times |
+| `for_each` | iterates over an array of entities |
+| `break` | leaves a loop or for_each early |
+| `continue` | skips the rest of the iteration and moves to the next |
+| `[` `]` | brackets for array access |
+
+### Operator precedence
+
+When there are no parentheses, higher rows are evaluated first. The order of comparison, equality, AND, OR and ternary changed depending on the pack's `min_engine_version` (see versioned changes below).
+
+| Rank (highest first) | Operators |
+| --- | --- |
+| 1 | logical NOT `!` |
+| 2 | multiplication and division `*` `/` |
+| 3 | addition and subtraction `+` `-` |
+| 4 | comparison `<` `<=` `>` `>=` |
+| 5 | equality `==` `!=` |
+| 6 | logical AND `&&` |
+| 7 | logical OR `\|\|` |
+| 8 | ternary `? :` (right to left when chained) |
+| 9 | null coalescing `??` |
+
+### Conditionals, loops, arrow and null coalescing
+
+- Conditional: `A ? B` runs B only when A is true. `A ? B : C` returns B if A is true, otherwise C.
+- `loop(count, expression)` repeats the expression. The count limit is 1024 as of the document, and it warns that a very long loop can hang the game.
+- `for_each(variable, array, expression)` walks an entity array (for example the result of `query.get_nearby_entities`). The document recommends a `temp.` variable.
+- `break` ends the innermost `loop` or `for_each`, and `continue` skips the rest of that iteration and moves on. Both are supported only inside `loop` and `for_each`.
+- `{` `}` group several statements into one, mostly used in loops and conditionals.
+- `->` reads the variables or queries of the entity an entity reference points to. If the left side is an error (null, an entity already killed and so on), the right side is not evaluated and the result is 0.
+- `??` uses the right-hand default when the left side is not yet initialized, is a reference to a deleted entity, is an invalid reference or holds an error. It works for numbers and entity references only, not for resources such as materials, textures and geometries.
+
+### Structs, strings, arrays
+
+- Structs are defined implicitly by use, for passing data together such as `v.location`. Nesting depth is unlimited, but each layer costs a little, and copying whole structs into other structs is discouraged because it inflates memory.
+- Strings are wrapped in single quotes (`'minecraft:pig'`, empty string `''`). Only `==` and `!=` work on them, and there is no escape character, so a string cannot contain `'`.
+- Arrays are defined in render controllers per resource kind: materials, textures and geometries. All elements of one array must be of the same kind. Other arrays and resources can be mixed in, duplicates included. See [Render controllers](./render-controllers.mdx).
+
+`{docs}`
+
+## Math functions
+
+There are 61. Trigonometric functions use degrees. All 30 `ease_*` functions take `(start, end, 0_to_1)`. `{docs}`
+
+| Function | Meaning |
+| --- | --- |
+| `math.abs(value)` | absolute value |
+| `math.acos(value)` | arccosine |
+| `math.asin(value)` | arcsine |
+| `math.atan(value)` | arctangent |
+| `math.atan2(y, x)` | arctangent of y/x; argument order is y then x |
+| `math.ceil(value)` | round up to an integer |
+| `math.clamp(value, min, max)` | limit to the min..max range, inclusive |
+| `math.copy_sign(A, B)` | magnitude of A with the sign of B |
+| `math.cos(value)` | cosine, argument in degrees |
+| `math.die_roll(num, low, high)` | sum of num random real numbers in low..high (not integers) |
+| `math.die_roll_integer(num, low, high)` | sum of num random integers in low..high |
+| `math.ease_in_back(start, end, 0_to_1)` | interpolate start to end by 0_to_1 with a back curve, slow start |
+| `math.ease_in_bounce(start, end, 0_to_1)` | interpolate start to end by 0_to_1 with a bounce curve, slow start |
+| `math.ease_in_circ(start, end, 0_to_1)` | interpolate start to end by 0_to_1 with a circular curve, slow start |
+| `math.ease_in_cubic(start, end, 0_to_1)` | interpolate start to end by 0_to_1 with a cubic curve, slow start |
+| `math.ease_in_elastic(start, end, 0_to_1)` | interpolate start to end by 0_to_1 with a elastic curve, slow start |
+| `math.ease_in_expo(start, end, 0_to_1)` | interpolate start to end by 0_to_1 with a exponential curve, slow start |
+| `math.ease_in_out_back(start, end, 0_to_1)` | interpolate start to end by 0_to_1 with a back curve, slow at both ends |
+| `math.ease_in_out_bounce(start, end, 0_to_1)` | interpolate start to end by 0_to_1 with a bounce curve, slow at both ends |
+| `math.ease_in_out_circ(start, end, 0_to_1)` | interpolate start to end by 0_to_1 with a circular curve, slow at both ends |
+| `math.ease_in_out_cubic(start, end, 0_to_1)` | interpolate start to end by 0_to_1 with a cubic curve, slow at both ends |
+| `math.ease_in_out_elastic(start, end, 0_to_1)` | interpolate start to end by 0_to_1 with a elastic curve, slow at both ends |
+| `math.ease_in_out_expo(start, end, 0_to_1)` | interpolate start to end by 0_to_1 with a exponential curve, slow at both ends |
+| `math.ease_in_out_quad(start, end, 0_to_1)` | interpolate start to end by 0_to_1 with a quadratic curve, slow at both ends |
+| `math.ease_in_out_quart(start, end, 0_to_1)` | interpolate start to end by 0_to_1 with a quartic curve, slow at both ends |
+| `math.ease_in_out_quint(start, end, 0_to_1)` | interpolate start to end by 0_to_1 with a quintic curve, slow at both ends |
+| `math.ease_in_out_sine(start, end, 0_to_1)` | interpolate start to end by 0_to_1 with a sine curve, slow at both ends |
+| `math.ease_in_quad(start, end, 0_to_1)` | interpolate start to end by 0_to_1 with a quadratic curve, slow start |
+| `math.ease_in_quart(start, end, 0_to_1)` | interpolate start to end by 0_to_1 with a quartic curve, slow start |
+| `math.ease_in_quint(start, end, 0_to_1)` | interpolate start to end by 0_to_1 with a quintic curve, slow start |
+| `math.ease_in_sine(start, end, 0_to_1)` | interpolate start to end by 0_to_1 with a sine curve, slow start |
+| `math.ease_out_back(start, end, 0_to_1)` | interpolate start to end by 0_to_1 with a back curve, slow finish |
+| `math.ease_out_bounce(start, end, 0_to_1)` | interpolate start to end by 0_to_1 with a bounce curve, slow finish |
+| `math.ease_out_circ(start, end, 0_to_1)` | interpolate start to end by 0_to_1 with a circular curve, slow finish |
+| `math.ease_out_cubic(start, end, 0_to_1)` | interpolate start to end by 0_to_1 with a cubic curve, slow finish |
+| `math.ease_out_elastic(start, end, 0_to_1)` | interpolate start to end by 0_to_1 with a elastic curve, slow finish |
+| `math.ease_out_expo(start, end, 0_to_1)` | interpolate start to end by 0_to_1 with a exponential curve, slow finish |
+| `math.ease_out_quad(start, end, 0_to_1)` | interpolate start to end by 0_to_1 with a quadratic curve, slow finish |
+| `math.ease_out_quart(start, end, 0_to_1)` | interpolate start to end by 0_to_1 with a quartic curve, slow finish |
+| `math.ease_out_quint(start, end, 0_to_1)` | interpolate start to end by 0_to_1 with a quintic curve, slow finish |
+| `math.ease_out_sine(start, end, 0_to_1)` | interpolate start to end by 0_to_1 with a sine curve, slow finish |
+| `math.exp(value)` | e raised to value |
+| `math.floor(value)` | round down to an integer |
+| `math.hermite_blend(value)` | Hermite smoothing curve 3t^2 - 2t^3, best for inputs in 0..1 |
+| `math.inverse_lerp(start, end, value)` | normalized position of value between start and end |
+| `math.lerp(start, end, 0_to_1)` | linear interpolation from start to end by 0_to_1 |
+| `math.lerprotate(start, end, 0_to_1)` | interpolate angle in degrees from start to end along the shorter way round |
+| `math.ln(value)` | natural logarithm |
+| `math.max(A, B)` | larger of A and B |
+| `math.min(A, B)` | smaller of A and B |
+| `math.min_angle(value)` | wrap an angle in degrees into [-180, 180) |
+| `math.mod(value, denominator)` | remainder of value divided by denominator |
+| `math.pi` | the constant pi |
+| `math.pow(base, exponent)` | base raised to exponent |
+| `math.random(low, high)` | random number in low..high inclusive |
+| `math.random_integer(low, high)` | random integer in low..high inclusive |
+| `math.round(value)` | round to the nearest integer |
+| `math.sign(value)` | 1 if positive, otherwise -1 |
+| `math.sin(value)` | sine, argument in degrees |
+| `math.sqrt(value)` | square root |
+| `math.trunc(value)` | round toward zero |
+
+## Query list
+
+All 320 (319 regular and 1 experimental) are listed alphabetically. The descriptions are short rewrites, not the original text, and parameters and special values are kept as they are. A "1 if ..., else 0" description means 1.0 when true and 0.0 otherwise. "Deprecated" in the notes is what the document marks DEPRECATED, and "Unavailable from min_engine_version N" is the document's wording that a pack declaring that version or higher cannot use it. `{docs}`
+
+| Query | Description | Notes |
+| --- | --- | --- |
+| `query.above_top_solid` | height of the block just above the highest solid block at an (x,z) position |  |
+| `query.actor_count` | number of actors rendered in the previous frame |  |
+| `query.all` | needs 3+ arguments; 1 if every later argument equals the first |  |
+| `query.all_animations_finished` | 1 once every animation of the current controller state has finished at least once (animation controller only) |  |
+| `query.all_tags` | whether the item or block has all given tags |  |
+| `query.anger_level` | actor anger level [0,n), 0 if none | server only |
+| `query.anim_time` | seconds since the current animation started, 0 outside animations |  |
+| `query.any` | needs 3+ arguments; 1 if any later argument equals the first |  |
+| `query.any_animation_finished` | 1 once any animation of the current controller state has finished at least once (controller only) |  |
+| `query.any_tag` | whether the item or block has any given tag |  |
+| `query.approx_eq` | 1 if all arguments are nearly equal |  |
+| `query.armor_color_slot` | color of the armor in a slot index (0 head, 1 chest, 2 legs, 3 feet, 4 body) |  |
+| `query.armor_damage_slot` | damage value for an armor slot index (0 to 4); may be limited for non-players |  |
+| `query.armor_material_slot` | armor material type for a slot index (0 to 3) |  |
+| `query.armor_texture_slot` | armor texture type for a slot index (0 to 4) |  |
+| `query.average_frame_time` | average frame time in seconds over the last n frames; the argument is how far back to look |  |
+| `query.base_swing_duration` | swing duration set by the held item, without effects applied |  |
+| `query.block_face` | block face for block triggers (Down=0, Up=1, North=2, South=3, West=4, East=5, Undefined=6) |  |
+| `query.block_has_all_tags` | whether the block at a world-origin-relative position has all given tags |  |
+| `query.block_has_any_tag` | whether the block at a world-origin-relative position has any given tag |  |
+| `query.block_neighbor_has_all_tags` | whether the block at a block-relative position has all given tags |  |
+| `query.block_neighbor_has_any_tag` | whether the block at a block-relative position has any given tag |  |
+| `query.block_property` | value of the linked block's block state | deprecated. Unavailable from min_engine_version 1.20.40 (replacement: `query.block_state`) |
+| `query.block_state` | value of the linked block's block state |  |
+| `query.blocking` | 1 if the entity is blocking, else 0 |  |
+| `query.body_x_rotation` | body pitch of an actor |  |
+| `query.body_y_rotation` | body yaw of an actor |  |
+| `query.bone_aabb` | axis-aligned bounding box of a bone as a struct (.min, .max, each with .x .y .z) |  |
+| `query.bone_orientation_matrix` | orientation matrix of a named bone; identity matrix plus a content error if missing |  |
+| `query.bone_orientation_trs` | bone orientation split into translate/rotate/scale struct (.t .r .s, each .x .y .z); identity plus a content error if missing |  |
+| `query.bone_origin` | initial pivot of a bone from the .geo (.x .y .z) |  |
+| `query.bone_rotation` | initial rotation of a bone from the .geo, in degrees (.x .y .z) |  |
+| `query.camera_distance_range_lerp` | 0 to 1 by camera distance between two distances (either order) |  |
+| `query.camera_rotation` | camera rotation; axis argument (0 x, 1 y) |  |
+| `query.can_climb` | 1 if the entity can climb, else 0 |  |
+| `query.can_damage_nearby_mobs` | 1 if the entity can damage nearby mobs, else 0 |  |
+| `query.can_dash` | 1 if the entity can dash, else 0 |  |
+| `query.can_fly` | 1 if the entity can fly, else 0 |  |
+| `query.can_power_jump` | 1 if the entity can power jump, else 0 |  |
+| `query.can_swim` | 1 if the entity can swim, else 0 |  |
+| `query.can_walk` | 1 if the entity can walk, else 0 |  |
+| `query.cape_flap_amount` | cape flap from 0 (fully down) to 1 (fully up) |  |
+| `query.cardinal_block_face_placed_on` | face a block was placed on (on_placed_by_player trigger only) | deprecated (replacement: `query.block_face`) |
+| `query.cardinal_facing` | player facing (Down=0, Up=1, North=2, South=3, West=4, East=5, Undefined=6) |  |
+| `query.cardinal_facing_2d` | horizontal-only player facing (North=2, South=3, West=4, East=5, Undefined=6) |  |
+| `query.cardinal_player_facing` | same values as cardinal_facing |  |
+| `query.client_max_render_distance` | max render distance of the current client, in chunks | resource pack only |
+| `query.client_memory_tier` | client RAM tier (0 SuperLow, 1 Low, 2 Mid, 3 High, 4 SuperHigh) | resource pack only |
+| `query.combine_entities` | merges valid entity references from all arguments into one array; order not kept, duplicates and invalid values dropped |  |
+| `query.cooldown_time` | total cooldown in seconds of the item in a slot name (plus slot id if needed), 0 if none |  |
+| `query.cooldown_time_remaining` | remaining cooldown in seconds for a cooldown type or slot item; longest one with no arguments |  |
+| `query.count` | number of items passed; arrays count their elements, non-arrays count 1 |  |
+| `query.current_squish_value` | current squish value of the entity, 0 if not applicable |  |
+| `query.dash_cooldown_progress` | dash cooldown progress, 0 if the entity cannot dash | deprecated. Unavailable from min_engine_version 1.20.50 (replacement: see the camel pre_animation script) |
+| `query.day` | day number of the current level |  |
+| `query.death_ticks` | ticks since the mob started dying |  |
+| `query.debug_output` | writes a value to the debug output window in builds that have one |  |
+| `query.delta_time` | seconds since the previous frame |  |
+| `query.distance_from_camera` | distance from the camera to the root of the actor or particle emitter |  |
+| `query.effect_emitter_count` | active emitters of the calling particle effect type |  |
+| `query.effect_particle_count` | active particles of the calling particle effect type |  |
+| `query.entity_biome_has_all_tags` | whether the biome the entity stands in has all given tags | resource pack only |
+| `query.entity_biome_has_any_identifier` | whether the biome the entity stands in matches any given identifier | resource pack only |
+| `query.entity_biome_has_any_tags` | whether the biome the entity stands in has any given tag | resource pack only |
+| `query.equipment_count` | worn armor pieces, 0 to 5 (hands excluded) |  |
+| `query.equipped_item_all_tags` | slot name then tags; 1 if the equipped item has all of them |  |
+| `query.equipped_item_any_tag` | slot name then tags; 1 if the equipped item has at least one |  |
+| `query.equipped_item_is_attachable` | whether the item in a hand slot (0 or 'main_hand', 1 or 'off_hand') is an attachable |  |
+| `query.eye_target_x_rotation` | eye X rotation, 0 if not applicable |  |
+| `query.eye_target_y_rotation` | eye Y rotation, 0 if not applicable |  |
+| `query.facing_target_to_range_attack` | 1 if the entity is attacking from range (behavior.ranged_attack), else 0 |  |
+| `query.frame_alpha` | how far between AI ticks this frame is drawn (0 to 1) |  |
+| `query.fuse_time` | remaining fuse time; -1 without minecraft:explode |  |
+| `query.get_actor_info_id` | integer actor id from its string name |  |
+| `query.get_animation_frame` | current texture of the item |  |
+| `query.get_default_bone_pivot` | one axis of a bone's default pivot |  |
+| `query.get_equipped_item_name` | item name in a hand slot (0 or 'main_hand', 1 or 'off_hand'), '' if empty; optional second argument picks the actually equipped item over the rendered one in first person | deprecated (replacement: `query.is_item_name_any`) |
+| `query.get_level_seed_based_fraction` | value in [0,1] derived from the level seed |  |
+| `query.get_locator_offset` | one axis of a locator offset |  |
+| `query.get_name` | mob name, '' if none | deprecated (replacement: `query.is_name_any`) |
+| `query.get_pack_setting` | value of a pack setting slider (argument is its name) | resource pack only |
+| `query.get_root_locator_offset` | one axis of a locator offset on the root model |  |
+| `query.graphics_mode_is_any` | 1 if the client graphics mode is any argument ('simple', 'fancy', 'deferred', 'raytraced') | resource pack only |
+| `query.ground_speed` | ground speed in m/s |  |
+| `query.had_component_group` | for entity property defaults only; 1 if the data was saved with that component group | behavior pack only |
+| `query.has_all_biome_tags` | whether the biome at the placement position has all given tags |  |
+| `query.has_any_biome_tags` | whether the biome at the placement position has any given tag |  |
+| `query.has_any_family` | whether the entity has any given family |  |
+| `query.has_any_leashed_entity_of_type` | whether the entity leashes entities of the given types |  |
+| `query.has_armor_slot` | whether a slot index (0 to 3) holds armor |  |
+| `query.has_biome_tag` | whether the biome at the current or given (x,z) / (x,y,z) position has the tag |  |
+| `query.has_block_property` | whether the linked block has the block state | deprecated. Unavailable from min_engine_version 1.20.40 (replacement: `query.has_block_state`) |
+| `query.has_block_state` | whether the linked block has the block state |  |
+| `query.has_cape` | 1 if the player has a cape, else 0 |  |
+| `query.has_collision` | 1 if collisions are enabled, else 0 |  |
+| `query.has_dash_cooldown` | 1 if the dash is on cooldown, else 0 |  |
+| `query.has_gravity` | 1 if gravity applies, else 0 |  |
+| `query.has_head_gear` | whether the head armor slot holds an item |  |
+| `query.has_owner` | 1 if the entity has an owner ID, else 0 |  |
+| `query.has_player_rider` | 1 if a player rides in any seat, else 0 |  |
+| `query.has_property` | 1 if a property with the given name exists |  |
+| `query.has_rider` | 1 if the entity has a rider, else 0 |  |
+| `query.has_target` | 1 if the entity has a target, else 0 |  |
+| `query.head_is_in_water` | 1 if the head is in water, else 0 |  |
+| `query.head_roll_angle` | head roll angle, 0 if not applicable |  |
+| `query.head_x_rotation` | nth head X rotation (one argument) |  |
+| `query.head_y_rotation` | nth head Y rotation (one argument); horse-type mobs need a second argument that clamps the angle |  |
+| `query.health` | entity health, 0 if not applicable |  |
+| `query.heartbeat_interval` | heartbeat interval in seconds, 0 without a heartbeat |  |
+| `query.heartbeat_phase` | heartbeat phase (0 start, 1 end), 0 on error or without a heartbeat | resource pack only |
+| `query.heightmap` | heightmap value at an (x,z) position |  |
+| `query.hurt_direction` | hurt direction, 0 if none |  |
+| `query.hurt_time` | hurt time, 0 if none |  |
+| `query.in_range` | value, min, max; 1 if the value lies between min and max inclusive |  |
+| `query.invulnerable_ticks` | remaining invulnerability ticks, 0 if not applicable |  |
+| `query.is_admiring` | 1 if the entity is admiring, else 0 |  |
+| `query.is_alive` | 1 if the entity is alive, else 0 |  |
+| `query.is_angry` | 1 if the entity is angry, else 0 |  |
+| `query.is_attached` | 1 if attached to another entity, such as held or worn | resource pack only |
+| `query.is_attached_to_entity` | 1 if the actor is attached to an entity, else 0 |  |
+| `query.is_avoiding_block` | 1 if the entity is fleeing from a block, else 0 |  |
+| `query.is_avoiding_mobs` | 1 if the entity is fleeing from mobs, else 0 |  |
+| `query.is_baby` | 1 if the entity is a baby, else 0 |  |
+| `query.is_breathing` | 1 if the entity is breathing, else 0 |  |
+| `query.is_bribed` | 1 if the entity has been bribed, else 0 |  |
+| `query.is_carrying_block` | 1 if the entity carries a block, else 0 |  |
+| `query.is_casting` | 1 if the entity is casting, else 0 |  |
+| `query.is_celebrating` | 1 if the entity is celebrating, else 0 |  |
+| `query.is_celebrating_special` | 1 if the entity is doing a special celebration, else 0 |  |
+| `query.is_charged` | 1 if the entity is charged, else 0 |  |
+| `query.is_charging` | 1 if the entity is charging, else 0 |  |
+| `query.is_chested` | 1 if the entity has chests attached, else 0 |  |
+| `query.is_cooldown_category` | cooldown name, slot name (plus slot id if needed); 1 if that item has the cooldown category |  |
+| `query.is_crawling` | 1 if the entity is crawling, else 0 |  |
+| `query.is_critical` | 1 if the entity is critical, else 0 |  |
+| `query.is_croaking` | 1 if the entity is croaking, else 0 |  |
+| `query.is_dancing` | 1 if the entity is dancing, else 0 |  |
+| `query.is_delayed_attacking` | 1 if the entity is using a delayed attack, else 0 |  |
+| `query.is_digging` | 1 if the entity is digging, else 0 |  |
+| `query.is_eating` | 1 if the entity is eating, else 0 |  |
+| `query.is_eating_mob` | 1 if the entity is eating a mob, else 0 |  |
+| `query.is_elder` | 1 if the entity is an elder variant, else 0 |  |
+| `query.is_emerging` | 1 if the entity is emerging, else 0 |  |
+| `query.is_emoting` | 1 if the entity is emoting, else 0 |  |
+| `query.is_enchanted` | 1 if the entity is enchanted, else 0 |  |
+| `query.is_feeling_happy` | 1 while behavior.timer_flag_2 runs | deprecated. Unavailable from min_engine_version 1.20.50 (replacement: `query.timer_flag_1~3`) |
+| `query.is_fire_immune` | 1 if the entity is immune to fire, else 0 |  |
+| `query.is_first_person` | always 0 | deprecated (replacement: `variable.is_first_person`) |
+| `query.is_ghost` | 1 if the entity is a ghost, else 0 |  |
+| `query.is_gliding` | 1 if the entity is gliding, else 0 |  |
+| `query.is_grazing` | 1 if the entity is grazing, else 0 |  |
+| `query.is_idling` | 1 if the entity is idling, else 0 |  |
+| `query.is_ignited` | 1 if the entity is ignited, else 0 |  |
+| `query.is_illager_captain` | 1 if the entity is an illager captain, else 0 |  |
+| `query.is_in_contact_with_water` | 1 if the entity touches any water (water, rain, splash bottle), else 0 |  |
+| `query.is_in_lava` | 1 if the entity is in lava, else 0 |  |
+| `query.is_in_love` | 1 if the entity is in love, else 0 |  |
+| `query.is_in_ui` | 1 if the entity is rendered as part of the UI, else 0 |  |
+| `query.is_in_water` | 1 if the entity is in water, else 0 |  |
+| `query.is_in_water_or_rain` | 1 if the entity is in water or rain, else 0 |  |
+| `query.is_interested` | 1 if the entity is interested, else 0 |  |
+| `query.is_invisible` | 1 if the entity is invisible, else 0 |  |
+| `query.is_item_equipped` | optional hand slot (0 or 'main_hand', 1 or 'off_hand'); 1 if it holds an item (main hand by default) |  |
+| `query.is_item_name_any` | slot name (plus index if needed) then full names with namespace; 1 if the item matches any, '' means an empty slot; slot.enderchest, slot.saddle, slot.armor and slot.chest work in behavior packs only |  |
+| `query.is_jump_goal_jumping` | 1 if the entity is doing a jump goal jump, else 0 |  |
+| `query.is_jumping` | 1 if the entity is jumping, else 0 |  |
+| `query.is_laying` | 1 if the entity lies on a block | experimental (Beta APIs) |
+| `query.is_laying_down` | 1 if the entity is laying down, else 0 |  |
+| `query.is_laying_egg` | 1 if the entity is laying an egg, else 0 |  |
+| `query.is_leashed` | 1 if the entity is leashed, else 0 |  |
+| `query.is_levitating` | 1 if the entity is levitating, else 0 |  |
+| `query.is_lingering` | 1 if the entity is lingering, else 0 |  |
+| `query.is_local_player` | 1 for the local player of this game window; 0 for other splitscreen players and always 0 in behavior packs |  |
+| `query.is_moving` | 1 if the entity is moving, else 0 |  |
+| `query.is_name_any` | 1 if the entity name equals any argument string |  |
+| `query.is_on_fire` | 1 if the entity is on fire, else 0 |  |
+| `query.is_on_ground` | 1 if the entity is on the ground, else 0 |  |
+| `query.is_on_screen` | 1 when it is known the entity is on screen |  |
+| `query.is_onfire` | 1 if the entity is on fire (same as is_on_fire), else 0 |  |
+| `query.is_orphaned` | 1 if the entity is orphaned, else 0 |  |
+| `query.is_owner_identifier_any` | whether the root actor identifier equals any argument string |  |
+| `query.is_pack_setting_enabled` | 1 if a pack setting toggle is on (argument is its name) | resource pack only |
+| `query.is_pack_setting_selected` | 1 if a pack setting dropdown or multiselect (first argument) matches the second argument string | resource pack only |
+| `query.is_persona_or_premium_skin` | 1 if the player uses a persona or premium skin, else 0 |  |
+| `query.is_playing_dead` | 1 if the entity is playing dead, else 0 |  |
+| `query.is_powered` | 1 if the entity is powered, else 0 |  |
+| `query.is_pregnant` | 1 if the entity is pregnant, else 0 |  |
+| `query.is_ram_attacking` | 1 if the entity is ramming, else 0 |  |
+| `query.is_resting` | 1 if the entity is resting, else 0 |  |
+| `query.is_riding` | 1 if riding a vehicle or sitting on a block |  |
+| `query.is_riding_any_entity_of_type` | whether the entity rides any of the given entity types |  |
+| `query.is_rising` | 1 while behavior.timer_flag_2 runs | deprecated. Unavailable from min_engine_version 1.20.50 (replacement: `query.timer_flag_1~3`) |
+| `query.is_roaring` | 1 if the entity is roaring, else 0 |  |
+| `query.is_rolling` | 1 if the entity is rolling, else 0 |  |
+| `query.is_saddled` | 1 if the entity has a saddle, else 0 |  |
+| `query.is_scared` | 1 if the entity is scared, else 0 |  |
+| `query.is_scenting` | 1 while behavior.timer_flag_1 runs | deprecated. Unavailable from min_engine_version 1.20.50 (replacement: `query.timer_flag_1~3`) |
+| `query.is_searching` | 1 if the entity is searching, else 0 |  |
+| `query.is_selected_item` | true if the player has selected an inventory item |  |
+| `query.is_shaking` | 1 if the entity is shaking (the generated text says casting), else 0 |  |
+| `query.is_shaking_wetness` | 1 if the entity is shaking off water, else 0 |  |
+| `query.is_sheared` | 1 if a shearable entity is sheared, else 0 |  |
+| `query.is_shield_powered` | 1 if the entity has an active powered shield, else 0 |  |
+| `query.is_silent` | 1 if the entity is silent, else 0 |  |
+| `query.is_sitting` | 1 if the entity is sitting, else 0 |  |
+| `query.is_sleeping` | 1 if the entity is sleeping, else 0 |  |
+| `query.is_sneaking` | 1 if the entity is sneaking, else 0 |  |
+| `query.is_sneezing` | 1 if the entity is sneezing, else 0 |  |
+| `query.is_sniffing` | 1 if the entity is sniffing, else 0 |  |
+| `query.is_sonic_boom` | 1 if the entity is using sonic boom, else 0 |  |
+| `query.is_spectator` | 1 if the entity is a spectator, else 0 |  |
+| `query.is_sprinting` | 1 if the entity is sprinting, else 0 |  |
+| `query.is_stackable` | 1 if the entity is stackable, else 0 |  |
+| `query.is_stalking` | 1 if the entity is stalking, else 0 |  |
+| `query.is_standing` | 1 if the entity is standing, else 0 |  |
+| `query.is_stunned` | 1 if the entity is stunned, else 0 |  |
+| `query.is_swimming` | 1 if the entity is swimming, else 0 |  |
+| `query.is_tamed` | 1 if the entity is tamed, else 0 |  |
+| `query.is_transforming` | 1 if the entity is transforming, else 0 |  |
+| `query.is_using_item` | 1 if the entity is using an item, else 0 |  |
+| `query.is_wall_climbing` | 1 if the entity is climbing a wall, else 0 |  |
+| `query.item_in_use_duration` | seconds an item has been in use, up to its max duration, 0 if not applicable |  |
+| `query.item_is_charged` | optional hand slot (0 or 'main_hand', 1 or 'off_hand'); 1 if that item is charged |  |
+| `query.item_max_use_duration` | max use duration of the item in use, falling back to the main hand when idle, 0 with no item |  |
+| `query.item_remaining_use_duration` | remaining use time of an item in slot 'main_hand'/'off_hand'; normalized if a normalization value is given, otherwise seconds |  |
+| `query.item_slot_to_bone_name` | name of the bone mapped to an equipment slot |  |
+| `query.key_frame_lerp_time` | ratio between the previous and next key frames |  |
+| `query.kinetic_weapon_damage_duration` | max_duration of damage_conditions in the active-hand item's minecraft:kinetic_weapon, 0 if absent |  |
+| `query.kinetic_weapon_delay` | delay of the active-hand item's minecraft:kinetic_weapon, 0 if absent |  |
+| `query.kinetic_weapon_dismount_duration` | max_duration of dismount_conditions in the active-hand item's minecraft:kinetic_weapon, 0 if absent |  |
+| `query.kinetic_weapon_knockback_duration` | max_duration of knockback_conditions in the active-hand item's minecraft:kinetic_weapon, 0 if absent |  |
+| `query.last_frame_time` | last frame time in seconds; the argument is how many frames back, only the last 30 are kept and older indexes return the oldest |  |
+| `query.last_hit_by_player` | 1 if last hit by a player (always 0 on the client), else 0 |  |
+| `query.last_input_mode_is_any` | 1 if the last input matches any argument ('keyboard_and_mouse', 'touch', 'gamepad') | resource pack only |
+| `query.leashed_entity_count` | number of entities this entity holds on a leash |  |
+| `query.lie_amount` | lie-down amount |  |
+| `query.life_span` | limited life span, 0 if permanent |  |
+| `query.life_time` | seconds since the current animation started (same text as anim_time) |  |
+| `query.lod_index` | takes distances and returns the 0-based range index by camera distance; (10, 20, 30) gives 0 to 3 |  |
+| `query.log` | writes a value to the content log |  |
+| `query.main_hand_item_max_duration` | max use time of the main-hand item, 0 if not applicable |  |
+| `query.main_hand_item_use_duration` | use time of the main-hand item |  |
+| `query.mark_variant` | mark variant of the entity |  |
+| `query.max_durability` | maximum durability of an item |  |
+| `query.max_health` | maximum health, 0 if not applicable |  |
+| `query.max_trade_tier` | maximum trade tier, 0 if not applicable |  |
+| `query.maximum_frame_time` | longest frame time in seconds over the last n frames; the argument works as in last_frame_time |  |
+| `query.minimum_frame_time` | shortest frame time in seconds over the last n frames; the argument works as in last_frame_time |  |
+| `query.model_scale` | scale of the current entity |  |
+| `query.modified_distance_moved` | total horizontal distance moved in meters since last load, adjusted by status flags such as is_baby or on_fire |  |
+| `query.modified_move_speed` | walk speed adjusted by status flags such as is_baby or on_fire |  |
+| `query.modified_swing_duration` | swing duration set by the item with effects applied |  |
+| `query.moon_brightness` | moon brightness (FULL_MOON 1, WANING_GIBBOUS 0.75, FIRST_QUARTER 0.5, WANING_CRESCENT 0.25, NEW_MOON 0, WAXING_CRESCENT 0.25, LAST_QUARTER 0.5, WAXING_GIBBOUS 0.75) |  |
+| `query.moon_phase` | moon phase index (FULL_MOON 0, WANING_GIBBOUS 1, FIRST_QUARTER 2, WANING_CRESCENT 3, NEW_MOON 4, WAXING_CRESCENT 5, LAST_QUARTER 6, WAXING_GIBBOUS 7) |  |
+| `query.movement_direction` | one axis of the normalized position delta |  |
+| `query.noise` | simplex noise at an (x,z) position |  |
+| `query.on_fire_time` | time on fire, 0 otherwise |  |
+| `query.out_of_control` | 1 if the entity is out of control, else 0 |  |
+| `query.overlay_alpha` | deprecated, to be removed | deprecated (no replacement) |
+| `query.owner_identifier` | root actor identifier | deprecated (replacement: `query.is_owner_identifier_any`) |
+| `query.player_level` | player level, 0 for non-players |  |
+| `query.position` | absolute actor position; axis argument (0 x, 1 y, 2 z) |  |
+| `query.position_delta` | actor position delta; axis argument (0 x, 1 y, 2 z) |  |
+| `query.previous_squish_value` | previous squish value, 0 if not applicable |  |
+| `query.property` | value of the named property, 0 if missing |  |
+| `query.relative_block_has_all_tags` | whether the block at an entity-relative position has all given tags |  |
+| `query.relative_block_has_any_tag` | whether the block at an entity-relative position has any given tag |  |
+| `query.remaining_durability` | remaining durability of an item |  |
+| `query.ride_body_x_rotation` | world body pitch of the ride, 0 if none |  |
+| `query.ride_body_y_rotation` | world body yaw of the ride, 0 if none |  |
+| `query.ride_head_x_rotation` | world head X rotation of the ride, 0 if none |  |
+| `query.ride_head_y_rotation` | world head Y rotation of the ride; horse-type mobs take a clamp angle as the first argument |  |
+| `query.rider_body_x_rotation` | world body pitch of the rider at an index, 0 if none |  |
+| `query.rider_body_y_rotation` | world body yaw of the rider at an index, 0 if none |  |
+| `query.rider_head_x_rotation` | world head X rotation of the rider at an index, 0 if none |  |
+| `query.rider_head_y_rotation` | world head Y rotation of the rider at an index; horse-type mobs take a clamp angle as the second argument |  |
+| `query.roll_counter` | roll counter of the entity |  |
+| `query.rotation_to_camera` | rotation needed to face the camera; axis argument (0 x, 1 y) |  |
+| `query.scoreboard` | scoreboard value of this entity (argument is the entry name) | behavior pack only |
+| `query.server_memory_tier` | server RAM tier (0 SuperLow, 1 Low, 2 Mid, 3 High, 4 SuperHigh) | behavior pack only |
+| `query.shake_angle` | shake angle, 0 if not applicable |  |
+| `query.shake_time` | shake time |  |
+| `query.shield_blocking_bob` | how far the off-hand shield dips when blocking a hit |  |
+| `query.show_bottom` | 1 if the entity bottom is rendered, else 0 |  |
+| `query.sit_amount` | sit amount |  |
+| `query.skin_id` | skin ID of the entity |  |
+| `query.sleep_rotation` | rotation of the bed the player sleeps in |  |
+| `query.sneeze_counter` | sneeze counter |  |
+| `query.spellcolor` | spell color struct (.r .g .b .a, each 0 to 1), 0 without an actor |  |
+| `query.standing_scale` | scale of how upright the entity is |  |
+| `query.state_time` | seconds in the current controller state (animation controller only) |  |
+| `query.structural_integrity` | structural integrity of the actor, 0 if none |  |
+| `query.surface_particle_color` | particle color struct (.r .g .b .a) of the surface block below the actor (scans up to 10 blocks), 0 if none | resource pack only |
+| `query.surface_particle_texture_coordinate` | particle texture coordinate struct (u, v) of that surface block, 0 if none | resource pack only |
+| `query.surface_particle_texture_size` | particle texture size of that surface block, 0 if none | resource pack only |
+| `query.swell_amount` | swell amount; only minecraft:creeper and minecraft:wither |  |
+| `query.swelling_dir` | swelling direction, 0 if not applicable |  |
+| `query.swim_amount` | swim amount |  |
+| `query.tail_angle` | tail angle, 0 if not applicable |  |
+| `query.target_x_rotation` | X rotation to aim at the current target, 0 if none |  |
+| `query.target_y_rotation` | Y rotation to aim at the current target, 0 if none |  |
+| `query.texture_frame_index` | icon index of the experience orb |  |
+| `query.ticks_since_last_kinetic_weapon_hit` | ticks since the last hit with a kinetic weapon; -1 if none in use or no hit yet; hits while unloaded do not count |  |
+| `query.time_of_day` | time of day in the entity's dimension (midnight 0, sunrise 0.25, noon 0.5, sunset 0.75) |  |
+| `query.time_since_last_vibration_detection` | seconds since the last detected vibration, -1 on error or before any | resource pack only |
+| `query.time_stamp` | current time stamp of the level |  |
+| `query.timer_flag_1` | 1 while behavior.timer_flag_1 runs |  |
+| `query.timer_flag_2` | 1 while behavior.timer_flag_2 runs |  |
+| `query.timer_flag_3` | 1 while behavior.timer_flag_3 runs |  |
+| `query.total_emitter_count` | total active emitters in the world |  |
+| `query.total_particle_count` | total active particles in the world |  |
+| `query.touch_only_affects_hotbar` | 1 if touch input only affects the hotbar | resource pack only |
+| `query.trade_tier` | trade tier, 0 if not applicable |  |
+| `query.unhappy_counter` | always 0 (meant for pandas, but 0 since an early code change) |  |
+| `query.variant` | variant index of the entity |  |
+| `query.vertical_speed` | vertical speed in m/s, up is positive |  |
+| `query.walk_distance` | total distance walked on the ground without sneaking |  |
+| `query.wing_flap_position` | wing flap position, 0 if not applicable |  |
+| `query.wing_flap_speed` | wing flap speed, 0 if not applicable |  |
+| `query.yaw_speed` | yaw speed of the entity |  |
+
+## Versioned changes
+
+Molang looks at the `min_engine_version` in the `manifest.json` of the resource or behavior pack that contains each expression to decide which rules apply. This lets behavior change without breaking existing content. It applies per expression, so loading several packs can have different versions active at once. A change is in effect when its version is less than or equal to the pack's `min_engine_version`. `{docs}`
+
+| min_engine_version | Change |
+| --- | --- |
+| `1.17.0` | versioned changes introduced (not an actual change) |
+| `1.17.30` | `query.item_remaining_use_duration` tick-to-second conversion fixed (it multiplied by 20 instead of dividing); normalization now falls from 1 to 0 instead of rising from 0 to 1 |
+| `1.17.40` | new error messages for invalid expressions that used to run with unexpected results, for example `'text' + 1` is now a content error |
+| `1.17.40` | error detection added for too many operators inside parentheses or brackets (`1+(2 3)`) and for unknown tokens |
+| `1.18.10` | ternary associativity fixed: `A ? B : C ? D : E` now evaluates as `A ? B : (C ? D : E)` rather than `(A ? B : C) ? D : E` |
+| `1.18.20` | AND now binds tighter than OR and comparison tighter than equality: `A && B \|\| C` is `(A && B) \|\| C`, `A < B == C > D` is `(A < B) == (C > D)` |
+| `1.19.60` | fixed division by a dynamically determined negative variable using its absolute value |
+| `1.20.0` | `query.cape_flap_amount` used head rotation instead of body rotation; fixed |
+| `1.20.10` | after this version `block_property` and `has_block_property` are named `block_state` and `has_block_state` |
+| `1.20.40` | `block_property` and `has_block_property` deprecated |
+| `1.20.50` | `dash_cooldown_progress` dropped (handled in animation); `is_scenting`, `is_rising` and `is_feelingHappy` removed, use `timer_flag_1` to `timer_flag_3` |
+| `1.20.70` | the `surface_particle_texture_*` queries now treat leaf blocks as supporting step particles (the document lists `surface_particle_texture_size` twice) |
+| `1.21.100` | `query.is_carrying_block` works on all entities, not just Enderman, and returns 1 for air like other blocks |
+
+## Queries changed in the 26.70 documentation
+
+These are the notable description changes in the 1.26.70.3 document. All are `{docs}` and were not measured in game.
+
+- `query.is_first_person` is now documented as deprecated and always 0, with a pointer to `variable.is_first_person`.
+- `query.is_riding` is now documented as true not only when riding a vehicle but also when sitting on a block.
+- `query.item_max_use_duration` is now documented as using the item in use and falling back to the main-hand item when idle.
+- `query.kinetic_weapon_damage_duration`, `query.kinetic_weapon_delay`, `query.kinetic_weapon_dismount_duration` and `query.kinetic_weapon_knockback_duration` are now documented as reading `minecraft:kinetic_weapon` of the active-hand item rather than the main hand.
+- The description of `query.get_equipped_item_name` was rewritten. It is deprecated in favor of `query.is_item_name_any`, and it explains the hand slot argument and a second argument that picks the actually equipped item over the rendered one.
+- The experimental query `query.is_laying` is newly documented (Beta APIs must be enabled).
+
+### 27.0.20 preview documentation
+
+The 27.0.20 preview documentation has these changes. `{docs}` Not measured in game.
+
+- The item and equipment queries `query.is_item_equipped`, `query.item_is_charged`, `query.equipped_item_is_attachable`, `query.get_equipped_item_name` and `query.item_remaining_use_duration` also accept `'slot.weapon.mainhand'` and `'slot.weapon.offhand'`.
+- `query.cooldown_time`, `query.cooldown_time_remaining`, `query.is_cooldown_category`, `query.equipped_item_all_tags`, `query.equipped_item_any_tag` and `query.is_item_name_any` also accept `'main_hand'` and `'off_hand'` as slot names.

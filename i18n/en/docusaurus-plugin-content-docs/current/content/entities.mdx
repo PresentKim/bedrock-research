@@ -720,6 +720,38 @@ The validation sentences for `description.properties` and `entity_version` all a
 
 ### Defaults and ranges (code only)
 
-- The default of `can_be_stolen` in `minecraft:leashable` is true in both the code and the official sample documentation, and the reference says false. It was not measured in the game (the test entity put `soft_distance` and others outside the preset and got the error `child 'soft_distance' not valid here.`; these values go inside the preset) `{code}`.
+- The default of `can_be_stolen` in `minecraft:leashable` is true. The code and the in-game docs say true and the MS Learn reference says false; an entity with `"minecraft:leashable": {}` reported `EntityLeashableComponent.canBeStolen` true, and so did cow and horse. The same entity reported `softDistance`/`hardDistance`/`maxDistance` 4/7/12. In format 1.26.70, putting `soft_distance` and others outside a preset is rejected with `child 'soft_distance' not valid here.`, so keep them inside the preset `{measured}`(BDS 1.26.70.3 Linux, 2026-12-09).
 - The code has sentences that clamp `base_buoyancy` and `big_wave_probability` of `minecraft:buoyant` to 0 to 1 and `drag_down_on_buoyancy_removed` to 0 or more. Spawned in the air with `base_buoyancy: 2` and others, there was no log line. It was not put in water, so this is not confirmed `{code}`.
 - The numeric and boolean defaults read from the code for teleport, buoyant, `dash_action`, strength, timer and others equal the reference tables `{code}`.
+
+### Default differences between the in-game docs and the MS Learn reference
+
+Comparing the default column of the 1.26.70.3 in-game docs (bedrock.dev dump) with the [MS Learn reference](./reference/entity-index.mdx) tables of this wiki, the items below differ among 255 components. Differences in notation only (range `[a, b]` vs `{min, max}`, float rounding) are left out `{docs}` (Source: bedrock-dot-dev-docs, ms-learn).
+
+- `minecraft:collision_box`: the in-game docs say width 1.0, height 1.0 and MS Learn says 0.6, 1.8. An entity without the component and one with `{}` both gave `Entity.getAABB()` half extents of x/z 0.3, y 0.9, so the default is **0.6 x 1.8**. Giving only `{"width": 2}` fills height 1.8, and giving only `{"height": 3}` fills width 0.6 `{measured}`(BDS 1.26.70.3 Linux, 2026-12-09).
+- `can_be_stolen` of `minecraft:leashable`: the in-game docs' true is right (item above) `{measured}`.
+- The rest were not measured `{conflict}`. The MS Learn values keep float32 digits, so they look extracted from engine defaults, while the in-game docs column is hand-written text and may be stale `{inferred}`.
+
+| Component | Field | In-game docs | MS Learn |
+|---|---|---|---|
+| `minecraft:behavior.drop_item_for` | `cooldown` | `0.2` | `0.25` |
+| `minecraft:behavior.explore_outskirts` | `min_dist_from_target` | `2.2` | `2.25` |
+| `minecraft:behavior.fire_at_target` | `attack_range` | `[2, 16]` | `{min 0, max 0}` |
+| `minecraft:behavior.float_wander` | `surface_xz_dist / surface_y_dist` | `0 / 0` | `8 / 8` |
+| `minecraft:behavior.follow_mob` | `use_home_position_restriction` | `true` | `false` |
+| `minecraft:behavior.follow_owner` | `ignore_vibration` | `true` | `false` |
+| `minecraft:behavior.follow_owner` | `post_teleport_distance` | `stop_distance + 1` | `3` |
+| `minecraft:behavior.move_to_village` | `cooldown_time / goal_radius` | `0.0 / 0.5` | `8 / 1.5` |
+| `minecraft:behavior.stroll_towards_village` | `cooldown_time / goal_radius / start_chance` | `0.0 / 0.5 / 0.1` | `8 / 1.5 / 1` |
+| `minecraft:behavior.offer_flower` | `chance_to_start` | `0.00` | `0.000125` |
+| `minecraft:behavior.play` | `chance_to_start` | `0.00` | `0.0025` |
+| `minecraft:behavior.pickup_items` | `max_dist` | `0.0` | `1` |
+| `minecraft:behavior.share_items` | `max_dist` | `0.0` | `1` |
+| `minecraft:behavior.random_look_around` | `look_time` | `[2, 4]` | `{min 20, max 40}` |
+| `minecraft:behavior.random_look_around(_and_sit)` | `min/max_angle_of_view_horizontal` | `-30 / 30` | `-180 / 180` |
+| `minecraft:behavior.ranged_attack` | `attack_interval` | `0` | `{min -1, max -1}` |
+| `minecraft:behavior.roll` | `probability` | `[1.0]` | `0.02` |
+| `minecraft:boostable` | `speed_multiplier` | `1.35` | `1` |
+| `minecraft:looked_at` | `set_target` | `once_and_stop_scanning` | `false` |
+
+  - bedrock-dot-dev-docs
