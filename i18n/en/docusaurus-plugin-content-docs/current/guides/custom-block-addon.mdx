@@ -3,6 +3,7 @@ title: Making a custom block with an add-on
 description: A guide that gathers on one page what you need to make one custom block with behavior pack block JSON, resource pack geometry and textures, states and permutations, collision and selection boxes, and script custom components
 sidebar_position: 6
 sources:
+  - minecraft-changelog-26-70
   - private-research
   - bedrock-wiki
   - ms-learn
@@ -18,7 +19,7 @@ The block JSON in the behavior pack (BP) sets what the block is and how it behav
 | --- | --- | --- |
 | Add a new block (texture, shape, light, mining, shape by state) | BP `blocks/*.json` + RP textures and geometry | - |
 | A block that acts when used or stepped on | Script custom components (`blockComponentRegistry`) | Block events (`events`, `minecraft:on_placed`) were removed |
-| Store items inside a block | `container` of `minecraft:block_entity` | Needs the Upcoming Creator Features experiment |
+| Store items inside a block | `container` of `minecraft:block_entity` | Needed the Upcoming Creator Features experiment up to 26.65. From 26.70 it works without an experiment with format 1.26.20 or higher |
 | Draw the stored items on the block like an item frame or shelf | Not possible with JSON. `minecraft:block_entity` has no field that picks a renderer `{code (binary)}` | An invisible entity inside the block holds the item. On a custom server, the shelf archetype ([Sending custom blocks and items from a server](./server-custom-blocks-items.mdx)) |
 | A model larger than about 30px, or poly_mesh | Block geometry is cubes only, up to about 30px per axis | Several blocks, a multi-block, or an entity |
 | Change the JSON, model, loot or behavior of a vanilla block | Add-ons cannot change it | Remove the drops and create new ones with a script |
@@ -223,9 +224,9 @@ In the BP block `components`, change the geometry and match the boxes to the sha
 - A custom model is cubes only, up to about 30px per axis including rotation (14px outside the unit cell). The size is checked before transformation (MCPE-236317).
 - Give every face an explicit UV. Faces without a UV are dropped and become holes.
 - Use at most one decimal place in coordinates. A second decimal place makes gaps and render errors.
-- `minecraft:collision_box` is one box or an array of at most 16 `{measured}`. The area the boxes cover is x and z from -8 to 8 and y from 0 to 24 in `origin` terms `{measured}`.
+- `minecraft:collision_box` is one box or an array of at most 16 `{measured}` (1.26.65). From format 1.26.70, it is at most 32 `min`/`max` boxes and `origin`/`size` is deprecated `{docs}`. The area the boxes cover is x and z from -8 to 8 and y from 0 to 24 in `origin` terms `{measured}`.
 - `minecraft:selection_box` takes only one `origin`/`size` object, with a height limit of 16. An array or `min`/`max` is rejected and the block is not registered `{measured}`.
-- To turn a box off, use `false`. `collision_box: []` is a full collision, not no collision.
+- To turn a box off, use `false`. `collision_box: []` is a full collision, not no collision, and from format 1.26.70 an empty value itself is not accepted.
 - Tags: format 1.26.20 or later uses the `"minecraft:tags": ["ns:tag"]` array, earlier formats use `"tag:ns:name": {}` components. The wrong form makes the block registration fail `{measured}`.
 - Put `bone_visibility` inside the `minecraft:geometry` object; from 1.26.20 write the values as `"true"`/`"false"` strings or Molang (MCPE-238524).
 - From 1.26.20 `ambient_occlusion` is a number (0 to 10). A boolean gives a misleading `invalid string` error.
@@ -265,8 +266,9 @@ In the BP block `components`, change the geometry and match the boxes to the sha
 
 - 1.26.6x release: block features are unlocked by the block file `format_version`. A 1.21.90 block got the new traits working just by raising the number to 1.26.0.
 - From format 1.26.20 a new parser is used: `ambient_occlusion` is a number, `bone_visibility` values are strings, tags are the `minecraft:tags` array. Error messages carry no location.
-- From format 1.26.60, `collision_box` written with `min`/`max` needs Upcoming Creator Features. `origin`/`size` works without the experiment `{measured}`.
-- `dynamic_properties` of `minecraft:block_entity` is not experimental from 26.50. `container` needs Upcoming Creator Features and format 1.26.20 or later, and in a world made without the toggle the block disappears from creative.
+- From format 1.26.60, `collision_box` written with `min`/`max` needs Upcoming Creator Features. `origin`/`size` works without the experiment `{measured}`. In 26.70 the minimum format of `min`/`max` changed to 1.26.70 and the experiment is no longer needed (it was dropped in 1.26.60) `{docs}`.
+- 26.70: `seconds_to_destroy` of `minecraft:destructible_by_mining` was renamed to `base_time_to_destroy` `{docs}`.
+- `dynamic_properties` of `minecraft:block_entity` is not experimental from 26.50. `container` needed Upcoming Creator Features and format 1.26.20 or later up to 26.65, and in a world made without the toggle the block disappeared from creative. From 26.70 it works without an experiment with format 1.26.20 or higher, and only `show_ui_on_interaction` is still experimental `{docs}`.
 - Vertical and horizontal multi-blocks (`minecraft:multi_block`) are stable in 26.50.
 - In the 27.0.20 preview, `onPlayerInteract` and `beforeOnPlayerPlace` are called only in the permutations that hold that component (MCPE-225746 fixed). The wiki has no fact that changes this task in the 26.70 preview.
 

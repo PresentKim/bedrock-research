@@ -3,6 +3,7 @@ title: "팩 배포, 암호화, 난독화"
 description: "BDS·Realm 팩 적용, system packs, CDN, Marketplace 규칙, 팩 암호화와 난독화, brarchive, 팩 최적화, Ore UI 신뢰 판정과 content.zipe, JsonEncryptor"
 sidebar_position: 8
 sources:
+  - minecraft-changelog-26-70
   - private-research
   - ms-learn
   - repo-ore-ui-loading
@@ -33,7 +34,7 @@ sources:
 - **암호화 팩은 압축이 먹지 않는다**: 암호화한 파일은 deflate로 줄지 않으므로 암호화 팩의 전송 크기는 압축 전 크기에 가깝다 `{추론}`. 평문 팩은 zip deflate만으로 큰 JSON이 크게 준다. 서버 팩 여섯 개에서 잰 값은 가장 큰 팩이 평문 636 KB, 암호화 2,507 KB였고, 지오메트리를 정리한 뒤 평문 554 KB, 암호화 846 KB였다. 여섯 개 합계는 평문 764 KB에서 666 KB, 암호화 2,961 KB에서 1,260 KB로 줄었다 `{실측}`(2026-11-09). zip 항목마다 헤더가 약 150 B 붙으므로 파일 수도 크기에 든다. 지오메트리를 줄인 방법은 [블록](../content/blocks.mdx)의 bone_visibility 절에 있다.
 - **Marketplace 팩과 서버**: Marketplace 팩은 BDS로 옮길 수 없고 Marketplace 애드온은 서버에서 쓸 수 없다. Realm에는 직접 설치한 애드온을 Realm 설정에서 추가한다. 콘솔에서 비 Marketplace 애드온을 쓰는 우회법은 Xbox에만 있고 PlayStation에는 없다.
 
-- **System packs (Preview 26.30.28 / Stable 26.30)**: BDS 폴더에 `system_behavior_packs`, `system_resource_packs`를 직접 만들면 안의 팩이 모든 월드에 자동 적용되고, 그 ID는 다른 팩이 재사용할 수 없다. 월드별 팩이 아니면 world_*_packs.json이 필요 없다. 로드 순서는 폴더명이 아니라 `pack.name` 순(테스트: "Resource Pack 1"이 "2"보다 먼저). 변경 로그 문구: "Added new pack folder to dedicated server for system packs".
+- **System packs (Preview 26.30.28 / Stable 26.30)**: BDS 폴더에 `system_behavior_packs`, `system_resource_packs`를 직접 만들면 안의 팩이 모든 월드에 자동 적용되고, 그 ID는 다른 팩이 재사용할 수 없다. 월드별 팩이 아니면 world_*_packs.json이 필요 없다. 로드 순서는 폴더명이 아니라 `pack.name` 순(테스트: "Resource Pack 1"이 "2"보다 먼저). 변경 로그 문구: "Added new pack folder to dedicated server for system packs". 26.70부터 시스템 팩은 같은 identity의 개발 팩(`development_*_packs`)으로 덮어쓸 수 없다 `{문서}`(출처: minecraft-changelog-26-70).
 - **호스팅 서버**: `development_behavior_packs`의 팩은 월드에 복사되지 않는다. 팩을 포함한 월드를 업로드하거나 world_behavior_packs.json에 수동 추가.
 - **Windows 파일 권한 함정**: 다른 PC에서 복사한 월드 팩 json이 원본 ACL을 유지해 BDS(1.26.10.4/13.1/14.1)가 `Pack Stack - None`을 표시. bedrock_server 실행 사용자에게 팩과 json 읽기/쓰기 권한이 필요하다.
 - **BP `structures/` 폴더의 구조물을 BDS가 인식하지 못한** 사례는 Script API로 구조물을 만들어 회피. `{단일 보고}`
@@ -84,6 +85,7 @@ BDS를 팩 최적화 모드로 돌려 느슨한 파일을 아카이브로 묶고
 - `input_directory`(필수)의 하위 폴더 하나가 팩 하나다. `output_directory`는 자동 생성되고 출력에는 `__brarchive/`가 들어 있다. `verbose_logging`은 기본 `false`다.
 - 서버는 처리 뒤 종료하며 일반 런타임으로 넘어가지 않는다. 실패하면 종료 코드 `7`(ResourceProcessingError), 입력 폴더가 없으면 초기에 잘못된 인자 오류다. 경로에 공백이 있으면 `"PackOptimizerConfigPath=..."`로 전체를 따옴표로 감싼다.
 - Marketplace 구조 팩이면 입력은 `Content\resource_packs`, `Content\behavior_packs` 폴더다.
+- 26.70 안정판 변경: 설정에 출력 모드(`brpak` 기본, `brarchive`, `unpacked`)를 주고, 각 입력 팩은 원래 형식과 상관없이 그 모드로 바뀐다. Linux BDS도 팩 최적화를 지원하고 오류 안내가 나아졌다 `{문서}`(출처: minecraft-changelog-26-70). 아래 프리뷰 1.27.0.20 실측에서는 brpak 입력을 `brarchive`로 돌리면 건너뛰었으므로 "원래 형식과 상관없이"와 어긋난다 `{충돌}`.
 
 ## Marketplace 규칙, 팩 보호, brarchive
 

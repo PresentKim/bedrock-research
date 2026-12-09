@@ -3,6 +3,7 @@ title: "Pack delivery, encryption, obfuscation"
 description: "Applying packs on BDS and Realms, system packs, CDN, Marketplace rules, pack encryption and obfuscation, brarchive, pack optimization, Ore UI trust decision and content.zipe, JsonEncryptor"
 sidebar_position: 8
 sources:
+  - minecraft-changelog-26-70
   - private-research
   - ms-learn
   - repo-ore-ui-loading
@@ -33,7 +34,7 @@ Check the active packs with `/packstack`, and on the client side with `/packstac
 - **Encrypted packs do not compress**: encrypted files do not shrink under deflate, so an encrypted pack's transfer size is close to its uncompressed size `{inferred}`. A plain pack's large JSON already shrinks a lot under zip deflate alone. Measured on six server packs: the largest was 636 KB plain and 2,507 KB encrypted, and after cleaning up its geometry 554 KB plain and 846 KB encrypted. The six together went from 764 KB to 666 KB plain and from 2,961 KB to 1,260 KB encrypted `{measured}` (2026-11-09). Each zip entry adds about 150 B of header, so file count also counts toward size. How the geometry was cut is in the bone_visibility section of [Blocks](../content/blocks.mdx).
 - **Marketplace packs and servers**: Marketplace packs cannot be moved to BDS, and Marketplace add-ons cannot be used on a server. On a Realm, add an add-on you installed yourself in the Realm settings. The workaround for using non-Marketplace add-ons on consoles exists only on Xbox and not on PlayStation.
 
-- **System packs (Preview 26.30.28 / Stable 26.30)**: if you create `system_behavior_packs` and `system_resource_packs` in the BDS folder yourself, the packs inside apply to every world automatically, and their IDs cannot be reused by other packs. If a pack is not per-world, world_*_packs.json is not needed. Load order follows `pack.name`, not the folder name (test: "Resource Pack 1" before "2"). Changelog wording: "Added new pack folder to dedicated server for system packs".
+- **System packs (Preview 26.30.28 / Stable 26.30)**: if you create `system_behavior_packs` and `system_resource_packs` in the BDS folder yourself, the packs inside apply to every world automatically, and their IDs cannot be reused by other packs. If a pack is not per-world, world_*_packs.json is not needed. Load order follows `pack.name`, not the folder name (test: "Resource Pack 1" before "2"). Changelog wording: "Added new pack folder to dedicated server for system packs". From 26.70, a system pack cannot be overridden by a development pack (`development_*_packs`) with the same identity. `{docs}` (Source: minecraft-changelog-26-70).
 - **Hosted servers**: packs in `development_behavior_packs` are not copied into the world. Upload a world that includes the packs or add them manually to world_behavior_packs.json.
 - **Windows file permission pitfall**: a world pack json copied from another PC kept its original ACL, and BDS (1.26.10.4/13.1/14.1) showed `Pack Stack - None`. The user running bedrock_server needs read/write permission on the packs and the json.
 - **A case where BDS did not recognize structures in the BP `structures/` folder** was avoided by creating the structures with the Script API. `{single report}`
@@ -84,6 +85,7 @@ Run BDS in pack optimization mode to bundle loose files into an archive and stri
 - Each subfolder of `input_directory` (required) is one pack. `output_directory` is created automatically and the output contains `__brarchive/`. `verbose_logging` defaults to `false`.
 - The server exits after processing and does not go on to normal runtime. On failure the exit code is `7` (ResourceProcessingError), and if the input folder does not exist it is an invalid-argument error early on. If the path contains spaces, quote the whole thing as `"PackOptimizerConfigPath=..."`.
 - For a Marketplace-structure pack, the input is the `Content\resource_packs` and `Content\behavior_packs` folders.
+- 26.70 stable change: the settings take an output mode (`brpak` by default, `brarchive`, `unpacked`), and every input pack is converted to that mode regardless of its original form. Linux BDS also supports pack optimization, and the error messages are better. `{docs}` (Source: minecraft-changelog-26-70). In the Preview 1.27.0.20 measurement below, a brpak input run with `brarchive` was skipped, which conflicts with "regardless of its original form". `{conflict}`
 
 ## Marketplace rules, pack protection, brarchive
 
