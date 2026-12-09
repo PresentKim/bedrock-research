@@ -2,7 +2,7 @@
 title: 서버 폼 재스킨
 description: 서버가 보내는 액션 폼 하나를 리소스팩으로 여러 화면으로 바꿔 그리는 법. 제목 표식, 감싸기 방식의 팩토리 교체, 고정 폭 레코드, 레이아웃·성능·팩토리 게이트의 실측과 규칙
 sidebar_position: 4
-sources: [private-research, chest-ui, repo-chest-ui, bedrock-samples, bedrock-wiki]
+sources: [private-research, chest-ui, repo-chest-ui, bedrock-samples, bedrock-wiki, npm-bedrock-core-ui]
 ---
 
 서버 폼의 글과 버튼은 서버가 정하지만 모양은 클라이언트의 `server_form.json`이 정한다. 서버가 리소스팩을 함께 보내 이 파일을 고치면 같은 폼 데이터로 전혀 다른 화면(상자, 표, 발전과제 트리, 상점)을 그릴 수 있다. 이 페이지는 그 방법을 개념, 구조 예제, 규칙과 실측 순서로 정리한다. 바닐라 폼 구조는 [서버 폼 API와 폼 종류](./modal-forms.mdx)의 8절에 있다.
@@ -81,7 +81,7 @@ BedrockAdvancements 애드온은 `long_form`을 고치지 않고 감싼다. 아�
 
 ### 2.3 다른 방식: 접두 일치와 `modifications`
 
-bedrock-core 계열 팩은 `server_form_factory`를 교체하고 제목 앞 13바이트 일치(`'%.13s' * #title_text = 'corev0009core'`)로 판별하며, 바닐라 `long_form`·`custom_form`에는 바인딩 `modifications`를 붙인다. 판별이 접두라 제목 뒤에 데이터를 붙일 수 없는 대신 구조가 단순하다. 두 방식 모두 팩 순서에 민감한 `controls` 통째 교체보다 안전하다(MOD-09 감싸기, MOD-13 `modifications`만 쓰기).
+bedrock-core 계열 팩(`@bedrock-core/ui` 0.16.0, `@bedrock-core/ui-compiler` 0.4.0)은 바닐라 팩토리를 바꾸지 않는다. `main_screen_content`의 `controls`에 `modifications` `insert_back`으로 애드온마다 브리지 패널 하나를 덧붙이고, 그 패널이 같은 이름의 `server_form_factory` 팩토리(`long_form`·`custom_form` 모두 자기 라우터로)를 가진다. 바닐라 `long_form`·`custom_form`에는 바인딩 `modifications`로 "제목 앞 13바이트가 `corev0009core`가 아니면 보인다"(`'%.13s' * #title_text`)를 붙이고, 숨긴 액션 폼의 `long_form_dynamic_buttons_panel`은 `#collection_length`를 같은 조건으로 묶어 바닐라 버튼 위젯이 만들어지지 않게 한다. 제목은 `corev0009core1:<애드온>_<화면>`처럼 접두 뒤에 인코딩 번호와 화면 키를 붙이고, 라우터의 `collection_panel`이 `property_bag`의 `"#route_<제목 전체>": ["화면id"]`를 `('#route_' + #title_text)`로 사전 조회해 `#collection_length`에 넣으므로 고른 화면 하나만 만들어진다(HOST-06). 다른 애드온 화면 안에 끼워 넣는 화면은 제목 대신 첫 버튼 항목의 값(`#marker`)으로 같은 사전 조회를 한다. 판별 접두가 짧고 고정이라 구조가 단순하다 (출처: npm-bedrock-core-ui). 두 방식 모두 팩 순서에 민감한 `controls` 통째 교체보다 안전하다 (MOD-09 감싸기, MOD-13 `modifications`만 쓰기).
 
 ### 2.4 제목 표식을 길고 고유하게
 

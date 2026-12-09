@@ -2,7 +2,7 @@
 title: Reskinning server forms
 description: How to redraw one server-sent action form as many screens with a resource pack. Title markers, wrapping-style factory replacement, fixed-width records, and measurements and rules for layout, performance and factory gates
 sidebar_position: 4
-sources: [private-research, chest-ui, repo-chest-ui, bedrock-samples, bedrock-wiki]
+sources: [private-research, chest-ui, repo-chest-ui, bedrock-samples, bedrock-wiki, npm-bedrock-core-ui]
 ---
 
 The text and buttons of a server form are decided by the server, but the shape is decided by the client's `server_form.json`. If the server sends a resource pack along and edits this file, the same form data can draw completely different screens (chest, table, advancement tree, shop). This page organizes the method in the order of concept, structure example, rules and measurements. The vanilla form structure is in section 8 of [Server form API and form types](./modal-forms.mdx).
@@ -81,7 +81,7 @@ Why this structure is safe.
 
 ### 2.3 Another approach: prefix match and `modifications`
 
-Packs of the bedrock-core family replace `server_form_factory` and identify by matching the first 13 bytes of the title (`'%.13s' * #title_text = 'corev0009core'`), and attach binding `modifications` to the vanilla `long_form` and `custom_form`. The identification is a prefix, so data cannot be attached after the title, but the structure is simple. Both approaches are safer than wholesale replacement of `controls`, which is sensitive to pack order (MOD-09 wrapping, MOD-13 using only `modifications`).
+Packs of the bedrock-core family (`@bedrock-core/ui` 0.16.0, `@bedrock-core/ui-compiler` 0.4.0) do not replace the vanilla factory. Each add-on appends one bridge panel to the `controls` of `main_screen_content` with a `modifications` `insert_back`, and that panel carries a factory of the same name, `server_form_factory` (both `long_form` and `custom_form` point to the add-on's own router). The vanilla `long_form` and `custom_form` get binding `modifications` saying "visible unless the first 13 bytes of the title are `corev0009core`" (`'%.13s' * #title_text`), and the hidden action form's `long_form_dynamic_buttons_panel` ties `#collection_length` to the same condition so the vanilla button widgets are not created. The title appends an encoding number and the screen key after the prefix, like `corev0009core1:<addon>_<screen>`, and the router's `collection_panel` looks up `"#route_<whole title>": ["screen id"]` in its `property_bag` with `('#route_' + #title_text)` and writes the result into `#collection_length`, so only the chosen screen is created (HOST-06). A screen embedded inside another add-on's screen does the same dictionary lookup with the value of the first button entry (`#marker`) instead of the title. The identifying prefix is short and fixed, so the structure is simple (source: npm-bedrock-core-ui). Both approaches are safer than wholesale replacement of `controls`, which is sensitive to pack order (MOD-09 wrapping, MOD-13 using only `modifications`).
 
 ### 2.4 Make title markers long and unique
 

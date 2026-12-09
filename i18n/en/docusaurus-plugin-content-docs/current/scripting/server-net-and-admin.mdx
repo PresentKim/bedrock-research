@@ -7,6 +7,7 @@ sources:
   - ms-learn
   - bedrock-wiki
   - bedrock-protocol-docs
+  - bedrock-core-docs
 ---
 
 ## server-ui form summary
@@ -82,6 +83,25 @@ const res = await http.request(req);          // Promise<HttpResponse>
 ## Communication between add-ons and GameTest
 
 Add-ons cannot import each other's scripts, so they exchange messages with `system.sendScriptEvent(id, message)` and `scriptEventReceive` (see the earlier events page). `@minecraft/server-gametest` is the oldest module with no stable version and is for testing, not for content creators. `server-editor` is used only in editor project worlds (Source: bedrock-wiki, `scripting/api-modules.md`).
+
+### When many add-ons share one world (bedrock-core case)
+
+The add-on framework bedrock-core builds a layer on top of `system.sendScriptEvent` that lets several behavior packs find each other and share data. This is a design case, not an engine fact, but it shows the problems you hit when writing the same thing yourself and how they were solved (source: bedrock-core-docs).
+
+- **Catching up with packs that load late**: script events are not retained, so a pack that loads later never hears announcements sent earlier. Every pack re-announces every 5 seconds (heartbeat), and a newly started pack sends one "who is there" (whois) at start so the others reply to that pack directly. A pack not heard from for 16 seconds is treated as gone. There is no leaving message.
+- **Many kinds on one channel**: every message goes out on one id (`bedrock-core:bus`), and the body's `type` separates announcements, requests, replies, state changes and events. The receiver filters its own echo by running instance id, not by pack name. That is what makes another pack using the same name (a name collision) detectable.
+- **Size and count**: one message is split under 2,000 characters (each frame carries a group id, a sequence number and the total), and several small messages are packed into one message as an array. At most 50 messages are sent per tick. Since 1.21.101 `sendScriptEvent` no longer has the 2,048-character limit (the 1 MiB measurement in the ScriptMessagePacket section above), so the splitting is a conservative choice for older versions and the `/scriptevent` path.
+- **Packs of different versions**: each pack announces the protocol range it can read, and two packs speak the newest version both know. A pack whose range does not overlap is listed separately as "present but unreachable".
+- **Write owner**: shared state lets only the pack of that name write each namespace, and conflicts are settled by a logical clock (higher version wins, ties by name order). Deleted keys stay as tombstones so an old value arriving late cannot bring them back.
+
+**Trust model**: every behavior pack has the full Script API. A script event carries no sender information, and scripts cannot read the list of installed packs. So packs have no way to prove their identity to each other. A secret key in a pack can be read by other packs, so signatures or allow lists cannot stop a malicious pack. The only boundary that can really be kept is player permission, so a write a player requests through a UI or command is checked against `player.playerPermissionLevel`, which other scripts cannot change (source: bedrock-core-docs).
+
+**Checks before releasing a cooperative add-on**: in addition to Microsoft's cooperative add-on guidelines (no overriding `ui/` or `font/` and so on, see the [rules for modifying vanilla screens](../reference/rules/modifying-vanilla.mdx)), check the following (source: ms-learn, bedrock-core-docs).
+
+- Each add-on uses a unique namespace and pack UUID that never change. If the namespace changes, existing worlds can no longer find the content.
+- Check manifests, generated files and asset names with the Add-On Best Practices validation in Minecraft Creator Tools.
+- Test together with at least one other cooperative add-on, in both pack orders where possible.
+- Test upgrading from the previous release and removal on copies of existing worlds.
 
 ## ScriptMessagePacket (177)
 
