@@ -1,0 +1,124 @@
+---
+title: "26.70 release changes"
+description: "Changes in the 26.70 (Deep Freeze, 2026-12-08) release that affect creators: Script API 2.12.0 stabilization, block, item and entity JSON, packs and UI, BDS, experiments and beta, Bedrock Wiki updates"
+sidebar_position: 2.4
+sources:
+  - minecraft-changelog-26-70
+  - npm-minecraft-server
+  - bedrock-wiki
+---
+
+26.70 is the Bedrock side of Deep Freeze, the fourth game drop of 2026. The release came out on 2026-12-08 as build v26.70.3 (manifest and format_version notation `1.26.70`). This page copies the items that affect add-ons, resource packs, scripts, UI and servers from the official changelog (the minecraft--bedrock-edition-26-70-changelog article on minecraft.net), and adds what was reflected on Bedrock Wiki (wiki.bedrock.dev) the same day. Details of the UI changes during the Preview period are in [26.70 preview](preview-26-70.mdx). (Source: minecraft-changelog-26-70, bedrock-wiki)
+
+Most measurements in this wiki are from Windows 1.26.65. The items below are what the changelog says, and anything re-measured in the game is listed separately as `{measured}`. Where the changelog alone is not enough to decide, `{needs measurement}` is attached.
+
+## Module versions
+
+| Module | stable | Stable-channel beta | Preview (27.0.20) |
+|---|---|---|---|
+| `@minecraft/server` | `2.12.0` | `2.13.0-beta.1.26.70-stable` | `2.13.0-rc.1.27.0-preview.20` / `2.14.0-beta.1.27.0-preview.20` |
+| `@minecraft/server-ui` | `2.4.0` | `2.5.0-beta.1.26.70-stable` | `2.5.0-rc.1.27.0-preview.20` / `2.6.0-beta.1.27.0-preview.20` |
+
+All npm publish dates are 2026-12-08. The npm `latest` tag moved to `2.12.0` and the `beta` tag moved to `2.13.0-beta.1.26.70-stable`. The pair for 26.60 ~ 26.66 was server `2.11.0` + server-ui `2.3.0`. (Source: npm-minecraft-server)
+
+## Script API
+
+**What came up to stable 2.12.0**
+
+- Block named tick: `ScriptBlock.scheduleNamedTick`, `hasScheduledNamedTick`, `removeScheduledNamedTicks`, `getScheduledNamedTickCount`, `getAllScheduledNamedTicks` and `BlockComponentNamedTickEvent`. During the Preview, the event's `isName` was split into the `name` property and `isMine()` (true if the tick was scheduled by your own pack), and `removeScheduledNamedTick` was renamed to `removeScheduledNamedTicks`.
+- Neighbor change: `BlockComponentNeighborChangedAfterEvent` and `NeighborChange` (paired with the block component `minecraft:neighbor_change`).
+- `BlockVibrationPropertiesComponent` (`getCanDampenVibrations()`, `getCanOccludeVibrations()`).
+- Cursor item events: `world.afterEvents.playerCursorItemGrab` and `playerCursorItemRelease`, with their event and signal classes.
+- Crafting: `world.afterEvents.playerCraftRecipe`, `PlayerCraftRecipeAfterEvent`, `PlayerCraftRecipeEventOptions`, `BlockRecipeCraftingComponent`, `BlockRecipeProcessingComponent`, `RecipeCraftingContext` and `InvalidRecipeError`. Community reports disagree on whether the event fires for crafting-table recipes ([Events](../scripting/events.mdx)).
+- The block point of interest (POI) API, and `hiddenFrom` and `defaultVisibleToAll` on `PrimitiveShape`.
+- server-ui 2.4.0: `MessageBoxOptions` (horizontal buttons with `showHorizontalButtons`) and the optional `options` argument of the `MessageBox` constructor, `CustomForm.multiButtonRow`, `ButtonData` and `MultiButtonRowOptions`.
+
+**Fixes and changed behavior**
+
+- `Container.setItem` and `ContainerSlot.setItem` clamp the item stack to the maximum stack size.
+- Script string arguments are no longer cut at a NUL (`\0`) character.
+- The options of `Dimension.getBlockAbove`/`getBlockBelow` are now `BlockSearchOptions` (replacing `BlockRaycastOptions`; the old options object still works). A raycast `maxDistance` beyond the 32-bit integer range throws `PropertyOutOfBoundsError`.
+- `BlockMapColorComponent` can be obtained from every block (MCPE-240722). In `world.afterEvents.entityDie`, the wither is read before it is invalidated.
+- `PrimitiveText` and `DebugText` no longer hide when the "show player names" option is off. The problem where the `TextPrimitive` icon was drawn behind the text background and lit was fixed.
+- When a `minecraft:item_hopper` entity takes a whole stack, `EntityItemPickupAfterEvent` now fires, and when it takes only part of it the event reports only the amount moved.
+- `InputMode` gained `GamePadAndMouse`.
+- A BP that explicitly lists `@minecraft/common` or `@minecraft/server-graphics` as a dependency was rejected on Realms and on BDS with default settings. This was fixed.
+- The item component `minecraft:block_actor_dynamic_properties` was renamed to `minecraft:block_dynamic_properties`. `ItemBlockDynamicPropertiesComponent` and `ItemBlockEntityStorageComponent` cannot be obtained from vanilla items.
+- A custom block that declares `container` in `minecraft:block_entity` gets a `BlockInventoryComponent` without an experiment.
+- Script error messages carry context such as the function name and argument name, and exceptions inside event callbacks carry context too.
+
+**Added to beta (2.13.0-beta)**
+
+- Virtual containers: `VirtualContainer` (`title`, `getViewers`, `open`, `close`), `VirtualContainerManager` and `world.virtualContainerManager`, `VirtualContainerOptions`, `VirtualContainerOpenError`/`VirtualContainerOpenErrorReason`, `world.afterEvents.virtualContainerItemChange`, `virtualContainerClose` (`VirtualContainerCloseReason`) and `VirtualContainerEventOptions`. Usage is in [26.70 preview](preview-26-70.mdx#virtualcontainer-267024) and [Chest UI](../server-ui/chest-ui.mdx).
+- Seating an entity on a block: `Entity.startPassengerOfBlock(blockPosition, offset, rotation, rotationLimit, emote)`, `stopPassengerOfBlock()` and `isPassengerOfBlock`. The pose is `PassengerOfBlockEmoteType` (`Standing`, `Riding`, `Laying`), told apart in Molang by `query.is_riding` (Riding) and the new `query.is_laying` (Laying). The entity is not dismounted automatically when the block breaks, so the script calls `stopPassengerOfBlock()`.
+- `world.afterEvents.portalActivate` (a Nether portal is lit) and `PlayerDimensionChangeAfterEvent.source` (`PlayerDimensionChangeSource`: `Portal`, `TeleportCommand`, `PlayerRespawn`, `Unknown`).
+- `ItemCustomComponent.onReleaseUse`.
+- `BlockItemFrameComponent` (read, change and clear the item in an item frame, and `getRotation`/`setRotation` in 45-degree steps).
+- `remove` and `totalSize` on `BlockEntityStorageComponent`/`ItemBlockEntityStorageComponent`, and `ItemBlockEntityStorageComponent` obtainable from any item stack (`store`, `release(position)`, `transfer`, `getEntities`, `size`).
+- `usePreciseRaycast` on `BlockRaycastOptions`/`EntityRaycastOptions` (default false).
+- `includeNamespace`/`excludeNamespace` on `BiomeFilter`/`BlockFilter`, and `namespaces`/`excludeNamespaces` on `EntityFilter`.
+- Access to the `minecraft:climbable` block component (`canClimb`, `canHoldPositionWhileSneaking`).
+- Shulker box support in `ItemInventoryComponent`, and chiseled bookshelf support in `BlockInventoryComponent`.
+- `playMusic` (player and world) returns a `SoundInstance` when `fade` is 0 or omitted, and `trackId` accepts a `SoundDefinition`. When an entity is passed as the position to `Dimension.playSound`, the sound follows the entity.
+- `setContext`/`getContexts` in `@minecraft/diagnostics`.
+- server-ui 2.5.0-beta: `CustomFormOptions.topCloseButtonVisible`.
+- `/gametest runset` accepts several tags and `withoutTags`, and `rotationSteps` must be written after the keyword (`/gametest runset SetA rotationSteps 2`). `GameTestRunSetMultiTag` was added to the protocol `CurrentCmdVersion`.
+
+`getWeather` is still beta. The offhand is only a gameplay experiment (Off-hand Parity), and the changelog has no script or data API change for it.
+
+## Blocks
+
+- **`minecraft:collision_box`** (from format 1.26.70): `origin`/`size` is deprecated and `min`/`max` is the standard. `min`/`max` was dropped in 1.26.60 and its minimum format became 1.26.70, and it no longer needs Upcoming Creator Features. The box array limit is 32 and an empty value is not accepted. Bedrock Wiki says `origin`/`size` was removed in format 1.26.70 and that `min`/`max` goes up to y 24 (at most `[16,24,16]`). The 1.26.65 measurement (16-box limit, `[]` is a full collision) is in [Blocks](../content/blocks.mdx#collisionselection-boxes). Whether `origin`/`size` only warns or is rejected in format 1.26.70 was not measured. `{needs measurement}`
+- **`minecraft:destructible_by_mining`**: `seconds_to_destroy` was renamed to `base_time_to_destroy`. Bedrock Wiki describes this value as a base destroy time (hardness) rather than seconds, and says the bare-hand mining time is 1.5 times the value.
+- **`container` of `minecraft:block_entity`** left experiments. With format 1.26.20 or higher, `slot_count` (1~54) and the optional `title` work without a toggle. `show_ui_on_interaction` still needs Upcoming Creator Features (default true; when false, interaction events such as `onPlayerInteract` run instead of the built-in screen). A custom container follows the chest-open permission, and the "Open" hint on the HUD appears only when the UI is on.
+- **Components that left experiments** (format 1.26.60 or higher): `minecraft:vibration_properties` (`dampen_vibrations`, `occlude_vibrations`), `minecraft:neighbor_change` (`neighbor_directions` sets the directions from which `onNeighborChanged` is called) and `minecraft:enchantment_power_transmitter`.
+- **New component** `minecraft:jukebox_playlist_source`: marks a block that feeds records to the jukebox directly below it. It needs a compatible single container.
+- Block states: the repeater gained `locked` and the scaffolding gained `bottom`. In new worlds with a base version after 1.26.60, neighbor block updates happen when these states change. The upper half of a door reports the same `open_bit` as the lower half (existing worlds are fixed when the chunk is first loaded).
+- Fixed bugs: `destruction_particles` and `precipitation_interactions` overrides in permutations were ignored (MCPE-237074); full blocks rotated with `minecraft:transformation` did not hide faces covered by voxel shape neighbors (MCPE-241209); `minecraft:sixteen_way_rotation` did not rotate when a structure loaded (MCPE-243539).
+- Experiments (Voxel Shapes): `collision_box` can take a voxel shape identifier (custom, `minecraft:unit_cube`, `minecraft:empty`), and a shape beyond (0,0,0) to (16,24,16) is clipped with a warning. Experiments (Upcoming Creator Features, format beta): `minecraft:climbable` (`can_climb`, `can_hold_position_while_sneaking`). `entity_storage` (default false) of the root function `carry_over_block_entity_data` is also an experiment.
+
+## Items
+
+- The default of `minimum_critical_power` in `minecraft:projectile` is -1 from item format 1.26.70 (negative means no critical hits). Older formats keep 0.
+- An item with `minecraft:damage_absorption` still absorbs damage when its durability does not drop because of the Unbreaking enchantment (MCPE-237532).
+- Custom block items are centered in large inventory slots (when `item_display_transforms.gui.fit_to_frame` is `false`).
+- Bedrock Wiki corrected that the `minecraft:is_shears_item_destructible` tag now works (the MCPE-189586 "does not work" wording was removed).
+
+## Entities
+
+- **Stricter schemas** (format 1.26.60 or higher; an invalid value makes the entity fail to load): `minecraft:annotation.break_door`, `minecraft:attack` (`damage` takes only a number or `{min, max}`, not an array), `minecraft:inventory` and `minecraft:spell_effects`.
+- `minecraft:teleport` gained `target_teleport_distance` (default [16, 16]), `target_teleport_offset` (default [4, 8, 4]), `on_teleport_sound` (default `teleport`, `"undefined"` for silence) and `can_teleport_into_liquid` (default false). In 1.26.65 these four names were rejected ([Entities](../content/entities.mdx#names-in-the-reference-that-were-rejected)).
+- `minecraft:trail` takes a new schema for format 1.26.70: `block_type`, `shape` (`corners`/`square`/`circle`), `extent`, `offset`, `placement_filter`, `placement_checks` (`none`/`block`/`standard`), `placement_conditions` (default `[{"y_offset": 0, "block_types": ["minecraft:air"]}]`) and `place_only_on_block_position_change` (default false).
+- `on_hit.impact_damage` of `minecraft:projectile` (from entity format 1.26.70) gained `scale_damage_with_difficulty` (default true; older formats have no difficulty scaling) and `death_message_override` (a localization key for the death message, `%1$s` is the dead entity, `%2$s` is the owner or the projectile).
+- New component `minecraft:can_stand_on_brittle_ice` (`{}`). Beta-format only: `minecraft:spherical_look_control` (`pitch_limits`, `pitch_recovery_speed`, `reference_distance`), `minecraft:entity_rotation_always_follows_head`, and the description field `clear_behaviors_on_component_changes` (default false in the beta docs). In the beta docs, a mob does not rebuild all AI goals when a component changes, and removes only the changed goals. Experiments: `minecraft:time_marker_sensor` and the entity filters `speed`, `horizontal_speed` and `vertical_speed`.
+- `minecraft:transformation`: `preserve_equipment` also preserves empty equipment slots, and `transformation_sound` follows the per-entity mapping in `sounds.json`.
+- AI: `behavior.move_to_land` picks only land that has a path, and when `search_count` is greater than 0 it snaps the sample positions to the ground. The timer actor-flag goal gained `trigger_on_end_when_interrupted`.
+- The entity event response `place_feature` was added but is still internal only. The worldgen feature `minecraft:crevasse_feature` is also internal only.
+
+## Molang, packs, UI
+
+- Molang: from 1.26.70, a mob that is not a player holding a trident does not get `variable.is_brandishing_spear` turned on even with a target (except the drowned). The third-person throw pose of the trident follows `variable.is_brandishing_spear` of the holder, and for that the client entity must declare this variable as public.
+- A system pack cannot be overridden by a development pack with the same identity.
+- Downloading Marketplace content does not delete a development resource, behavior or skin pack with the same UUID.
+- Invalid JSON UI in resource packs (an unresolvable control name, a bad anchor, an unknown control type, an unresolvable layout, a bad binding expression, a view binding cycle) is reported as content log errors. The bug where `grayscale` did not work on icon and image atlas elements was fixed.
+- The advice not to modify the data-driven container screen (`ui/data_driven_container_screen.json`, the `data_driven_container` namespace) also appears in the release changelog (no backwards compatibility guarantee).
+- The "Close Creator Screens" key forcibly closes a custom DDUI screen.
+- Ore UI screens draw existing custom emoji code points. Ore UI screen transitions moved to the `@mojang/react-route-transition` package and screen animation settings to the `@mojang/react-screen-animation` package.
+- Opening a .mcworld or .mcaddon while the game is running imports it (MCPE-227874). The problem where add-on import created a folder ending in a period, which Windows cannot open, was fixed (MCPE-235491).
+- A crash when loading a resource pack with an invalid lighting keyframe was fixed.
+- Points of interest (POI): defining POI types with hierarchical tags in a behavior pack and `/locate poi` are now stable, and a bug where POI records were copied to other regions on world load was fixed. Experiment: POI type definitions follow the pack stack order.
+- A bug where server form button text was cut off after a line break in Japanese (MCPE-243287) was fixed.
+
+## BDS and network
+
+- The default port of NetherNet UDP is now the same shared port as `server-port`, and the configured public address and port mapping are reported correctly. With a wrong network setting the server does not start. The old IP-prefix form of `server-udp-ports` is deprecated, and `server-public-ip` is used instead ([Protocol basics](../server/protocol-basics.mdx)).
+- The changelog does not mention removing RakNet. Bedrock Wiki says NetherNet became the BDS default in 26.50, RakNet was deprecated in 26.60, and a 26.60 client does not connect over RakNet.
+- Linux BDS supports pack optimization. The pack optimization settings accept an output mode (`brpak` by default, `brarchive`, `unpacked`) ([Pack delivery](pack-delivery-and-encryption.mdx#pack-optimization-ms-learn)).
+- An optional server performance warning (a tick time threshold and a notification interval) was added. The setting key names are not in the changelog. `{needs measurement}`
+- Packets the client sends to the server flush the queue before exceeding the server's decompression limit.
+
+## Not in the changelog
+
+- The changelog has no change to the flat variable name rule of the DDUI data store. This rule is being investigated separately.
+- There is no custom-dimension item other than the beta `PlayerDimensionChangeSource`.
+- There is no item saying the limit on resource pack DDUI layouts (`ddui/root`) was lifted ([26.70 preview](preview-26-70.mdx)). `{needs measurement}`

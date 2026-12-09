@@ -3,6 +3,7 @@ title: 애드온으로 커스텀 블록 만들기
 description: 행동 팩 블록 JSON, 리소스 팩 지오메트리와 텍스처, 상태와 퍼뮤테이션, 충돌과 선택 박스, 스크립트 커스텀 컴포넌트로 커스텀 블록 하나를 만드는 데 필요한 사실을 한 페이지에 모은 가이드
 sidebar_position: 6
 sources:
+  - minecraft-changelog-26-70
   - private-research
   - bedrock-wiki
   - ms-learn
@@ -18,7 +19,7 @@ sources:
 | --- | --- | --- |
 | 새 블록(텍스처, 모양, 빛, 채굴, 상태에 따른 모양)을 더한다 | BP `blocks/*.json` + RP 텍스처와 지오메트리 | - |
 | 쓰거나 밟을 때 동작하는 블록 | 스크립트 커스텀 컴포넌트(`blockComponentRegistry`) | 블록 이벤트(`events`, `minecraft:on_placed`)는 제거됐다 |
-| 블록 안에 아이템을 저장한다 | `minecraft:block_entity`의 `container` | 실험 기능(Upcoming Creator Features)이 필요하다 |
+| 블록 안에 아이템을 저장한다 | `minecraft:block_entity`의 `container` | 26.65까지는 실험 기능(Upcoming Creator Features)이 필요했다. 26.70부터 format 1.26.20 이상이면 실험 없이 된다 |
 | 안의 아이템을 액자나 선반처럼 블록 위에 그린다 | JSON으로는 안 된다. `minecraft:block_entity`에는 렌더러를 고르는 필드가 없다 `{코드(바이너리)}` | 블록 안의 보이지 않는 엔티티가 아이템을 든다. 커스텀 서버면 선반 원형([서버로 커스텀 블록과 아이템 보내기](./server-custom-blocks-items.mdx)) |
 | 약 30px보다 큰 모델, poly_mesh | 블록 지오메트리는 큐브만, 축마다 약 30px까지다 | 여러 블록, 멀티블록, 엔티티 |
 | 바닐라 블록의 JSON, 모델, 루트, 동작을 바꾼다 | 애드온으로 바꿀 수 없다 | 스크립트로 드롭을 지우고 새로 만든다 |
@@ -223,9 +224,9 @@ BP 블록의 `components`에서 지오메트리를 바꾸고 박스를 모양에
 - 커스텀 모델은 큐브만, 회전을 포함해 축마다 약 30px(단위 칸 밖으로 14px)까지다. 크기는 transformation 전에 검사된다(MCPE-236317).
 - 면마다 명시적 UV를 둔다. UV가 없는 면은 버려져 구멍이 된다.
 - 좌표는 소수 첫째 자리까지 쓴다. 둘째 자리는 틈과 렌더 오류를 만든다.
-- `minecraft:collision_box`는 박스 하나나 최대 16개 배열이다 `{실측}`. 박스가 덮는 영역은 `origin` 기준 x, z가 -8에서 8, y가 0에서 24까지다 `{실측}`.
+- `minecraft:collision_box`는 박스 하나나 최대 16개 배열이다 `{실측}`(1.26.65). format 1.26.70부터는 `min`/`max` 박스 최대 32개이고 `origin`/`size`는 지원 중단이다 `{문서}`. 박스가 덮는 영역은 `origin` 기준 x, z가 -8에서 8, y가 0에서 24까지다 `{실측}`.
 - `minecraft:selection_box`는 `origin`/`size` 객체 하나만 받고 높이 상한은 16이다. 배열이나 `min`/`max`는 거부되어 블록이 등록되지 않는다 `{실측}`.
-- 박스를 끄려면 `false`를 쓴다. `collision_box: []`는 충돌 없음이 아니라 꽉 찬 충돌이다.
+- 박스를 끄려면 `false`를 쓴다. `collision_box: []`는 충돌 없음이 아니라 꽉 찬 충돌이고, format 1.26.70부터는 빈 값 자체를 받지 않는다.
 - 태그: format 1.26.20 이상은 `"minecraft:tags": ["ns:tag"]` 배열, 그 아래는 `"tag:ns:name": {}` 컴포넌트다. 맞지 않는 형식은 블록 등록 자체를 실패시킨다 `{실측}`.
 - `bone_visibility`는 `minecraft:geometry` 객체 안에 두고, 1.26.20 이상에서는 값을 `"true"`/`"false"` 문자열이나 Molang으로 쓴다(MCPE-238524).
 - `ambient_occlusion`은 1.26.20 이상에서 숫자(0~10)다. 불리언은 엉뚱한 `invalid string` 오류를 낸다.
@@ -265,8 +266,9 @@ BP 블록의 `components`에서 지오메트리를 바꾸고 박스를 모양에
 
 - 1.26.6x 릴리스: 블록 기능은 블록 파일 `format_version`으로 열린다. 1.21.90 블록은 숫자만 1.26.0으로 올려도 새 트레이트가 동작했다.
 - format 1.26.20부터 새 파서가 쓰인다. `ambient_occlusion`은 숫자, `bone_visibility` 값은 문자열, 태그는 `minecraft:tags` 배열이다. 오류 메시지에 위치 정보가 없다.
-- format 1.26.60 이상에서 `collision_box`를 `min`/`max`로 쓰려면 Upcoming Creator Features가 필요하다. `origin`/`size`는 실험 없이 된다 `{실측}`.
-- `minecraft:block_entity`의 `dynamic_properties`는 26.50부터 실험이 아니다. `container`는 Upcoming Creator Features와 format 1.26.20 이상이 필요하고, 토글 없이 만든 월드에서는 크리에이티브에서 사라진다.
+- format 1.26.60 이상에서 `collision_box`를 `min`/`max`로 쓰려면 Upcoming Creator Features가 필요하다. `origin`/`size`는 실험 없이 된다 `{실측}`. 26.70에서는 `min`/`max`의 최소 format이 1.26.70으로 바뀌고 실험이 필요 없어졌다(1.26.60에서는 빠졌다) `{문서}`.
+- 26.70: `minecraft:destructible_by_mining`의 `seconds_to_destroy`가 `base_time_to_destroy`로 이름이 바뀌었다 `{문서}`.
+- `minecraft:block_entity`의 `dynamic_properties`는 26.50부터 실험이 아니다. `container`는 26.65까지 Upcoming Creator Features와 format 1.26.20 이상이 필요했고, 토글 없이 만든 월드에서는 크리에이티브에서 사라졌다. 26.70부터는 format 1.26.20 이상이면 실험 없이 되고 `show_ui_on_interaction`만 실험이다 `{문서}`.
 - 수직과 수평 멀티블록(`minecraft:multi_block`)은 26.50에서 안정이다.
 - 27.0.20 프리뷰에서는 `onPlayerInteract`와 `beforeOnPlayerPlace`가 그 컴포넌트를 둔 퍼뮤테이션에서만 불린다(MCPE-225746 수정). 26.70 프리뷰에서 이 작업을 바꾸는 사실은 위키에 없다.
 

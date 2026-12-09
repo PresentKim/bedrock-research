@@ -1,0 +1,124 @@
+---
+title: "26.70 정식판 변경점"
+description: "26.70(Deep Freeze, 2026-12-08) 정식판에서 제작자에게 영향을 주는 변경: Script API 2.12.0 안정화, 블록·아이템·엔티티 JSON, 팩과 UI, BDS, 실험과 beta, Bedrock Wiki 반영"
+sidebar_position: 2.4
+sources:
+  - minecraft-changelog-26-70
+  - npm-minecraft-server
+  - bedrock-wiki
+---
+
+26.70은 2026년 네 번째 게임 드롭 Deep Freeze의 배드락판이다. 정식판은 2026-12-08에 빌드 v26.70.3(manifest와 format_version 표기 `1.26.70`)으로 나왔다. 이 페이지는 공식 변경 로그(minecraft.net의 minecraft--bedrock-edition-26-70-changelog 기사)에서 애드온, 리소스팩, 스크립트, UI, 서버에 영향을 주는 항목을 옮기고, 같은 날 Bedrock Wiki(wiki.bedrock.dev)에 반영된 내용을 더했다. 프리뷰 기간의 UI 변경 세부는 [26.70 프리뷰](preview-26-70.mdx)에 있다. (출처: minecraft-changelog-26-70, bedrock-wiki)
+
+이 위키의 실측은 대부분 Windows 1.26.65 기준이다. 아래 항목은 변경 로그에 적힌 내용이고, 게임에서 다시 잰 것은 `{실측}`으로 따로 적는다. 변경 로그만으로 정하기 어려운 곳에는 `{실측 필요}`를 붙였다.
+
+## 모듈 버전
+
+| 모듈 | stable | 안정판 beta | 프리뷰(27.0.20) |
+|---|---|---|---|
+| `@minecraft/server` | `2.12.0` | `2.13.0-beta.1.26.70-stable` | `2.13.0-rc.1.27.0-preview.20` / `2.14.0-beta.1.27.0-preview.20` |
+| `@minecraft/server-ui` | `2.4.0` | `2.5.0-beta.1.26.70-stable` | `2.5.0-rc.1.27.0-preview.20` / `2.6.0-beta.1.27.0-preview.20` |
+
+npm 게시일은 모두 2026-12-08이다. npm `latest` 태그가 `2.12.0`, `beta` 태그가 `2.13.0-beta.1.26.70-stable`로 옮겨졌다. 26.60~26.66의 짝은 server `2.11.0` + server-ui `2.3.0`이었다. (출처: npm-minecraft-server)
+
+## Script API
+
+**stable 2.12.0으로 올라온 것**
+
+- 블록 named tick: `ScriptBlock.scheduleNamedTick`, `hasScheduledNamedTick`, `removeScheduledNamedTicks`, `getScheduledNamedTickCount`, `getAllScheduledNamedTicks`와 `BlockComponentNamedTickEvent`. 프리뷰 동안 이벤트의 `isName`은 `name` 속성과 `isMine()`(자기 팩이 예약한 틱이면 true)으로 나뉘었고, `removeScheduledNamedTick`은 `removeScheduledNamedTicks`로 이름이 바뀌었다.
+- 이웃 변경: `BlockComponentNeighborChangedAfterEvent`, `NeighborChange`(블록 컴포넌트 `minecraft:neighbor_change`와 짝).
+- `BlockVibrationPropertiesComponent`(`getCanDampenVibrations()`, `getCanOccludeVibrations()`).
+- 커서 아이템 이벤트: `world.afterEvents.playerCursorItemGrab`, `playerCursorItemRelease`와 그 이벤트·시그널 클래스.
+- 제작: `world.afterEvents.playerCraftRecipe`, `PlayerCraftRecipeAfterEvent`, `PlayerCraftRecipeEventOptions`, `BlockRecipeCraftingComponent`, `BlockRecipeProcessingComponent`, `RecipeCraftingContext`, `InvalidRecipeError`. 제작대 조합에서 이벤트가 나는지는 커뮤니티 보고가 엇갈린다([이벤트](../scripting/events.mdx)).
+- 블록 관심 지점(POI) API, `PrimitiveShape`의 `hiddenFrom`과 `defaultVisibleToAll`.
+- server-ui 2.4.0: `MessageBoxOptions`(`showHorizontalButtons`로 가로 버튼)와 `MessageBox` 생성자의 선택 `options` 인자, `CustomForm.multiButtonRow`, `ButtonData`, `MultiButtonRowOptions`.
+
+**고친 점과 바뀐 동작**
+
+- `Container.setItem`과 `ContainerSlot.setItem`이 아이템 스택을 최대 스택 크기로 자른다.
+- 스크립트 문자열 인자가 NUL(`\0`) 문자에서 잘리지 않는다.
+- `Dimension.getBlockAbove`/`getBlockBelow`의 옵션이 `BlockSearchOptions`가 됐다(`BlockRaycastOptions` 대체, 옛 옵션 객체도 동작). 레이캐스트 `maxDistance`가 32비트 정수 범위를 넘으면 `PropertyOutOfBoundsError`를 던진다.
+- `BlockMapColorComponent`를 모든 블록에서 얻는다(MCPE-240722). `world.afterEvents.entityDie`에서 위더가 무효화되기 전에 읽힌다.
+- `PrimitiveText`와 `DebugText`가 "플레이어 이름 표시" 옵션을 꺼도 숨지 않는다. `TextPrimitive` 아이콘이 글자 배경 뒤에 그려지고 조명을 받던 문제가 고쳐졌다.
+- `minecraft:item_hopper` 엔티티가 스택 전체를 먹을 때도 `EntityItemPickupAfterEvent`가 나고, 일부만 먹으면 옮긴 양만 알린다.
+- `InputMode`에 `GamePadAndMouse`가 생겼다.
+- `@minecraft/common`이나 `@minecraft/server-graphics`를 의존성으로 명시한 BP가 Realms와 기본 설정 BDS에서 거부되던 문제가 고쳐졌다.
+- 아이템 컴포넌트 `minecraft:block_actor_dynamic_properties`가 `minecraft:block_dynamic_properties`로 이름이 바뀌었다. `ItemBlockDynamicPropertiesComponent`와 `ItemBlockEntityStorageComponent`는 바닐라 아이템에서 얻을 수 없다.
+- 커스텀 블록이 `minecraft:block_entity`의 `container`를 선언하면 실험 없이 `BlockInventoryComponent`를 준다.
+- 스크립트 오류 메시지에 함수 이름, 인자 이름 같은 문맥이 붙고, 이벤트 콜백 안의 예외에도 문맥이 붙는다.
+
+**beta(2.13.0-beta)에 추가된 것**
+
+- 가상 창고: `VirtualContainer`(`title`, `getViewers`, `open`, `close`), `VirtualContainerManager`와 `world.virtualContainerManager`, `VirtualContainerOptions`, `VirtualContainerOpenError`/`VirtualContainerOpenErrorReason`, `world.afterEvents.virtualContainerItemChange`, `virtualContainerClose`(`VirtualContainerCloseReason`), `VirtualContainerEventOptions`. 쓰는 법은 [26.70 프리뷰](preview-26-70.mdx#가상-창고-virtualcontainer-267024)와 [상자 UI](../server-ui/chest-ui.mdx)에 있다.
+- 블록에 엔티티 앉히기: `Entity.startPassengerOfBlock(blockPosition, offset, rotation, rotationLimit, emote)`, `stopPassengerOfBlock()`, `isPassengerOfBlock`. 자세는 `PassengerOfBlockEmoteType`(`Standing`, `Riding`, `Laying`)이고, Molang `query.is_riding`(Riding)과 새 `query.is_laying`(Laying)으로 구분한다. 블록이 부서져도 자동으로 내리지 않으므로 스크립트가 `stopPassengerOfBlock()`을 부른다.
+- `world.afterEvents.portalActivate`(네더 차원문 점화), `PlayerDimensionChangeAfterEvent.source`(`PlayerDimensionChangeSource`: `Portal`, `TeleportCommand`, `PlayerRespawn`, `Unknown`).
+- `ItemCustomComponent.onReleaseUse`.
+- `BlockItemFrameComponent`(액자 아이템 읽기·바꾸기·지우기, 45도 단위 회전 `getRotation`/`setRotation`).
+- `BlockEntityStorageComponent`/`ItemBlockEntityStorageComponent`의 `remove`와 `totalSize`, 어떤 아이템 스택에서도 얻는 `ItemBlockEntityStorageComponent`(`store`, `release(위치)`, `transfer`, `getEntities`, `size`).
+- `BlockRaycastOptions`/`EntityRaycastOptions`의 `usePreciseRaycast`(기본 false).
+- `BiomeFilter`/`BlockFilter`의 `includeNamespace`/`excludeNamespace`, `EntityFilter`의 `namespaces`/`excludeNamespaces`.
+- `minecraft:climbable` 블록 컴포넌트 접근(`canClimb`, `canHoldPositionWhileSneaking`).
+- `ItemInventoryComponent`의 셜커 상자 지원, `BlockInventoryComponent`의 조각된 책장 지원.
+- `playMusic`(플레이어·월드)이 `fade`가 0이거나 없으면 `SoundInstance`를 돌려주고 `trackId`에 `SoundDefinition`을 받는다. `Dimension.playSound`에 엔티티를 위치로 넘기면 소리가 엔티티를 따라간다.
+- `@minecraft/diagnostics`의 `setContext`/`getContexts`.
+- server-ui 2.5.0-beta: `CustomFormOptions.topCloseButtonVisible`.
+- `/gametest runset`이 여러 태그와 `withoutTags`를 받고, `rotationSteps`는 키워드를 앞에 적어야 한다(`/gametest runset SetA rotationSteps 2`). 프로토콜 `CurrentCmdVersion`에 `GameTestRunSetMultiTag`가 더해졌다.
+
+`getWeather`는 여전히 beta다. 오프핸드는 게임플레이 실험(Off-hand Parity)일 뿐 변경 로그에 스크립트나 데이터 API 변경이 없다.
+
+## 블록
+
+- **`minecraft:collision_box`**(format 1.26.70부터): `origin`/`size`는 지원 중단이고 `min`/`max`가 표준이다. `min`/`max`는 1.26.60에서 빠지고 최소 format이 1.26.70이 됐으며 Upcoming Creator Features가 필요 없다. 박스 배열 한도는 32개이고 빈 값은 받지 않는다. Bedrock Wiki는 format 1.26.70에서 `origin`/`size`가 제거됐고 `min`/`max`는 y 24까지(최대 `[16,24,16]`)라고 적는다. 1.26.65 실측(16개 한도, `[]`는 꽉 찬 충돌)은 [블록](../content/blocks.mdx#충돌선택-박스)에 있다. `origin`/`size`가 format 1.26.70에서 경고만 내는지 거부되는지는 재지 않았다 `{실측 필요}`.
+- **`minecraft:destructible_by_mining`**: `seconds_to_destroy`가 `base_time_to_destroy`로 이름이 바뀌었다. Bedrock Wiki는 이 값을 초가 아닌 기본 파괴 시간(경도)으로 설명하고 맨손 채굴 시간은 값의 1.5배라고 적는다.
+- **`minecraft:block_entity`의 `container`**가 실험에서 나왔다. format 1.26.20 이상이면 `slot_count`(1~54)와 선택 `title`을 토글 없이 쓴다. `show_ui_on_interaction`은 아직 Upcoming Creator Features가 필요하다(기본 true, false면 내장 화면 대신 `onPlayerInteract` 같은 상호작용 이벤트가 돈다). 커스텀 컨테이너는 상자 열기 권한을 따르고, UI를 켰을 때만 HUD에 "열기" 힌트가 나온다.
+- **실험에서 나온 컴포넌트**(format 1.26.60 이상): `minecraft:vibration_properties`(`dampen_vibrations`, `occlude_vibrations`), `minecraft:neighbor_change`(`neighbor_directions`로 `onNeighborChanged`가 불릴 방향), `minecraft:enchantment_power_transmitter`.
+- **새 컴포넌트** `minecraft:jukebox_playlist_source`: 바로 아래 주크박스에 음반을 대는 블록으로 표시한다. 호환되는 단일 컨테이너가 필요하다.
+- 블록 상태: 중계기에 `locked`, 비계에 `bottom`이 생겼다. 1.26.60 이후 기반 버전의 새 월드에서는 이 상태가 바뀔 때 이웃 블록 갱신이 일어난다. 문 윗부분은 아랫부분과 같은 `open_bit`를 알린다(기존 월드는 청크를 처음 불러올 때 고쳐진다).
+- 퍼뮤테이션의 `destruction_particles`, `precipitation_interactions` 덮어쓰기가 무시되던 버그(MCPE-237074), `minecraft:transformation`으로 돌린 꽉 찬 블록이 voxel shape 이웃에 가려진 면을 숨기지 않던 버그(MCPE-241209), `minecraft:sixteen_way_rotation`이 구조물 로드 때 돌지 않던 버그(MCPE-243539)가 고쳐졌다.
+- 실험(Voxel Shapes): `collision_box`에 voxel shape 식별자(커스텀, `minecraft:unit_cube`, `minecraft:empty`)를 줄 수 있고 (0,0,0)~(16,24,16)을 넘으면 경고와 함께 잘린다. 실험(Upcoming Creator Features, format beta): `minecraft:climbable`(`can_climb`, `can_hold_position_while_sneaking`). 루트 함수 `carry_over_block_entity_data`의 `entity_storage`(기본 false)도 실험이다.
+
+## 아이템
+
+- `minecraft:projectile`의 `minimum_critical_power` 기본값이 item format 1.26.70부터 -1이다(음수면 치명타 없음). 옛 format은 0을 유지한다.
+- `minecraft:damage_absorption`이 있는 아이템이 내구성 인챈트로 내구도가 줄지 않을 때도 피해를 흡수한다(MCPE-237532).
+- 커스텀 블록 아이템이 큰 인벤토리 칸에서 가운데 정렬된다(`item_display_transforms.gui.fit_to_frame: false`일 때).
+- Bedrock Wiki는 `minecraft:is_shears_item_destructible` 태그가 이제 동작한다고 고쳐 적었다(MCPE-189586 "동작 안 함" 문구 삭제).
+
+## 엔티티
+
+- **스키마가 엄격해졌다**(format 1.26.60 이상, 잘못된 값이면 엔티티 로드 실패): `minecraft:annotation.break_door`, `minecraft:attack`(`damage`는 숫자나 `{min, max}`만, 배열 불가), `minecraft:inventory`, `minecraft:spell_effects`.
+- `minecraft:teleport`에 `target_teleport_distance`(기본 [16, 16]), `target_teleport_offset`(기본 [4, 8, 4]), `on_teleport_sound`(기본 `teleport`, 무음은 `"undefined"`), `can_teleport_into_liquid`(기본 false)가 생겼다. 1.26.65에서는 이 네 이름이 거부됐다([엔티티](../content/entities.mdx#레퍼런스에는-있으나-거부된-이름)).
+- `minecraft:trail`이 format 1.26.70용 새 스키마를 받는다: `block_type`, `shape`(`corners`/`square`/`circle`), `extent`, `offset`, `placement_filter`, `placement_checks`(`none`/`block`/`standard`), `placement_conditions`(기본 `[{"y_offset": 0, "block_types": ["minecraft:air"]}]`), `place_only_on_block_position_change`(기본 false).
+- `minecraft:projectile`(엔티티 format 1.26.70부터) `on_hit.impact_damage`에 `scale_damage_with_difficulty`(기본 true, 옛 format은 난이도 보정 없음)와 `death_message_override`(사망 메시지 로컬라이즈 키, `%1$s` 죽은 엔티티, `%2$s` 주인 또는 투사체)가 생겼다.
+- 새 컴포넌트 `minecraft:can_stand_on_brittle_ice`(`{}`). beta format 전용: `minecraft:spherical_look_control`(`pitch_limits`, `pitch_recovery_speed`, `reference_distance`), `minecraft:entity_rotation_always_follows_head`, 설명 필드 `clear_behaviors_on_component_changes`(beta 문서에서 기본 false). beta 문서의 몹은 컴포넌트가 바뀔 때 AI goal 전체를 다시 만들지 않고 바뀐 goal만 뺀다. 실험: `minecraft:time_marker_sensor`, 엔티티 필터 `speed`, `horizontal_speed`, `vertical_speed`.
+- `minecraft:transformation`: `preserve_equipment`가 빈 장비 칸도 보존하고, `transformation_sound`가 `sounds.json`의 엔티티별 매핑을 따른다.
+- AI: `behavior.move_to_land`가 경로가 있는 땅만 고르고 `search_count`가 0보다 크면 표본 위치를 땅에 붙인다. 타이머 액터 플래그 goal에 `trigger_on_end_when_interrupted`가 생겼다.
+- 엔티티 이벤트 응답 `place_feature`가 생겼지만 아직 내부 전용이다. 월드젠 기능 `minecraft:crevasse_feature`도 내부 전용이다.
+
+## Molang, 팩, UI
+
+- Molang: 1.26.70부터 삼지창을 든 플레이어가 아닌 몹은 대상이 있어도 `variable.is_brandishing_spear`가 켜지지 않는다(익사체 제외). 삼지창의 3인칭 던지기 자세는 들고 있는 쪽의 `variable.is_brandishing_spear`를 따르며, 그러려면 그 클라이언트 엔티티가 이 변수를 public으로 선언해야 한다.
+- 시스템 팩은 같은 identity의 개발 팩으로 덮어쓸 수 없다.
+- Marketplace 콘텐츠를 내려받아도 UUID가 같은 개발 리소스·비헤이비어·스킨 팩을 지우지 않는다.
+- 리소스팩의 잘못된 JSON UI(풀리지 않는 컨트롤 이름, 잘못된 앵커, 모르는 컨트롤 타입, 풀 수 없는 레이아웃, 잘못된 바인딩 식, view 바인딩 순환)를 콘텐츠 로그 오류로 알린다. 아이콘과 이미지 아틀라스 요소의 `grayscale`이 동작하지 않던 버그가 고쳐졌다.
+- 데이터 기반 컨테이너 화면(`ui/data_driven_container_screen.json`, `data_driven_container` 이름공간)은 고치지 말라는 안내가 정식 변경 로그에도 실렸다(하위 호환 보장 없음).
+- "Close Creator Screens" 키로 커스텀 DDUI 화면을 강제로 닫는다.
+- Ore UI 화면이 기존 커스텀 이모지 코드 포인트를 그린다. Ore UI 화면 전환은 `@mojang/react-route-transition`, 화면 애니메이션 설정은 `@mojang/react-screen-animation` 패키지로 나뉘었다.
+- 게임이 실행 중일 때 .mcworld나 .mcaddon을 열면 가져온다(MCPE-227874). 애드온 가져오기가 Windows에서 열 수 없는 마침표로 끝나는 폴더를 만들던 문제가 고쳐졌다(MCPE-235491).
+- 잘못된 조명 키프레임이 든 리소스 팩을 불러올 때의 크래시가 고쳐졌다.
+- 관심 지점(POI): 비헤이비어 팩에서 계층 태그로 POI 종류를 정의하는 기능과 `/locate poi`가 정식이 됐고, 월드 로드 때 POI 기록이 다른 지역으로 복사되던 버그가 고쳐졌다. 실험: POI 종류 정의가 팩 쌓기 순서를 따른다.
+- 서버 폼의 버튼 글자가 일본어에서 줄바꿈 뒤 잘리던 버그(MCPE-243287)가 고쳐졌다.
+
+## BDS와 네트워크
+
+- NetherNet UDP의 기본 포트가 `server-port`와 같은 공유 포트가 됐고, 설정한 공인 주소와 포트 매핑을 제대로 알린다. 잘못된 네트워크 설정이면 서버가 시작하지 않는다. `server-udp-ports`의 옛 IP 접두사 형태는 지원 중단이고 `server-public-ip`를 쓴다([프로토콜 기초](../server/protocol-basics.mdx)).
+- 변경 로그에 RakNet 제거 언급은 없다. Bedrock Wiki는 NetherNet이 26.50에서 BDS 기본이 됐고 26.60에서 RakNet이 지원 중단됐으며 26.60 클라이언트는 RakNet으로 접속하지 않는다고 적는다.
+- Linux BDS가 팩 최적화를 지원한다. 팩 최적화 설정이 출력 모드(`brpak` 기본, `brarchive`, `unpacked`)를 받는다([팩 배포](pack-delivery-and-encryption.mdx#pack-optimization-ms-learn)).
+- 선택 기능인 서버 성능 경고(틱 시간 문턱값, 알림 간격)가 생겼다. 설정 키 이름은 변경 로그에 없다 `{실측 필요}`.
+- 클라이언트가 서버로 보내는 패킷은 서버의 압축 해제 한도를 넘기 전에 큐를 먼저 내보낸다.
+
+## 변경 로그에 없는 것
+
+- DDUI 데이터 스토어의 평평한 변수 이름 규칙에 대한 변경은 변경 로그에 없다. 이 규칙은 따로 조사 중이다.
+- 커스텀 디멘션 관련 항목은 beta `PlayerDimensionChangeSource` 말고 없다.
+- 리소스팩의 DDUI 레이아웃(`ddui/root`) 제한이 풀렸다는 항목은 없다([26.70 프리뷰](preview-26-70.mdx)) `{실측 필요}`.
