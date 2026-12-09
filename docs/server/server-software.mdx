@@ -56,7 +56,7 @@ server-authoritative-block-breaking=false
 | `tick-distance` | 플레이어 주변 몇 청크까지 틱할지. 4~12 |
 | `max-threads` | 사용할 최대 스레드. 0이거나 없으면 가능한 만큼 |
 | `default-player-permission-level` | `visitor`, `member`, `operator` |
-| `texturepack-required` | 월드의 특정 텍스처 팩을 클라이언트에 강제(MS Learn 설명). 이 속성만으로 팩이 강제되는지는 커뮤니티 보고와 엇갈리며 게임에서 측정하지 않았다 `{충돌}`. BDS 1.26.65는 이 값을 켜면 팩 정보 패킷에 `TexturePackRequired: true`를 실어 보낸다 `{실측}`(2026-12-07). 클라이언트가 그 뒤에 팩을 거절할 수 있는지는 팩 캐시 때문에 아직 재지 못했다. 이 값을 켜면 클라이언트의 글로벌 리소스 팩이 통째로 빠진다. 끄면 글로벌 팩이 서버 팩 아래에 붙어서, 같은 파일은 서버 팩이 이기고 서버 팩에 없는 파일은 글로벌 팩 것이 쓰인다 `{실측}`(2026-12-07 Windows 1.26.65 + BDS 1.26.65). [팩 배포와 암호화](../basics/pack-delivery-and-encryption.mdx)에 반대 보고가 있다 |
+| `texturepack-required` | 월드의 특정 텍스처 팩을 클라이언트에 강제(MS Learn 설명). 이 속성만으로 팩이 강제되는지는 커뮤니티 보고와 엇갈리며 게임에서 측정하지 않았다 `{충돌}`. BDS 1.26.65는 이 값을 켜면 팩 정보 패킷에 `TexturePackRequired: true`를 실어 보낸다 `{실측}`(2026-12-07). BDS 1.26.70.3에 gophertunnel 클라이언트로 접속해 `ResourcePackClientResponse`를 거절(`Response=0`)로 보내면, 이 값이 켜져 있든 꺼져 있든 서버가 바로 `Disconnect`(Reason 54, 메시지 없음)를 보냈다. 팩을 받지 않고 `AllPacksDownloaded`로 답하면 두 경우 모두 그대로 들어갔다 `{실측}`(BDS 1.26.70.3 Linux, 2026-12-09). 즉 서버는 거절 응답 자체를 끊는 것이고 이 값과 상관없다. 실제 클라이언트가 이 값에 따라 내려받기 확인 창을 다르게 띄우는지는 재지 않았다. 이 값을 켜면 클라이언트의 글로벌 리소스 팩이 통째로 빠진다. 끄면 글로벌 팩이 서버 팩 아래에 붙어서, 같은 파일은 서버 팩이 이기고 서버 팩에 없는 파일은 글로벌 팩 것이 쓰인다 `{실측}`(2026-12-07 Windows 1.26.65 + BDS 1.26.65). [팩 배포와 암호화](../basics/pack-delivery-and-encryption.mdx)에 반대 보고가 있다 |
 | `compression-threshold` | 압축할 최소 페이로드 크기(0~65535) |
 | `compression-algorithm` | `zlib` 또는 `snappy` |
 | `server-authoritative-movement-strict`, `server-authoritative-dismount-strict`, `server-authoritative-entity-interactions-strict` | 서버가 클라이언트 입력을 더 엄격하게 받는다. 지연이 크면 움직임이 영향을 받는다 |
@@ -97,11 +97,11 @@ server-authoritative-block-breaking=false
   - 스크립트 메모리 기본값(BDS 1.26.70.26 프리뷰에 든 `server.properties` 주석): `script-watchdog-memory-warning` 100 MB를 넘으면 Content Log 경고, `script-watchdog-memory-limit` 250 MB를 넘으면 **월드를 저장하고 서버를 끈다**. 둘 다 0이면 끄고 최대 2000이다. `{실측}` BDS 1.26.65.1에서 매 틱 메모리를 붙잡는 스크립트로 쟀더니 경고는 약 96 MiB, 한도 초과는 256~264 MiB에서 `[Watchdog] Out of memory exception` 뒤 곧바로 `Server stop requested`로 **서버 전체가 꺼졌다**. 이때 `system.beforeEvents.watchdogTerminate`(베타)는 **불리지 않아** `cancel`로 막을 수 없고, `script-watchdog-enable-shutdown=false`도 이 종료를 막지 못했다. `memory-limit=0`이면 600 MiB까지 끝까지 갔다. `watchdogTerminate`는 10초 멈춤(`terminateReason: Hang`)에서만 불렸고, 거기서 `event.cancel = true`면 서버와 스크립트가 계속 돌았다(2026-12-07, [기록](../design/addon-technique-ideas.mdx#15-bds-운영)).
   - `op-permission-level`
   - `max-threads`
-  - `server-wakeup-frequency`(기본값 200으로 추정) `{미검증}`
+  - `server-wakeup-frequency`(기본값 200으로 추정) `{미검증}`. BDS 1.26.70.3 기본 `server.properties`에는 이 키가 없고, 정수 키라 `abc`를 넣으면 `Invalid numeric value` 경고와 함께 0이 된다 `{실측}`
   - 2026-06부터 서버가 기본으로 `allow-list=true`로 시작한다.
 - **로그**: 스크립트 console.log/warn은 서버 콘솔로 나간다(dev 환경에서는 `content-log`를 켜야 할 수 있다). 스크립트 출력은 server.properties 설정으로 파일에 남길 수 있다. join/leave 스팸은 Node child_process 래퍼로 걸러낸다. `[Json] Damage Source not found: water`는 스크립트가 아니라 JSON/팩 문제다(알 수 없는 원인을 참조하는 damage_sensor를 찾는다). party id는 콘솔에 `Player PartyIdUpdate: ... pfid ... partyid ...`로 찍힌다(2026-04 빌드에서는 파티 접속 때 빠진다).
 - **동적 프로퍼티 경고**: 팩이 분당 약 10MB가 넘는 dynamic property를 쓰면 30초마다 경고가 나온다.
-- 26.70 BDS에 선택 기능인 서버 성능 경고가 생겼다. 틱 시간 문턱값과 알림 간격을 설정한다. 키 이름은 변경 로그에 없다 `{실측 필요}`. 클라이언트가 서버로 보내는 패킷은 서버의 압축 해제 한도를 넘기 전에 큐를 먼저 내보낸다(출처: minecraft-changelog-26-70).
+- 26.70 BDS에 선택 기능인 서버 성능 경고가 생겼다. 틱 시간 문턱값과 알림 간격을 설정한다. 키는 기본 `server.properties`에 있는 `server-performance-warning-threshold-ms`(기본 125, 0이나 음수면 끔)와 `server-performance-warning-cooldown-minutes`(기본 2)다. 문턱값을 1로 두면 접속한 클라이언트에 Text 패킷(type 2) `multiplayer.serverPerformanceWarning`이 가고 서버 콘솔과 콘텐츠 로그에는 아무것도 찍히지 않는다. 간격 1이면 서버 시작 60초 뒤부터 정확히 60초마다, 간격 0이면 30초에 479번 왔다 `{실측}`(BDS 1.26.70.3 Linux, 2026-12-09). 클라이언트가 서버로 보내는 패킷은 서버의 압축 해제 한도를 넘기 전에 큐를 먼저 내보낸다(출처: minecraft-changelog-26-70).
 - `{실측}`(BDS 1.26.65.1, 프리뷰 BDS 1.27.0.20, 2026-12-09): 기본 `server.properties`에는 `#script-watchdog-hang-threshold=10000`(한 틱 멈춤 한계, 기본 10000 ms)과 `#script-watchdog-enable-shutdown=true`(처리 안 된 워치독 예외 때 서버 종료, 기본 true)가 주석으로 들어 있다. `enable-lan-visibility`는 기본 `true`이고, 프리뷰 1.27.0.20 주석은 LAN 탐색 포트를 7551로 적는다. 콘텐츠 로그 키는 `content-log-file-enabled`, `content-log-console-output-enabled`, `content-log-level`뿐이고 `content-log-file-max-size-bytes`는 파일에도 실행 파일 문자열에도 없다.
 
 ### 14.2 Beta APIs와 실험 기능 켜기

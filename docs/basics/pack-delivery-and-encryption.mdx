@@ -28,7 +28,7 @@ sources:
 ]
 ```
 
-`/packstack`으로 활성 팩을 확인하고 클라이언트 쪽은 `/packstack client`다. `server.properties`의 `texturepack-required=true`만으로는 팩이 강제되지 않는다는 커뮤니티 보고가 있다(2026-03, 2026-09). [server-software.mdx](../server/server-software.mdx)가 옮긴 MS Learn 설명(월드의 특정 텍스처 팩을 강제)과 어긋난다 `{충돌}`. BDS 1.26.65는 이 값을 켜면 `TexturePackRequired: true`를 보내지만, 클라이언트가 그래도 팩을 거절할 수 있는지는 아직 재지 못했다(2026-12-07). 이 값을 켜면 클라이언트의 글로벌 리소스 팩이 통째로 빠진다. 끄면 글로벌 팩이 서버 팩 아래에 붙어서, 같은 파일은 서버 팩이 이기고 서버 팩에 없는 파일은 글로벌 팩 것이 쓰인다 `{실측}`(2026-12-07 Windows 1.26.65 + BDS 1.26.65). 로그의 "Pack Stack - None"(모드 BDS 포함)은 팩이 world_behavior_packs.json/world_resource_packs.json에 등록되지 않았다는 뜻이다.
+`/packstack`으로 활성 팩을 확인하고 클라이언트 쪽은 `/packstack client`다. `server.properties`의 `texturepack-required=true`만으로는 팩이 강제되지 않는다는 커뮤니티 보고가 있다(2026-03, 2026-09). [server-software.mdx](../server/server-software.mdx)가 옮긴 MS Learn 설명(월드의 특정 텍스처 팩을 강제)과 어긋난다 `{충돌}`. BDS 1.26.65는 이 값을 켜면 `TexturePackRequired: true`를 보내지만, BDS 1.26.70.3은 거절 응답을 이 값과 상관없이 끊었다(자세한 것은 [server-software.mdx](../server/server-software.mdx)) `{실측}`. 이 값을 켜면 클라이언트의 글로벌 리소스 팩이 통째로 빠진다. 끄면 글로벌 팩이 서버 팩 아래에 붙어서, 같은 파일은 서버 팩이 이기고 서버 팩에 없는 파일은 글로벌 팩 것이 쓰인다 `{실측}`(2026-12-07 Windows 1.26.65 + BDS 1.26.65). 로그의 "Pack Stack - None"(모드 BDS 포함)은 팩이 world_behavior_packs.json/world_resource_packs.json에 등록되지 않았다는 뜻이다.
 
 - **큰 서버 팩은 입장을 늦춘다**: 커스텀 블록이 많은 약 100 MB의 서버 애드온은 접속 시 팩 다운로드 때문에 입장이 매우 오래 걸렸다. `{단일 보고}`
 - **암호화 팩은 압축이 먹지 않는다**: 암호화한 파일은 deflate로 줄지 않으므로 암호화 팩의 전송 크기는 압축 전 크기에 가깝다 `{추론}`. 평문 팩은 zip deflate만으로 큰 JSON이 크게 준다. 서버 팩 여섯 개에서 잰 값은 가장 큰 팩이 평문 636 KB, 암호화 2,507 KB였고, 지오메트리를 정리한 뒤 평문 554 KB, 암호화 846 KB였다. 여섯 개 합계는 평문 764 KB에서 666 KB, 암호화 2,961 KB에서 1,260 KB로 줄었다 `{실측}`(2026-11-09). zip 항목마다 헤더가 약 150 B 붙으므로 파일 수도 크기에 든다. 지오메트리를 줄인 방법은 [블록](../content/blocks.mdx)의 bone_visibility 절에 있다.
@@ -85,7 +85,7 @@ BDS를 팩 최적화 모드로 돌려 느슨한 파일을 아카이브로 묶고
 - `input_directory`(필수)의 하위 폴더 하나가 팩 하나다. `output_directory`는 자동 생성되고 출력에는 `__brarchive/`가 들어 있다. `verbose_logging`은 기본 `false`다.
 - 서버는 처리 뒤 종료하며 일반 런타임으로 넘어가지 않는다. 실패하면 종료 코드 `7`(ResourceProcessingError), 입력 폴더가 없으면 초기에 잘못된 인자 오류다. 경로에 공백이 있으면 `"PackOptimizerConfigPath=..."`로 전체를 따옴표로 감싼다.
 - Marketplace 구조 팩이면 입력은 `Content\resource_packs`, `Content\behavior_packs` 폴더다.
-- 26.70 안정판 변경: 설정에 출력 모드(`brpak` 기본, `brarchive`, `unpacked`)를 주고, 각 입력 팩은 원래 형식과 상관없이 그 모드로 바뀐다. Linux BDS도 팩 최적화를 지원하고 오류 안내가 나아졌다 `{문서}`(출처: minecraft-changelog-26-70). 아래 프리뷰 1.27.0.20 실측에서는 brpak 입력을 `brarchive`로 돌리면 건너뛰었으므로 "원래 형식과 상관없이"와 어긋난다 `{충돌}`.
+- 26.70 안정판 변경: 설정에 출력 모드(`brpak` 기본, `brarchive`, `unpacked`)를 주고, 각 입력 팩은 원래 형식과 상관없이 그 모드로 바뀐다. Linux BDS도 팩 최적화를 지원하고 오류 안내가 나아졌다 `{문서}`(출처: minecraft-changelog-26-70). Linux BDS 1.26.70.3에서도 brpak 입력을 `brarchive`로 돌리면 `skip already optimized pack`이 나오고, 출력은 `.brarchive`가 아니라 풀린 파일이었다(먼저 풀고 건너뜀). 따라서 변경 로그의 "원래 형식과 상관없이"는 brpak 입력에는 맞지 않는다. brpak 입력을 `unpacked`로 돌리면 풀리고 `brpak`으로 돌리면 바이트까지 같은 복사본이 나왔다. brarchive 입력은 `brpak`과 `unpacked` 모두 변환됐다. `mode`가 없으면 `.brpak`이 나온다 `{실측}`(BDS 1.26.70.3 Linux, 2026-12-09).
 
 ## Marketplace 규칙, 팩 보호, brarchive
 
