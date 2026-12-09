@@ -75,6 +75,8 @@ Start debugging with F5 to leave VS Code waiting, and run `/script debugger conn
 
 When stopped, a timestamped `.cpuprofile` is created in the log folder, and you open it with VS Code. The result shows function name, Self time (its own code), Total time (including what it called) and call count, and since 1.19.10 it also covers core API calls. Look for functions with a large total time, functions called more often than expected, and unexpected API calls (Source: ms-learn, `creator/Documents/scripting/script-performance.md`).
 
+- `{measured}`(BDS 1.26.65.1, 2026-12-09): In the BDS console, `script profiler start|stop` makes a `.cpuprofile` (JSON, opens in VS Code), and `script diagnostics startcapture|stopcapture` makes a `.mcstats` (JSON header `"encoding": "base64-gzip"` followed by the body). The files are created not in the server folder but in `%APPDATA%\Minecraft Bedrock Server\logs\profiles\` and `...\logs\diagnostics\`.
+
 ## Performance principles
 
 - Native calls are expensive, so keep a value you got once (dimension, player list) in a variable and reuse it.
@@ -94,6 +96,17 @@ system.runInterval(() => {
   overworld.spawnEntity("minecraft:experience_orb", { x: 0, y: 10, z: 0 });
 }, 1);
 ```
+
+## Running GameTest headless on BDS `{measured}`
+
+On BDS 1.26.65.1 you can run GameTest without a client and read the verdicts from the console (2026-12-09).
+
+- The world must have the Beta APIs experiment. Without it, a pack that depends on `server-gametest` does not load: `requesting dependency on [@minecraft/server-gametest - 1.0.0-beta], but the Beta APIs experiment is not enabled.` The `/gametest` command itself exists but gives `No tests found for tag`. If you put a `test_config.json` containing only `{}` in the server root and start once, a world with the experiment (`gtst`) enabled is created and the server shuts itself down. Delete that file and start again to run the tests.
+- In the console, type `gametest runset <tag>` (or `run`, `runthese`, and so on). The test starts and reaches a verdict with no player connected and no ticking area.
+- Read the verdicts from console lines: `Running 2 tests with tag 'bcd1'...`, `onTestStructureLoaded: <name>`, `onTestPassed: <name>`, `onTestFailed: <name> - <reason>`.
+- Each test needs a `structures/<class>/<test>.mcstructure` in the pack. Without it you get `onTestFailed: ... - Failed to spawn test structure with path ...`. A new structure file is not picked up by `reload`; restart the server.
+- An exception thrown outside a test only leaves a log line `[ERROR] [Scripting] [<pack>] Error: ...`, and the server and later tests keep running. So in CI, count this line as a failure too.
+- bedrock-core's `@bedrock-core/bds-runner` is a tool that automates this process (I did not run it myself) (source: bedrock-core-docs).
 
 ## Types and external diagnostics
 

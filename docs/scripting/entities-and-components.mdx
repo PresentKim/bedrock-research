@@ -37,7 +37,7 @@ for (const skeleton of overworld.getEntities({ type: "minecraft:skeleton" })) {
 
 ## ItemStack과 컨테이너
 
-`ItemStack`은 아이템 한 묶음의 복사본이다. 생성은 `new ItemStack("minecraft:diamond", 3)`이고, 속성은 `typeId`, `amount`, `maxAmount`, `nameTag`, `lockMode`, `keepOnDeath`이며 메서드는 `getLore/setLore`, `getComponent`, `getDynamicProperty/setDynamicProperty`, `clone`, `isStackableWith` 등이다(출처: ms-learn, `ItemStack.md`). 복사본이므로 고친 뒤에는 컨테이너나 슬롯에 다시 써 넣어야 반영된다.
+`ItemStack`은 아이템 한 묶음의 복사본이다. 생성은 `new ItemStack("minecraft:diamond", 3)`이고, 속성은 `typeId`, `amount`, `maxAmount`, `nameTag`, `lockMode`, `keepOnDeath`이며 메서드는 `getLore/setLore`, `getComponent`, `getDynamicProperty/setDynamicProperty`, `clone`, `isStackableWith` 등이다(출처: ms-learn, `ItemStack.md`). 복사본이므로 고친 뒤에는 컨테이너나 슬롯에 다시 써 넣어야 반영된다. 이름 길이 한도는 UTF-8 255바이트다(`Name tag length (256) is longer than maximum length (255).`, 한글은 85자까지). 255바이트 이름도 HUD 팝업과 `#hover_text`에 끝까지 그려진다. 내구도는 16비트 부호 있는 정수라 `max_durability` 32767까지 그대로이고, 100000은 -31072로 접혀 `damage`를 쓸 수 없다. 이름, lore, `lockMode`, `keepOnDeath`, `canPlaceOn`/`canDestroy`, 인챈트, 내구도는 모두 읽어서 `new ItemStack`으로 옮길 수 있다 `{실측}`(Windows 1.26.70.3, 2026-12-09).
 
 ```javascript
 const inv = player.getComponent("minecraft:inventory").container;
@@ -138,7 +138,7 @@ JSON이나 등록을 바꾸면 월드를 나갔다 다시 들어와야 반영되
 #### 등록과 JSON 연결
 
 - **등록**: `system.beforeEvents.startup.subscribe(({ blockComponentRegistry, itemComponentRegistry }) => { blockComponentRegistry.registerCustomComponent("ns:name", {...}); itemComponentRegistry.registerCustomComponent("ns:item", {...}); })`. 실험 기능이 아니다. 블록은 `blockComponentRegistry`(itemComponentRegistry와 혼동 금지). 엔티티 커스텀 컴포넌트 레지스트리는 없다(블록, 아이템, 커스텀 커맨드만; 루트 함수/조건 등록도 없음).
-- **JSON 연결**: 블록/아이템 JSON의 `components`에 `"ns:name": {}`(또는 params 객체) 추가. 1.21.90 이전 포맷은 `"minecraft:custom_components": ["ns:comp"]`였고 2.0에서 v1 방식은 폐기(블록 v2 등록은 블록 format_version 1.26.0을 요구했다는 보고; 이전 `minecraft:custom_components` 키는 invalid). 등록하지 않은 컴포넌트를 JSON에 쓰면 스키마 오류, 등록만 하고 `{}`로 태그처럼 쓰는 것도 허용. 스크립트 버전이 맞지 않으면 "not registered"/"child 'x' not valid here".
+- **JSON 연결**: 블록/아이템 JSON의 `components`에 `"ns:name": {}`(또는 params 객체) 추가. 1.21.90 이전 포맷은 `"minecraft:custom_components": ["ns:comp"]`였고 2.0에서 v1 방식은 폐기(블록 v2 등록은 블록 format_version 1.26.0을 요구했다는 보고; 이전 `minecraft:custom_components` 키는 invalid). 등록하지 않은 컴포넌트를 JSON에 쓰면 스키마 오류, 등록만 하고 `{}`로 태그처럼 쓰는 것도 허용. 스크립트 버전이 맞지 않으면 "not registered"/"child 'x' not valid here". `{실측}`(Windows 1.26.70.3, 2026-12-09): 이때 블록은 정의 전체가 등록되지 않아 `/setblock`은 구문 오류, `setBlockType`은 `Block type ... not found`가 된다. 아이템은 등록되지만 컴포넌트와 함께 `minecraft:icon`까지 버려져 아이콘 없이 `Missing icon for data-driven item` 오류가 쌓인다. 등록한 채 놓아 둔 블록은 나중에 등록을 빼고 월드를 다시 열어도 지워지지 않고 남는다(같은 이름으로 새로 놓기만 막힌다). bedrock-core 문서의 "월드에서 지워진다"는 재현되지 않았다.
 - **아이템 format_version**: 아이템 커스텀 컴포넌트는 format_version 1.21.80~1.21.90 이상이어야 바인딩된다("Custom Component is not being used by an item" 경고; 1.20.50 등에서는 실패, 1.21.100+로 해결한 보고). 26.0 프리뷰 이후 최신 아이템 컴포넌트는 format_version 1.26.0을 요구("this member was found in the input, but is not present in the Schema"; 블록은 영향 없음, changelog 미기재).
 - **"component ... not present in the Schema" 갑작스런 발생**: 오래된 팩 캐시가 원인일 수 있어 `console.log` 추가 후 재로드로 해결된 경우, 게임 업데이트 후 format 1.26.50 블록에서 재발해 팩/블록을 처음부터 다시 만들어 해결(블록에서 더 흔함). "Child ti:slabs not valid here"는 블록 JSON 오류.
 - **필수 import 누락**(`import { world, system }`)이 "invalid definition" 오류를 낸 사례. 스크립트 모듈 2.6.0/2.7.0 stable로 동작.

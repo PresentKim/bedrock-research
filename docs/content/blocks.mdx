@@ -307,6 +307,7 @@ system.beforeEvents.startup.subscribe(({ blockComponentRegistry }) => {
 - 스크립트 API: 많은 상태 값은 문자열이다(`turtle_egg_count: "one_egg"`). `BlockStates.get(name).validValues`는 평탄화된 레거시 타입(`stone_type`, `sand_type` 등)에서 `[]`를 준다. `BlockPermutation.getAllStates()`는 현재 값만 준다. 폐기 상태(`color`, `old_log_type`)도 호환용으로 노출된다.
 - 상태는 블록 타입별로 지역적이다. 모든 조합을 만들면 존재하지 않는 퍼뮤테이션이 생기니 `BlockPermutation#withState`를 시도해 실패를 건너뛴다. 메타데이터에 없지만 팔레트에 있는 내부 블록: chalkboard, client_request_placeholder_block, deprecated_anvil, deprecated_purpur_block_1/2, end_gateway, glowingobsidian, info_update, info_update2, invisible_bedrock, moving_block, netherreactor, reserved6, stonecutter.
 - 아이템 데이터 값은 `testfor`/`give`에서 동작하지만 블록 데이터 값은 동작하지 않는다. 블록 aux ID는 고정이고 아이템 숫자 ID는 런타임에 배정된다. 명령 자동완성은 숫자 상태 값을 0부터 다시 매긴다(MCPE-236301).
+- `{실측}`(Windows 1.26.70.3, 2026-12-09): 정수 상태를 배열로 적으면 값의 크기가 아니라 개수만 상태 비트에 들어가므로 `[0, 5000]`, `[0, 100000]`도 로드된다. 목록에 없는 값을 `withState`에 주면 예외 없이 기본값이 된다. 범위형 `{"values": {"min": 0, "max": 15}}`는 되지만 `{"min": 0, "max": 5000}`은 `states -> ... values: expected an array`로 로드가 실패해 블록이 등록되지 않는다. 값이 하나뿐인 상태(`["a"]`, `[1]`)는 로드는 되지만 `The bits to store state ... are out of range. This state may not be applied properly.` 로그가 난다. `BlockStates.get(이름).validValues`는 블록과 상관없이 이름 하나로 묶여 다른 블록의 값 목록을 돌려줄 수 있으니 블록별 값은 `withState`로 확인한다.
 
 ### 퍼뮤테이션 규칙과 한도
 
@@ -394,6 +395,8 @@ part.setPermutation(BlockPermutation.resolve(part.typeId, {
 | 스크립트 `minecraft:inventory` 컴포넌트 | 칸이 보인다(`size 3`, 넣은 아이템과 개수) |
 | 넣은 아이템이 블록 위에 그려지는가 | 그려지지 않는다. 블록 모양은 그대로다 |
 | 블록을 부수면(`/setblock ... air destroy`) | 내용물과 블록 아이템이 떨어진다 |
+
+- `{실측}`(Windows 1.26.70.3, 2026-12-09): `minecraft:block_entity`의 `container`와 `minecraft:crafting_table`은 함께 쓸 수 없다(`Block cannot have both a "container" in "minecraft:block_entity" and a "minecraft:crafting_table" component.`, 블록 등록 실패). `dynamic_properties`만 켠 `block_entity`는 제작대와 함께 써도 되고 3x3 제작 화면이 열린다.
 
 ### 커스텀 블록을 액자, 선반처럼
 
