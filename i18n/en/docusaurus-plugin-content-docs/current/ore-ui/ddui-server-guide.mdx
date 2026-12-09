@@ -6,13 +6,14 @@ sources:
   - repo-ore-ui-loading
   - private-research
   - ms-learn
+  - gophertunnel
 ---
 
 # Server-driven DDUI guide
 
 :::info[Where to read]
 - Addon makers who show forms with the Script API (`CustomForm` and `MessageBox` in `@minecraft/server-ui`) need only chapter 1.
-- Developers of servers that send packets directly (Dragonfly, gophertunnel and so on) read from chapter 2. The renderer from chapter 2 on is blocked since 26.64, and only the packet and data store rules of chapters 4 and 5 remain usable as reference.
+- Developers of servers that send packets directly (Dragonfly, gophertunnel and so on) read from chapter 2. The renderer from chapter 2 on is blocked since 26.64, and only the packet and data store rules of chapters 4 and 5 remain usable as reference. From 26.70 the data store uses the flat variable format (chapter 5).
 :::
 
 DDUI (Data-Driven UI) is the Ore UI framework where the look of a screen is set by data. This page covers two things. First it explains the script DDUI that Mojang officially released (`CustomForm` in `@minecraft/server-ui`), and then it sorts out how a server borrows that data channel to run its own renderer. The evidence is the 2026-10-23 Windows 1.26.52 measurement (Dragonfly test server), the in-game bundle `gameplay-100751586307248a0527.js`, and the Android 1.26.52.3 analysis (rounds 11~15). (Source: repo-ore-ui-loading)
@@ -98,7 +99,7 @@ new CustomForm(player, "Entity Monitor")
 - If another UI is open, the form does not appear. Check whether the `show()` result is `DataDrivenScreenClosedReason.UserBusy`.
 - For localization, use `RawMessage` (`translate`, `with`) in titles, labels and buttons.
 - Migration: `ActionFormData` and `ModalFormData` become `new CustomForm(player, title)`, `MessageFormData` becomes `new MessageBox(player)`, `.show(player)` becomes `.show()`, and `response.formValues[0]` becomes `observable.getData()`.
-- A script DDUI changing an open form appears to use the path update rules of chapter 5 below `{inferred}`.
+- In 26.70, when a script DDUI changes an open form, only the variable of the changed value goes as a `Change`. The variable names the form data goes under are in [flat variables in chapter 5](#from-2670-flat-variables-measured-code) `{measured}`.
 - Changing the vanilla DDUI layout (`ddui/root`) with a pack is currently blocked ([Loading paths](./loading-paths.mdx)).
 - Members added per module version (`CustomForm.image`, `CustomForm.multiButtonRow`, `MessageBox.button3WithOptions`) and `styleId`, which is missing from the sample metadata and was found in the client bindings, are in [Modal forms chapter 9](../server-ui/modal-forms.mdx#9-module-versions-and-client-bindings).
 
@@ -159,7 +160,7 @@ These are the packet names of gophertunnel v1.62.0. Dragonfly does not handle DD
 | S to C | `ClientBoundDataDrivenUIShowScreen` | `ScreenID: "minecraft:custom_form"`, `FormID: 1`, `DataInstanceID: Option(1)` |
 | S to C | `ClientBoundDataStore` | Data store write. Chapter 5 |
 | S to C | `ClientBoundDataDrivenUICloseScreen` | `FormID: Option(1)`. If empty, closes all |
-| C to S | `ServerBoundDataStore` | A value JS wrote. `Update{DataStoreName, Property, Path, ControlType, StringValue...}` |
+| C to S | `ServerBoundDataStore` | A value JS wrote. `Update{DataStoreName, Property, Path, ControlType, StringValue...}`. From 26.70 it is `Update{VariableName, value, UpdateCount}` (chapter 5) |
 | C to S | `ServerBoundDataDrivenScreenClosed` | `FormID`, `CloseReason` (`programmaticclose`, `clientcanceled`, etc.) |
 
 Closing: when the server sends `ClientBoundDataDrivenUICloseScreen`, the client replies with `ServerBoundDataDrivenScreenClosed` (`programmaticclose`). Esc is `clientcanceled`.
@@ -168,7 +169,83 @@ Dragonfly ends the session when handling a packet fails. A `ModalFormResponse` c
 
 ## 5. Data store write rules `{measured}`
 
-### Concept
+### From 26.70: flat variables `{measured, code}`
+
+From 1.26.70 the data store is no longer a `store / property / path` tree. It is a set of flat variables where **one name carries one primitive value**. The concept and update number sections below describe the format up to 26.66.
+
+There are three sources. Packets received by a gophertunnel v1.64.0 client (NetherNet) while a script showed `CustomForm` and `MessageBox` on Linux BDS 1.26.70.3 (2026-12-09), strings in the same BDS binary (`minecraft.custom_form_data_{}`, `.layout`, `.__is_object`, `Client is attempting to update DDUI variable %s without permission.`), and a comparison of the packet definitions in gophertunnel v1.63.0 and v1.64.0. The client side is recorded from reverse engineering in "How the client builds the name" below.
+
+#### Packet shape
+
+| Item | Up to 26.66 | 26.70 |
+| --- | --- | --- |
+| `Change` | store name, property, `UpdateCount`, value tree (map, list, string, int64, double, bool) | `VariableName`, `UpdateCount`, value (double, bool, string) |
+| `Update` | store name, property, path, value, `PropertyUpdateCount`, `PathUpdateCount` | `VariableName`, value, `UpdateCount` |
+| `Removal` | store name | `VariableName` |
+| `ServerBoundDataStore` | same as `Update` | same as `Update` |
+
+The value type numbers are 0 for double, 1 for bool and 2 for string. Map and list values are gone.
+
+#### Name rule
+
+A name is the old `store`, `property` and `path` joined into one line with dots. Measured examples:
+
+```text
+minecraft.custom_form_data_1206932651.title
+minecraft.custom_form_data_1206932651.layout.length
+minecraft.custom_form_data_1206932651.layout[3].toggled
+minecraft.custom_form_data_1206932651.layout[10].layout[1].onClick
+minecraft.custom_form_data_1206932651.layout[5].items.__is_array
+minecraft.message_box_data_4016600084.button1.label
+```
+
+- The prefix is `minecraft.custom_form_data_<instance>` (CustomForm) or `minecraft.message_box_data_<instance>` (MessageBox).
+- `<instance>` is the same number as `DataInstanceID` in `ClientBoundDataDrivenUIShowScreen`. It was a 32-bit number that changed every time a form was shown (3486560351, 1206932651, 4016600084 and so on). It differs from the `FormID` (1, 2, 3…) of the same packet. `FormID` shares its counter with old forms (`ActionFormData`).
+- Object fields are joined with `.name` and array elements with `[index]` (from 0). There is no dot before the bracket.
+- A control array (`layout`) is unrolled into variables per element, and its length is sent separately as `layout.length` (double). The buttons of `multiButtonRow` unroll one level further as `layout[i].layout[j]`.
+- A value that is not unrolled is sent as one JSON string with a marker variable beside it. For an array `<name>.__is_array` is `true`, for an object `<name>.__is_object` is `true`. The dropdown `items` went as an array, and text given as a RawMessage (`translate`, `rawtext`) went as an object. The object JSON has the form `{"rawtext":[…]}` and ends with a newline.
+- Text given as a plain string is a single string value with no marker.
+
+#### Variables per control
+
+These are the names after `layout[i].`. Every control has `visible` (bool) and a kind marker `<kind>_visible` (true).
+
+| Control | Variables |
+| --- | --- |
+| `header` | `header_visible`, `text` |
+| `label` | `label_visible`, `text`. `TextOptions.tooltip` was not sent |
+| `button` | `button_visible`, `label`, `onClick` (double, initially 0), `tooltip`, `disabled`. With `imageDetails`, `image_src` and `image_pack_id` |
+| `toggle` | `toggle_visible`, `label`, `toggled`, `description` |
+| `slider` | `slider_visible`, `label`, `value`, `minValue`, `maxValue`, `step` |
+| `dropdown` | `dropdown_visible`, `label`, `value`, `items` (JSON array + `items.__is_array`) |
+| `textField` | `textfield_visible`, `label`, `text`, `description` |
+| `divider` | `divider_visible` |
+| `spacer` | `spacer_visible` |
+| `image` | `image_visible`, `image_src`, `image_pack`, `image_width` (1 if not given), `image_tooltip`. With `onClick`, `image_onClick` and `image_clickable` |
+| `multiButtonRow` | `row_visible`, `layout.length`, `layout[j].` (same variables as button) |
+
+The form's own variables are `title`, `style_id` (`"modalForm"`), `top_close_button_visible`, `layout.length`, and `closeButton.button_visible`, `label` (`"Close"`), `onClick` and `visible`. `closeButton.visible` was `true` only when `closeButton()` was called. MessageBox has `title`, `style_id`, `body`, `is_horizontal`, `is_vertical`, and `label`, `tooltip`, `onClick` and `visible` for `button1` to `button3`. An unused `button3` also arrives, with `label ""` and `visible false`.
+
+#### How the client builds the name `{code (binary)}`
+
+This is from reading the exe and the in-game bundle `gameplay-5841fbbe876fcf39a680.js` of the release Windows client 1.26.70.03. (Source: private research)
+
+- The layout JSON (`custom_form.json` and `message_box.json` in `ddui/root`) is the same as in preview 26.70.26. The base path is `$.minecraft.custom_form_data_{instanceId}`, and the bundle appends `$relativePath` (with its first `$` removed) to the parent path. A list (`minecraft:context_list`) reads its length from `<list>.length` and sets the i-th child to `<list>[i]`.
+- The suffix at the end of the path picks the action, and the rest is passed as one name joined with dots. `.getString`, `.getNumber` and `.getBoolean` are the queries `vanilla.ddui.string`, `number` and `bool`; `.getObject` and `.getObjectArray` are `vanilla.ddui.object` and `objectArray` (the received string goes through `JSON.parse`); `.setString`, `.setNumber` and `.setBoolean` are `setDataStoreString`, `Number` and `Bool(name, value)`; `.action` and `.closeAction` are `dataStoreButtonPress` and `dataStoreCloseButtonPress(name)`.
+- The exe replaces `{instanceId}` inside a query name with the screen's instance number (decimal). The object and objectArray queries check the `.__is_object` and `.__is_array` markers to decode the JSON, and log `Invalid serialized data or type markers for variable %s` when they do not match.
+- Unlike 26.65, queries and commands take one name instead of three strings (store, property, path). The command names also lost `Path`, going from `setDataStorePathString`, `Number` and `Bool`.
+- The layout and the server code also have `fixedFormatDigits` (slider) and `body_style_id` (MessageBox), but they did not arrive for forms shown with `@minecraft/server-ui` 2.4.0.
+
+#### Writes and update numbers
+
+- The client writes with the full variable name in `ServerBoundDataStore`. Only values bound to an Observable with `clientWritable: true` (`toggled`, slider and dropdown `value`, text field `text`) and `onClick` variables were accepted.
+- A button press is writing a new number to `onClick`. Writing 1 ran the callback of a `button` and of a `multiButtonRow` button.
+- Writing any other variable (`title`, the `text` of a read-only `label` and so on) makes BDS log `Client is attempting to update DDUI variable <name> without permission.` and send the original value back as an `Update` (number +1).
+- A value a script changes with `setData` arrives as a `Change` (number +1) for that one variable only. The number is counted per variable and shared with client writes. After the client wrote the slider with number 2, the server's next change was 3.
+- When a form closes, the server deletes every variable of that form with `Removal`. The script's `show()` finished only after the client answered the close request (`ClientBoundDataDrivenUICloseScreen`) with `ServerBoundDataDrivenScreenClosed`.
+- When an `ObservableUIRawMessage` was changed with `setData` from `{translate, with}` to `{text}`, JSON that kept the old `with` arrived twice (the second also had `with` on the outside). This was seen once.
+
+### Concept (up to 26.66)
 
 The data store is a server-client shared tree where values are found by `store name / property / path`. When the server writes, the client's query subscribers receive the new value. `ClientBoundDataStore` has three entry kinds.
 
@@ -178,7 +255,7 @@ The data store is a server-client shared tree where values are found by `store n
 | `Update` | Changes only one path inside a property. The value is string, double or bool | Small updates |
 | `Removal` | Deletes the store | none |
 
-### Update numbers (most important)
+### Update numbers (up to 26.66, most important)
 
 - `Change.UpdateCount` is the edition number of that property. It only needs to keep growing (the test server uses a global counter). The client accepts only editions larger than the property's last edition.
 - `Update.PropertyUpdateCount` **must equal the edition number of the last `Change`.** `Update.PathUpdateCount` only needs to keep growing per path.
@@ -202,6 +279,8 @@ The client gives subscribers only the newest value of a property. On the researc
 - The renderer subscribes to all eight and applies the patches of the current form (`f`) once per sequence number. Late patches of a previous form are discarded.
 
 ## 6. Engine APIs used by client JS `{measured, code}`
+
+From 26.70 the queries and commands below take one variable name instead of store, property and path, and the commands are named `setDataStoreString`, `Number` and `Bool` ([chapter 5](#how-the-client-builds-the-name-code-binary)). The examples below use the format up to 26.66.
 
 ### Reading (query)
 

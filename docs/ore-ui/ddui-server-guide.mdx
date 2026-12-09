@@ -6,13 +6,14 @@ sources:
   - repo-ore-ui-loading
   - private-research
   - ms-learn
+  - gophertunnel
 ---
 
 # 서버 주도 DDUI 가이드
 
 :::info[어디를 읽을까]
 - Script API(`@minecraft/server-ui`의 `CustomForm`, `MessageBox`)로 폼을 띄우는 애드온 제작자는 1장만 읽으면 된다.
-- 직접 패킷을 보내는 서버(Dragonfly, gophertunnel 등) 개발자는 2장부터 읽는다. 2장부터의 렌더러는 26.64부터 막혔고, 4장과 5장의 패킷·데이터 저장소 규칙만 참고할 수 있다.
+- 직접 패킷을 보내는 서버(Dragonfly, gophertunnel 등) 개발자는 2장부터 읽는다. 2장부터의 렌더러는 26.64부터 막혔고, 4장과 5장의 패킷·데이터 저장소 규칙만 참고할 수 있다. 26.70부터 데이터 저장소는 평평한 변수 형식이다(5장).
 :::
 
 DDUI(Data-Driven UI)는 화면의 모양을 데이터로 정하는 Ore UI 쪽 틀이다. 이 페이지는 두 가지를 다룬다. 먼저 Mojang이 공식으로 내놓은 스크립트용 DDUI(`@minecraft/server-ui`의 `CustomForm`)를 설명하고, 그다음 그 데이터 통로를 빌려 서버가 직접 렌더러를 돌리는 방법을 정리한다. 근거는 2026-10-23 Windows 1.26.52 실측(Dragonfly 시험 서버), 게임 중 번들 `gameplay-100751586307248a0527.js`, Android 1.26.52.3 분석(11~15차)이다. (출처: repo-ore-ui-loading)
@@ -98,7 +99,7 @@ new CustomForm(player, "Entity Monitor")
 - 다른 UI가 열려 있으면 폼이 뜨지 않는다. `show()` 결과가 `DataDrivenScreenClosedReason.UserBusy`인지 확인한다.
 - 현지화는 `RawMessage`(`translate`, `with`)를 제목·라벨·버튼에 쓴다.
 - 이전: `ActionFormData`와 `ModalFormData`는 `new CustomForm(player, title)`로, `MessageFormData`는 `new MessageBox(player)`로, `.show(player)`는 `.show()`로, `response.formValues[0]`은 `observable.getData()`로 바뀐다.
-- 스크립트 DDUI가 열린 폼을 바꾸는 것은 아래 5장의 경로 갱신 규칙을 쓰는 것으로 보인다 `{추론}`.
+- 26.70에서 스크립트 DDUI가 열린 폼을 바꾸면 바뀐 값의 변수 하나만 `Change`로 간다. 폼 데이터가 어떤 변수 이름으로 가는지는 [5장의 평평한 변수](#2670부터-평평한-변수-실측-코드)에 있다 `{실측}`.
 - 팩으로 바닐라 DDUI 레이아웃(`ddui/root`)을 바꾸는 것은 지금 막혀 있다([로딩 경로](./loading-paths.mdx)).
 - 모듈 판마다 추가된 멤버(`CustomForm.image`, `CustomForm.multiButtonRow`, `MessageBox.button3WithOptions`)와, 샘플 metadata에는 없고 클라이언트 바인딩에서 찾은 `styleId`는 [모달 폼 9장](../server-ui/modal-forms.mdx#9-모듈-판과-클라이언트-바인딩)에 있다.
 
@@ -159,7 +160,7 @@ gophertunnel v1.62.0의 패킷 이름이다. Dragonfly는 DDUI 패킷을 처리�
 | S to C | `ClientBoundDataDrivenUIShowScreen` | `ScreenID: "minecraft:custom_form"`, `FormID: 1`, `DataInstanceID: Option(1)` |
 | S to C | `ClientBoundDataStore` | 데이터 저장소 쓰기. 5장 |
 | S to C | `ClientBoundDataDrivenUICloseScreen` | `FormID: Option(1)`. 빈 값이면 모두 닫는다 |
-| C to S | `ServerBoundDataStore` | JS가 쓴 값. `Update{DataStoreName, Property, Path, ControlType, StringValue...}` |
+| C to S | `ServerBoundDataStore` | JS가 쓴 값. `Update{DataStoreName, Property, Path, ControlType, StringValue...}`. 26.70부터는 `Update{VariableName, 값, UpdateCount}`(5장) |
 | C to S | `ServerBoundDataDrivenScreenClosed` | `FormID`, `CloseReason`(`programmaticclose`, `clientcanceled` 등) |
 
 닫기: 서버가 `ClientBoundDataDrivenUICloseScreen`을 보내면 클라이언트가 `ServerBoundDataDrivenScreenClosed`(`programmaticclose`)로 답한다. Esc는 `clientcanceled`다.
@@ -168,7 +169,83 @@ Dragonfly는 패킷 처리 오류가 나면 세션을 끝낸다. 서버가 열�
 
 ## 5. 데이터 저장소 쓰기 규칙 `{실측}`
 
-### 개념
+### 26.70부터: 평평한 변수 `{실측, 코드}`
+
+1.26.70부터 데이터 저장소는 `저장소 / 속성 / 경로` 트리가 아니다. **이름 하나에 원시 값 하나**가 붙는 평평한 변수의 모음이다. 아래 개념·갱신 번호 절은 26.66까지의 형식이다.
+
+근거는 세 가지다. 리눅스 BDS 1.26.70.3에서 스크립트로 `CustomForm`과 `MessageBox`를 띄우고 gophertunnel v1.64.0 클라이언트(NetherNet)로 받은 패킷(2026-12-09), 같은 BDS 바이너리의 문자열(`minecraft.custom_form_data_{}`, `.layout`, `.__is_object`, `Client is attempting to update DDUI variable %s without permission.`), gophertunnel v1.63.0과 v1.64.0의 패킷 정의 비교다. 클라이언트 쪽은 아래 "클라이언트가 이름을 만드는 법"에 리버싱 결과로 적었다.
+
+#### 패킷 모양
+
+| 항목 | 26.66까지 | 26.70 |
+| --- | --- | --- |
+| `Change` | 저장소 이름, 속성, `UpdateCount`, 값 트리(map·list·string·int64·double·bool) | `VariableName`, `UpdateCount`, 값(double·bool·string) |
+| `Update` | 저장소 이름, 속성, 경로, 값, `PropertyUpdateCount`, `PathUpdateCount` | `VariableName`, 값, `UpdateCount` |
+| `Removal` | 저장소 이름 | `VariableName` |
+| `ServerBoundDataStore` | `Update`와 같음 | `Update`와 같음 |
+
+값 종류 번호는 0이 double, 1이 bool, 2가 string이다. map과 list 값은 없어졌다.
+
+#### 이름 규칙
+
+이름은 예전의 `저장소`, `속성`, `경로`를 점으로 이은 한 줄이다. 실측한 이름의 예:
+
+```text
+minecraft.custom_form_data_1206932651.title
+minecraft.custom_form_data_1206932651.layout.length
+minecraft.custom_form_data_1206932651.layout[3].toggled
+minecraft.custom_form_data_1206932651.layout[10].layout[1].onClick
+minecraft.custom_form_data_1206932651.layout[5].items.__is_array
+minecraft.message_box_data_4016600084.button1.label
+```
+
+- 앞부분은 `minecraft.custom_form_data_<인스턴스>`(CustomForm)나 `minecraft.message_box_data_<인스턴스>`(MessageBox)다.
+- `<인스턴스>`는 `ClientBoundDataDrivenUIShowScreen`의 `DataInstanceID`와 같은 수다. 폼을 띄울 때마다 바뀌는 32비트 수였다(3486560351, 1206932651, 4016600084 등). 같은 패킷의 `FormID`(1, 2, 3…)와 다르다. `FormID`는 옛 폼(`ActionFormData`)과 번호를 함께 쓴다.
+- 객체 필드는 `.이름`, 배열 원소는 `[번호]`(0부터)로 잇는다. 대괄호 앞에 점을 찍지 않는다.
+- 컨트롤 배열(`layout`)은 원소마다 변수로 풀어 쓰고, 길이를 `layout.length`(double)로 따로 보낸다. `multiButtonRow`의 버튼도 `layout[i].layout[j]`로 한 단계 더 풀린다.
+- 풀어 쓰지 않는 값은 JSON 문자열 하나로 보내고, 옆에 표식 변수를 둔다. 배열이면 `<이름>.__is_array`, 객체면 `<이름>.__is_object`가 `true`다. 드롭다운 `items`가 배열, RawMessage(`translate`, `rawtext`)로 준 글이 객체로 갔다. 객체 JSON은 `{"rawtext":[…]}` 꼴이고 끝에 줄바꿈이 붙는다.
+- 그냥 문자열로 준 글은 표식 없이 string 값 하나다.
+
+#### 컨트롤별 변수
+
+`layout[i].` 뒤에 붙는 이름이다. 모든 컨트롤에 `visible`(bool)과 종류 표식 `<종류>_visible`(true)이 있다.
+
+| 컨트롤 | 변수 |
+| --- | --- |
+| `header` | `header_visible`, `text` |
+| `label` | `label_visible`, `text`. `TextOptions.tooltip`은 보내지 않았다 |
+| `button` | `button_visible`, `label`, `onClick`(double, 처음 0), `tooltip`, `disabled`. `imageDetails`를 주면 `image_src`, `image_pack_id` |
+| `toggle` | `toggle_visible`, `label`, `toggled`, `description` |
+| `slider` | `slider_visible`, `label`, `value`, `minValue`, `maxValue`, `step` |
+| `dropdown` | `dropdown_visible`, `label`, `value`, `items`(JSON 배열 + `items.__is_array`) |
+| `textField` | `textfield_visible`, `label`, `text`, `description` |
+| `divider` | `divider_visible` |
+| `spacer` | `spacer_visible` |
+| `image` | `image_visible`, `image_src`, `image_pack`, `image_width`(안 주면 1), `image_tooltip`. `onClick`을 주면 `image_onClick`, `image_clickable` |
+| `multiButtonRow` | `row_visible`, `layout.length`, `layout[j].`(button과 같은 변수) |
+
+폼 자체의 변수는 `title`, `style_id`(`"modalForm"`), `top_close_button_visible`, `layout.length`, `closeButton.button_visible`·`label`(`"Close"`)·`onClick`·`visible`이다. `closeButton.visible`은 `closeButton()`을 불렀을 때만 `true`였다. MessageBox는 `title`, `style_id`, `body`, `is_horizontal`, `is_vertical`, `button1`~`button3`의 `label`·`tooltip`·`onClick`·`visible`이다. 쓰지 않은 `button3`도 `label ""`, `visible false`로 온다.
+
+#### 클라이언트가 이름을 만드는 법 `{코드(바이너리)}`
+
+정식 Windows 클라이언트 1.26.70.03의 exe와 게임 중 번들 `gameplay-5841fbbe876fcf39a680.js`를 읽은 결과다. (출처: 비공개 조사)
+
+- 레이아웃 JSON(`ddui/root`의 `custom_form.json`, `message_box.json`)은 26.70.26 프리뷰와 같다. 기준 경로는 `$.minecraft.custom_form_data_{instanceId}`이고, 번들이 부모 경로에 `$relativePath`(첫 `$`를 뗀 것)를 이어 붙인다. 목록(`minecraft:context_list`)은 `<목록>.length`로 길이를 읽고 i번째 자식을 `<목록>[i]`로 둔다.
+- 경로 끝의 접미사로 할 일을 고르고, 나머지를 점으로 이은 이름 하나를 넘긴다. `.getString`·`.getNumber`·`.getBoolean`은 `vanilla.ddui.string`·`number`·`bool` 쿼리, `.getObject`·`.getObjectArray`는 `vanilla.ddui.object`·`objectArray`(받은 문자열을 `JSON.parse`), `.setString`·`.setNumber`·`.setBoolean`은 `setDataStoreString`·`Number`·`Bool(이름, 값)`, `.action`·`.closeAction`은 `dataStoreButtonPress`·`dataStoreCloseButtonPress(이름)`이다.
+- exe가 쿼리 이름 안의 `{instanceId}`를 화면의 인스턴스 번호(십진수)로 바꾼다. object·objectArray 쿼리는 `.__is_object`·`.__is_array` 표식을 보고 JSON을 풀며, 맞지 않으면 `Invalid serialized data or type markers for variable %s`를 남긴다.
+- 26.65와 달리 쿼리와 명령이 문자열 셋(저장소, 속성, 경로) 대신 이름 하나를 받는다. 명령 이름도 `setDataStorePathString`·`Number`·`Bool`에서 `Path`가 빠졌다.
+- 레이아웃과 서버 코드에는 `fixedFormatDigits`(슬라이더)와 `body_style_id`(MessageBox)도 있지만, `@minecraft/server-ui` 2.4.0으로 띄운 폼에서는 오지 않았다.
+
+#### 쓰기와 갱신 번호
+
+- 클라이언트는 `ServerBoundDataStore`에 변수 이름 전체를 담아 쓴다. `clientWritable: true`인 Observable에 묶인 값(`toggled`, 슬라이더·드롭다운 `value`, 글 입력 `text`)과 `onClick` 변수만 받아들여졌다.
+- 버튼 누름은 `onClick`에 새 숫자를 쓰는 것이다. 1을 쓰자 `button`과 `multiButtonRow` 버튼의 콜백이 돌았다.
+- 그 밖의 변수(`title`, 읽기 전용 `label`의 `text` 등)를 쓰면 BDS가 `Client is attempting to update DDUI variable <이름> without permission.`을 남기고, 원래 값을 `Update`(번호 +1)로 돌려보낸다.
+- 스크립트가 `setData`로 바꾼 값은 그 변수 하나만 `Change`(번호 +1)로 온다. 번호는 변수마다 따로 세고 클라이언트 쓰기와 함께 센다. 클라이언트가 번호 2로 슬라이더를 쓰자, 그 뒤 서버의 변경은 3이었다.
+- 폼이 닫히면 서버가 그 폼의 모든 변수를 `Removal`로 지운다. 닫기 요청(`ClientBoundDataDrivenUICloseScreen`)에 클라이언트가 `ServerBoundDataDrivenScreenClosed`로 답해야 스크립트의 `show()`가 끝났다.
+- `ObservableUIRawMessage`를 `{translate, with}`에서 `{text}`로 `setData`하자, 예전 `with`가 남은 JSON이 두 번 왔다(두 번째는 `with`가 바깥에도 붙음). 한 번 본 결과다.
+
+### 개념(26.66까지)
 
 데이터 저장소는 `저장소 이름 / 속성 / 경로`로 값을 찾는 서버-클라이언트 공유 트리다. 서버가 쓰면 클라이언트의 쿼리 구독자가 새 값을 받는다. `ClientBoundDataStore`는 항목 종류가 셋이다.
 
@@ -178,7 +255,7 @@ Dragonfly는 패킷 처리 오류가 나면 세션을 끝낸다. 서버가 열�
 | `Update` | 속성 안 경로 하나만 바꾼다. 값은 string·double·bool | 작은 갱신 |
 | `Removal` | 저장소를 지운다 | 없음 |
 
-### 갱신 번호 (가장 중요)
+### 갱신 번호 (26.66까지, 가장 중요)
 
 - `Change.UpdateCount`는 그 속성의 판 번호다. 커지기만 하면 된다(시험 서버는 전역 카운터를 쓴다). 클라이언트는 속성의 마지막 판보다 큰 판만 받는다.
 - `Update.PropertyUpdateCount`는 **마지막 `Change`의 판 번호와 같아야 한다.** `Update.PathUpdateCount`는 경로마다 커지기만 하면 된다.
@@ -202,6 +279,8 @@ Dragonfly는 패킷 처리 오류가 나면 세션을 끝낸다. 서버가 열�
 - 렌더러는 여덟 개를 모두 구독하고, 지금 폼(`f`)의 패치를 순번마다 한 번씩 적용한다. 앞 폼의 늦은 패치는 버린다.
 
 ## 6. 클라이언트 JS가 쓰는 엔진 API `{실측, 코드}`
+
+26.70부터 아래 query와 명령은 저장소·속성·경로 대신 변수 이름 하나를 받고, 명령 이름은 `setDataStoreString`·`Number`·`Bool`이다([5장](#클라이언트가-이름을-만드는-법-코드바이너리)). 아래 예는 26.66까지의 형식이다.
 
 ### 읽기(query)
 
