@@ -307,6 +307,7 @@ States are defined in `description.states` and read with `q.block_state('ns:name
 - Script API: many state values are strings (`turtle_egg_count: "one_egg"`). `BlockStates.get(name).validValues` gives `[]` for flattened legacy types (`stone_type`, `sand_type` and so on). `BlockPermutation.getAllStates()` gives only current values. Deprecated states (`color`, `old_log_type`) are also exposed for compatibility.
 - States are local to the block type. Generating every combination creates permutations that do not exist, so try `BlockPermutation#withState` and skip failures. Internal blocks that are in the palette but not in the metadata: chalkboard, client_request_placeholder_block, deprecated_anvil, deprecated_purpur_block_1/2, end_gateway, glowingobsidian, info_update, info_update2, invisible_bedrock, moving_block, netherreactor, reserved6, stonecutter.
 - Item data values work in `testfor`/`give` but block data values do not. Block aux IDs are fixed and item numeric IDs are assigned at runtime. Command autocomplete renumbers numeric state values from 0 (MCPE-236301).
+- `{measured}`(Windows 1.26.70.3, 2026-12-09): If an integer state is written as an array, only the count of values, not their size, goes into the state bits, so `[0, 5000]` and `[0, 100000]` also load. A value not in the list given to `withState` becomes the default without an exception. The range form `{"values": {"min": 0, "max": 15}}` works, but `{"min": 0, "max": 5000}` fails to load with `states -> ... values: expected an array` and the block is not registered. A state with a single value (`["a"]`, `[1]`) loads but logs `The bits to store state ... are out of range. This state may not be applied properly.` `BlockStates.get(name).validValues` is grouped by name alone regardless of block and can return another block's value list, so check per-block values with `withState`.
 
 ### Permutation rules and limits
 
@@ -394,6 +395,8 @@ Tested on a format 1.26.20 block with `minecraft:geometry.full_block`, `minecraf
 | Script `minecraft:inventory` component | Sees the slots (`size 3`, the inserted items and counts) |
 | Are inserted items drawn on the block | No. The block looks the same |
 | Breaking the block (`/setblock ... air destroy`) | The contents and the block item drop |
+
+- `{measured}`(Windows 1.26.70.3, 2026-12-09): The `container` of `minecraft:block_entity` and `minecraft:crafting_table` cannot be used together (`Block cannot have both a "container" in "minecraft:block_entity" and a "minecraft:crafting_table" component.`, block registration fails). A `block_entity` with only `dynamic_properties` may be used with a crafting table, and the 3x3 crafting screen opens.
 
 ### Custom blocks like item frames and shelves
 

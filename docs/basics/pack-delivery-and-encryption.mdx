@@ -123,6 +123,12 @@ BDS를 팩 최적화 모드로 돌려 느슨한 파일을 아카이브로 묶고
 - **도구**: Regolith 필터 `github.com/SprightGamesMC/regolith-filters/brarchive`(설정 `mode` replace/keep_both, `minify`, config.json에 `"url": "github.com/SprightGamesMC/regolith-filters", "version": "1.0.1"`), CLI https://github.com/Torrekie/br-ar (theaddonn 도구와 비교), 컴파일러 https://github.com/iamorimm/brarchive-compiler , BDS pack optimization(`"unpack": true`, MS 문서 stable 판 있음). 26.50 이후 바닐라 텍스처를 꺼내기가 어려워졌다.
 - **brpak과 MCB**: 게임 파일은 .brarchive, MCB, brpak 형태로만 배포된다. brpak은 압축하지 않고 엄격하게 검증하는 zip 변형이고, MCB는 스키마에 의존하는 인코딩이다. 제3자 팩도 쓸 수 있으나 Marketplace에서는 아마 불가하다. brarchive 안에는 파티클용 바이너리 형식도 있다. 2025-12 명세 gist: https://gist.github.com/tryashtar/4e62280c1611d744b6aa5d752ab69c15
 - **pack treatment 태그 (26.70.20 프리뷰)**: `mc-pack-optimization-enable-marketplace-download`, `mc-pack-optimization-purge-premium-on-startup`. Marketplace 콘텐츠를 풀지 않고 아카이브 상태로 읽게 하는 설정으로 보인다.
+- `{실측}`(프리뷰 BDS 1.27.0.20, 2026-12-09) 팩 최적화기는 따로 있는 실행 파일이 아니라 서버 인자다: `bedrock_server.exe PackOptimizerConfigPath=<config.json>`(필드 `input_directory`, `output_directory`, `verbose_logging`, `mode`). 월드는 열지 않는다. 결과는 다음과 같다.
+  - `brarchive`: 폴더마다 `__brarchive/<폴더>.brarchive`가 생긴다. `manifest.json`, `pack_icon.png`, 팩 루트의 다른 파일, `texts/*.lang`, `texts/languages.json`은 밖에 낱파일로 남는다(`texts.brarchive` 안의 `.lang`은 크기 0 자리표시). JSON은 주석이 빠지고 한 줄로 minify되며, js·png·`.lang`은 원본 그대로다. `header`에 `"pack_optimization_version":"0.1.0"`이 붙는다.
+  - `brpak`: 팩마다 `<팩>.brpak` 하나(ZIP STORE, 마지막 항목 `__brpak_index.bin`, ZIP 주석 `BRPAK/1:`)가 나오고 manifest, 아이콘, `.lang`까지 모두 안에 든다. `pack_optimization_version`은 `"1.0.0"`이다.
+  - brpak을 입력으로 `brarchive`를 고르면 `skip already optimized pack`이 찍히고 낱파일(minify된 상태)만 나온다. brarchive로 바꾸려면 먼저 `unpacked`로 푼 뒤 다시 돌린다.
+  - `unpacked`는 brarchive·brpak 모두 낱파일로 풀지만 JSON 주석은 돌아오지 않는다(도움말 원문: "Does not reverse binary optimization or JSON minification").
+  - 정식 BDS 1.26.65.1은 같은 설정으로 실행해도 아무것도 만들지 않고 끝난다. 최적화기는 프리뷰 BDS에서만 쓸 수 있었다.
 
 ## Ore UI와 암호화 팩의 신뢰 판정 (실측)
 

@@ -7,6 +7,7 @@ sources:
   - ms-learn
   - bedrock-wiki
   - bedrock-protocol-docs
+  - bedrock-core-docs
 ---
 
 ## server-ui 폼 요약
@@ -82,6 +83,25 @@ const res = await http.request(req);          // Promise<HttpResponse>
 ## 애드온 간 통신과 GameTest
 
 애드온끼리 스크립트를 import할 수는 없으므로 `system.sendScriptEvent(id, message)`와 `scriptEventReceive`로 메시지를 주고받는다(앞의 이벤트 페이지 참고). `@minecraft/server-gametest`는 stable 버전이 없는 가장 오래된 모듈이며 콘텐츠 제작자용이 아니라 테스트용이다. `server-editor`는 에디터 프로젝트 월드에서만 쓴다(출처: bedrock-wiki, `scripting/api-modules.md`).
+
+### 여러 애드온이 한 월드에서 함께 쓸 때 (bedrock-core 사례)
+
+애드온 프레임워크 bedrock-core는 여러 행동 팩이 서로를 찾고 데이터를 나누는 층을 `system.sendScriptEvent` 위에 만들었다. 엔진 사실이 아니라 설계 사례이지만, 같은 일을 직접 짤 때 부딪히는 문제와 그 답을 잘 보여 준다 (출처: bedrock-core-docs).
+
+- **늦게 켜진 팩 따라잡기**: script event는 남지 않으므로 나중에 로드된 팩은 앞서 보낸 알림을 못 듣는다. 모든 팩이 5초마다 다시 알리고(heartbeat), 새로 켜진 팩은 시작할 때 "누구 있나"(whois)를 한 번 보내 다른 팩이 그 팩에게만 바로 답하게 한다. 16초 동안 소식이 없는 팩은 사라진 것으로 본다. 떠난다는 메시지는 따로 없다.
+- **채널 하나에 여러 종류**: 모든 메시지를 id 하나(`bedrock-core:bus`)로 보내고, 본문의 `type`으로 알림·요청·응답·상태 변경·이벤트를 나눈다. 받는 쪽은 자기 echo를 보낸 팩 이름이 아니라 실행 인스턴스 id로 거른다. 그래야 같은 이름을 쓰는 다른 팩(이름 충돌)을 알아챌 수 있다.
+- **크기와 개수**: 메시지 하나를 2,000자 안으로 쪼개고(조각마다 묶음 id, 순번, 전체 수), 작은 메시지 여러 개는 한 메시지에 배열로 묶는다. 한 틱에 보내는 메시지 수를 50개로 제한한다. 1.21.101부터 `sendScriptEvent`의 2,048자 제한은 없어졌으므로(위 ScriptMessagePacket 절의 1 MiB 실측) 쪼개기는 옛 판과 `/scriptevent` 경로를 위한 보수적 선택이다. 엔진 쪽 한도는 보이지 않았다. 한 틱에 `sendScriptEvent`를 10,000번 보내도 같은 팩과 다른 팩 모두 그 틱에 10,000개를 다 받았고, 워치독 스파이크(145 ms)만 났다 `{실측}`(Windows 1.26.70.3, 2026-12-09).
+- **버전이 다른 팩끼리**: 각 팩이 읽을 수 있는 프로토콜 범위를 알리고, 두 팩은 둘 다 아는 가장 새 판으로 말한다. 범위가 겹치지 않는 팩은 "있지만 말할 수 없는 팩"으로 따로 보여 준다.
+- **쓰기 주인**: 공유 상태는 이름공간마다 그 이름의 팩만 쓸 수 있게 하고, 충돌은 논리 시계(높은 버전, 같으면 이름 순)로 정한다. 지운 키는 묘비로 남겨 늦게 온 옛 값이 되살리지 못하게 한다.
+
+**신뢰 모델**: 행동 팩은 모두 Script API 전체 권한을 가진다. script event에는 보낸 팩 정보가 없고, 스크립트는 설치된 팩 목록을 읽을 수 없다. 그래서 팩끼리 신원을 증명할 방법이 없다. 비밀 키를 팩에 넣어도 다른 팩이 읽을 수 있으므로 서명이나 허용 목록으로 악성 팩을 막을 수 없다. 실제로 지킬 수 있는 경계는 플레이어 권한뿐이므로, 플레이어가 UI나 명령으로 요청한 쓰기는 다른 스크립트가 바꿀 수 없는 `player.playerPermissionLevel`로 검사한다 (출처: bedrock-core-docs).
+
+**협력형 애드온 출시 전 점검**: Microsoft의 협력형 애드온 지침(`ui/`·`font/` 덮어쓰기 금지 등, [바닐라 화면 수정 규칙](../reference/rules/modifying-vanilla.mdx))에 더해 다음을 확인한다 (출처: ms-learn, bedrock-core-docs).
+
+- 애드온마다 고유하고 바뀌지 않는 이름공간과 팩 UUID를 쓴다. 이름공간이 바뀌면 기존 월드가 콘텐츠를 찾지 못한다.
+- Minecraft Creator Tools의 Add-On Best Practices 검증으로 manifest, 생성 파일, 자산 이름을 본다.
+- 다른 협력형 애드온 하나 이상과 함께, 가능하면 두 팩 순서 모두로 시험한다.
+- 이전 판에서 올리기, 제거를 기존 월드 사본에서 시험한다.
 
 ## ScriptMessagePacket(177)
 
