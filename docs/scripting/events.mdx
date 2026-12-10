@@ -107,7 +107,7 @@ system.afterEvents.scriptEventReceive.subscribe((ev) => {
 - **필터 옵션은 두 번째 인자**: `entityHurt.subscribe(cb, { entityFilter: { type: "minecraft:wolf" } })`, `{ entityFilter: { tags: ["parrying"] } }`, `{ allowedDamageCauses: [...] }`, `entityHealthChanged`의 `{entityTypes:["minecraft:player"]}`, `playerButtonInput`의 `{buttons:[InputButton.Jump], state: ButtonState.Pressed}`. 서버측 필터라 효율적.
 - **같은 이벤트 다중 구독**: 모든 핸들러가 실행된다. 측정 가능한 성능 문제는 없지만 typeId 키 객체 맵으로 디스패치(`handlers[typeId]?.(event)`)하거나 하나로 합치는 것이 정돈된 방법. 한 파일에서 같은 이벤트를 여러 번 구독해 동작이 꼬인 사례도 있음.
 - **취소는 before만**: after 이벤트는 취소 불가, 모든 after에 before 짝이 있지는 않다. before 이벤트 목록: `https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/worldbeforeevents` . 커스텀 before/after 이벤트는 만들 수 없다(C++와 QuickJS 사이 브리지).
-- **여러 팩이 같은 before를 구독**: 한 팩의 취소가 다른 팩 핸들러 실행을 막지 않고(나중 핸들러는 `cancel`이 이미 설정된 것을 봄), 팩 순서와 무관하게 결과는 OR. 팩 안에서는 구독 순서. 각 핸들러가 `cancel`을 설정하면 마지막 대입이 결정한다는 보고도 있다(`{충돌}`: OR vs 마지막 대입).
+- **여러 팩이 같은 before를 구독**: 한 핸들러가 `cancel`을 true로 두면 그 뒤 순서의 다른 팩 핸들러는 불리지 않는다 `{실측}`(BDS 1.26.70.3 Linux, 2026-12-10). `world.beforeEvents.explosion`을 두 팩이 구독하게 하고 팩 순서를 바꿔 두 번 쟀다. 앞 팩이 true를 넣으면 뒤 팩 핸들러는 실행되지 않았고 폭발은 취소됐다. 앞 팩이 false를 넣거나 손대지 않으면 뒤 팩이 불렸고, 뒤 팩이 true를 넣으면 취소됐다. 둘 다 false거나 손대지 않으면 폭발했다. 결과는 OR처럼 보이지만 이유는 "취소되면 나머지 핸들러를 건너뛴다"이고, 한 팩의 true를 다른 팩이 false로 되돌릴 수 없다. 이전 서술("한 팩의 취소가 다른 팩 핸들러 실행을 막지 않는다")과 "마지막 대입이 결정한다"는 보고는 이 결과와 맞지 않는다. 한 팩 안의 여러 핸들러와 다른 before 이벤트는 재지 않았다.
 - **after 이벤트 순서표**: `https://github.com/Mojang/bedrock-samples/blob/main/metadata/engine_modules/engine-after-events-ordering.json` . 같은 틱 안에서 StartBreak 다음에 Break 또는 Cancel이 오는 순서는 보장. 윈드차지 폭발 vs 화살 명중처럼 순서가 섞일 수 있다.
 
 #### 이름이 바뀌거나 사라진 이벤트 (마이그레이션 표)
