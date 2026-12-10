@@ -472,9 +472,9 @@ proj.shoot({ x: v.x * 1.5, y: v.y * 1.5, z: v.z * 1.5 });
 - `delay_filter`/`world_age_filter`는 틱이 아니라 초 단위다. `delay_filter`는 min/max 시간 후 `spawn_chance`에 따라서만 스폰을 보장한다.
 - 낮 스폰은 `population_control: monster`(와 `monster` family)가 막는다. 스포너 엔티티의 `minecraft:entity_spawned` sequence에서 `is_daytime`을 거르고 `queue_command` summon을 하는 트릭이 있다. 낮에 나오는 무리 동물에 `population_control: monster`를 쓰면 틀리니 `animal`을 쓰라는 답이 있지만, 반대로 animal을 monster로 바꿔 고친 사례도 있다(조건부).
 - 딱 한 번만 스폰하려면 스크립트 + 다이나믹 프로퍼티(점수판보다 낫다)를 쓴다.
-- 커스텀 블록 위 스폰 `{충돌}`: 몹은 커스텀 블록 위에 스폰하지 못한다는 보고가 있고, 커스텀 블록이 `blocks.json`에 정의돼 있거나(geometry와 material_instances 제거) `minecraft:geometry.full_block`이면 스폰 규칙상 "solid"로 본다는 보고도 있다. 커스텀 바이옴에서 커스텀 블록 위 스폰이 안 되는 것은 버그로 보고됐다(2026-03-17). 2026-08에도 바닐라 full-block geometry와 맞는 render method가 필요하다는 답이 있었고, opaque로도 실패한 사례가 있다.
+- 커스텀 블록 위 스폰: `minecraft:geometry.full_block`과 `material_instances`가 있는 블록이면 render method가 기본값이든 `opaque`든 스폰 규칙 몹이 스폰한다. 컴포넌트가 없는 블록과 `alpha_test` 블록 위에는 스폰하지 않았다 `{실측}`(Windows 1.26.70.3, 2026-12-10). 평지 정오에 블록 띠를 깔고 약 5분 세니 잔디 16, full_block 기본 7, opaque 5, 컴포넌트 없음 0, alpha_test 0이었다. 커스텀 바이옴에서 커스텀 블록 위 스폰이 안 되는 것은 버그로 보고됐다(2026-03-17, 재지 않음). 원자료: bedrock-json-ui-research 브랜치 `research/remaining-audit-2670`의 `audit/results-measure-2670.md`.
 - 커스텀 물 바이옴의 수중 몹은 수중 런타임 ID가 없으면 바닥에만 스폰한다(프록시 엔티티로 우회). 수면 위 스폰은 안 된다. 물속에서 앉은 상태로 두면 익사를 막을 수 있다.
-- 기타: 용암 스폰은 `"minecraft:spawns_lava": {}`(spawns_on_surface와 같이 쓰면 깨진다는 보고), 땅 위/지하는 `minecraft:spawns_on_surface`/`spawns_underground`다. 하늘이 보이는지는 스크립트(최상단 블록 y)로 확인한다. 천장 없는 공허 네더 팩에서는 네더 몹이 스폰하지 않는다(하드코딩으로 보임). 스폰 규칙의 `minecraft:spawn_event`는 발동하지 않는다는 보고가 있다. monster `brightness_filter` 뒤에 엔진의 빛 제한이 있어 제거해도 밝은 곳에서 스폰되지 않는다. `{미검증}`
+- 기타: 용암 스폰은 `"minecraft:spawns_lava": {}`(spawns_on_surface와 같이 쓰면 깨진다는 보고), 땅 위/지하는 `minecraft:spawns_on_surface`/`spawns_underground`다. 하늘이 보이는지는 스크립트(최상단 블록 y)로 확인한다. 천장 없는 공허 네더 팩에서는 네더 몹이 스폰하지 않는다(하드코딩으로 보임). 스폰 규칙의 `minecraft:spawn_event`는 발동하지 않는다는 보고가 있다. `brightness_filter`가 없는 monster 스폰 규칙은 정오 햇빛 아래 잔디에서도 스폰했다 `{실측}`(Windows 1.26.70.3, 2026-12-10). "제거해도 밝은 곳에서 스폰되지 않는다"는 보고는 재현되지 않았다.
 - 무리 스폰은 스폰 규칙이 리더만 스폰하고 리더가 구성원을 스폰한다. 규칙 안의 `entity_spawned`는 동작하지 않으니 `minecraft:permute_type`에 `entity_type: "NS:NAME<NS:EVENT>"`를 쓴다.
 - 네더 요새 전용 커스텀 몹: `spawns_on_block_filter`에 nether bricks를 주면 스폰은 되지만, 블레이즈와 위더 스켈레톤이 몹 한도를 채워 드물게만 나오고 요새 밖 nether bricks에도 스폰한다. 요새 안에만 내려면 스크립트로 스폰한다. `{단일 보고}`
 - 구조물 몹은 지그소 구조물에 저장된 몹만 함께 스폰한다(domobspawning true). 생성 후 스폰은 불가능하니 엔티티를 스폰하는 블록이나 명령 블록을 쓴다.
@@ -501,7 +501,7 @@ proj.shoot({ x: v.x * 1.5, y: v.y * 1.5, z: v.z * 1.5 });
 - 백팩/상자 UI는 투명한 컨테이너 엔티티를 쓰는 패턴이 일반적이다.
 - 인벤토리 열기/닫기는 감지할 수 없다(이벤트 없음). interact 컴포넌트는 인벤토리 열기를 덮어쓴다. 커스텀 엔티티의 컨테이너는 스크립트로 열 수 없고 플레이어 상호작용으로만 열린다. 모달 폼으로 가짜 상자를 만든다.
 - 사망 시 인벤토리 드롭은 스크립트로 막을 수 없다(die beforeEvent에서 컨테이너를 쓸 수 없음).
-- 엔티티 인벤토리 제목이 "Unknown"이면 엔티티 이름 lang 항목이 필요하다(`tile.x.name`은 동작하지 않았다). `nameable`이 필요하다는 보고, 제목은 이름표를 따른다는 보고, lang 키로도 고쳐지지 않았다는 보고가 있다. `{충돌}`
+- 엔티티 인벤토리 제목: 엔티티에 `minecraft:nameable`이 있고 이름표가 붙었을 때만 그 이름이 제목이 된다. 그 밖에는 "Unknown"(한국어 `알 수 없음`)이다 `{실측}`(Windows 1.26.70.3, 2026-12-10). `entity.<id>.name` lang 항목은 같은 lang 파일의 아이템 이름은 보였는데도 제목에 쓰이지 않았다. `nameable` 없는 엔티티는 이름표를 붙여도 "Unknown"이었다. "lang 항목이 필요하다"는 보고는 틀렸고, "`nameable`이 필요하다", "제목은 이름표를 따른다"는 보고가 맞다.
 
 ### 장비
 
@@ -584,7 +584,7 @@ proj.shoot({ x: v.x * 1.5, y: v.y * 1.5, z: v.z * 1.5 });
 
 - 렌더 거리: 커스텀 엔티티는 약 64~70블록 밖에서 렌더링되지 않고 늘릴 수 없다. 렌더링은 히트박스가 시야에 있느냐에 묶여 있다. 뒤에 있으면 사라지는 큰 모델은 geometry description의 `visible_bounds_width/height/offset`을 키운다. ticking area와 `should_update_bones_and_effects_offscreen`은 도움이 되지 않는다. 2026-11에도 같은 답이 나왔다. 아주 큰 엔티티는 `visible_bounds`를 키워도 사라진다. `{커뮤니티 확인}`
 - 먼 거리 장식 기법: 플레이어를 따라다니는 엔티티 하나가 여러 모델을 갖고, 애니메이션으로 각 모델을 월드 좌표에 놓되 플레이어 위치만큼 보정한다. 엔티티가 늘 플레이어 곁에 있으니 큰 장식이 엔티티 거리 컬링(약 4청크) 밖에서도 그려진다. 15주년 기념 맵이 쓴 방식으로 소개됐다. `{단일 보고}`
-- ender dragon 런타임 ID `{충돌}`: ender dragon만 멀리서 렌더링된다. `minecraft:ender_dragon` 런타임 ID로 된다는 사람과 안 된다는 사람이 있고 부작용이 있다. 대안은 바닐라 ender dragon 클라이언트 엔티티를 교체하고 float 속성과 렌더 컨트롤러로 모델을 바꾸거나, 플레이어 가까이에 프록시 엔티티를 두거나, 먼 행성은 파티클로 LOD를 바꾸는 것이다(파티클은 멀리 보임). 투명한 ender dragon을 함께 두는 트릭도 공유됐다. 다른 런타임 ID로 멀리 렌더링하려는 트릭은 엔티티를 깨뜨렸다. ender dragon 런타임 ID는 렌더링을 유지하지만 하드코딩된 드래곤 AI를 뺄 수 없다. 정식 클라이언트 1.26.70.03에서 엔더 드래곤 액터 타입의 사용처를 모두 봤지만 컬링이나 렌더 거리 예외는 없었다 `{코드}`. 가상 함수 재정의, `visible_bounds`, 서버의 전송 범위 쪽은 확인하지 못해 충돌로 남긴다.
+- ender dragon 런타임 ID: `runtime_identifier`를 `minecraft:ender_dragon`으로 준 커스텀 엔티티도 멀리서 보이지 않는다 `{실측}`(Windows 1.26.70.3, 2026-12-10). 같은 모델(scale 6)의 일반 엔티티와 나란히 두고 20블록씩 멀어지자 둘 다 60블록까지 보이고 80블록부터 함께 사라졌다. 정식 클라이언트 1.26.70.03에서도 엔더 드래곤 액터 타입에 컬링이나 렌더 거리 예외가 없었다 `{코드}`. 바닐라 엔더 드래곤 자체는 재지 않았다. 멀리 보이게 하는 대안은 바닐라 ender dragon 클라이언트 엔티티를 교체하고 float 속성과 렌더 컨트롤러로 모델을 바꾸거나, 플레이어 가까이에 프록시 엔티티를 두거나, 먼 행성은 파티클로 LOD를 바꾸는 것이다(파티클은 멀리 보임). 투명한 ender dragon을 함께 두는 트릭도 공유됐다. 다른 런타임 ID로 멀리 렌더링하려는 트릭은 엔티티를 깨뜨렸다.
 - 멀리 있는 텍스트 엔티티 `{충돌}`: `minecraft:tick_world` radius를 키워도 사라졌다는 보고와 늘 동작했다는 보고가 엇갈린다. 흔한 우회는 실제 엔티티를 플레이어 곁에 두고 모델만 애니메이션(뼈나 루트 오프셋)으로 멀리 옮기는 것이다. 멀리서 보는 납작한 텍스트 면의 z-fighting은 0.01 px가 아니라 0.1 px쯤 띄워 막는다(거리가 멀수록 간격이 더 필요하다).
 - 특정 엔티티 변형에만 인챈트 반짝임처럼 보이는 효과는 렌더 컨트롤러 텍스처 배열로 다시 칠한 텍스처를 바꿔 끼우는 방법이 동작했고 warden 런타임 ID 방법은 동작하지 않았다. 공유된 템플릿은 1인칭 주먹 애니메이션을 없앴다. `{단일 보고}`
 - 디더링(카메라 가까이에서 흐려짐)은 플레이어 접근성 설정 "mob dithering"에서 오며 팩으로 끌 수 없다. 히트박스 0으로 꺼진다는 보고가 있지만 다른 것이 깨질 수 있다.
@@ -641,7 +641,7 @@ proj.shoot({ x: v.x * 1.5, y: v.y * 1.5, z: v.z * 1.5 });
 
 - 하이브리드를 권장한다. AI를 스크립트로 다시 짜기보다 엔티티 파일 속성으로 그룹을 제어하고 스크립트는 이벤트 발동과 속성/태그 설정으로 JSON AI를 구동한다.
 - 스크립트 커스텀 컴포넌트는 블록과 아이템에만 등록할 수 있다. `entity.target`은 없고 레이캐스트로 타깃을 추정하면 부정확하다. `entityBeforeHurt`는 2026-03-07까지 베타였다.
-- 상호작용 `{충돌}`: `minecraft:interact`의 이벤트는 `events`에 정의해야 한다. 2026-11-12에 커스텀 엔티티에서 `playerInteractWithEntityAfterEvent`가 발동하지 않았다는 보고가 있어 9절의 설명과 엇갈린다. BDS 1.26.70.3에서 시뮬레이션 플레이어의 `interactWithEntity`는 `minecraft:interact` 이벤트를 실행했지만(소에게 밀 먹이기, 양동이로 우유 받기도 성공), `playerInteractWithEntity` before/after 이벤트는 어느 경우에도 나지 않았다 `{실측}`(2026-12-10). 시뮬레이션 플레이어로는 이 보고를 가릴 수 없어 `{충돌}`로 남긴다. 한 엔티티에 상호작용 지점이 여럿이면 레이와 박스 교차 검사로 나눈다.
+- 상호작용: `minecraft:interact`의 이벤트는 `events`에 정의해야 한다. 실제 플레이어가 커스텀 `minecraft:interact` 엔티티와 상호작용하면 `playerInteractWithEntity` before와 after가 모두 발생했다 `{실측}`(Windows 1.26.70.3, 2026-12-10). after는 상호작용이 실제로 일어날 때만 난다. 빈손으로 소를 누르면 before만 나고, 밀을 들면 둘 다 난다. 2026-11-12의 "커스텀 엔티티에서 발생하지 않았다"는 보고는 재현되지 않았다. 시뮬레이션 플레이어의 `interactWithEntity`는 interact 이벤트를 실행하지만 이 스크립트 이벤트를 내지 않는다(BDS 1.26.70.3, 2026-12-10). 한 엔티티에 상호작용 지점이 여럿이면 레이와 박스 교차 검사로 나눈다.
 - 스크립트 주도 전투 애니메이션은 `hold_on_last_frame`, 쿨다운보다 긴 애니메이션, 연속기 프레임을 쓰며 핑에 따라 어긋난다. `getPlayers()` 결과는 Map으로 캐시한다.
 - 일부 플레이어에게만 애니메이션을 보이려면 `entity.playAnimation(name, { players: [...] })`로 0 스케일이나 외곽선 애니메이션을 재생한다.
 - 스크립트는 애니메이션 컨트롤러를 직접 구동할 수 없다. `playAnimation`의 `stopExpression`/controller 옵션이나 스크립트가 설정한 변수를 pre-animation Molang에서 읽는 방식(FMBE식)을 쓴다. `player.inputInfo.getMovementVector()` + `stopExpression: "v.movement_x=...; return 0;"` + 호출마다 무작위 컨트롤러 이름으로 변수를 어태처블에 밀어 넣는 방식이 동작했다(속성 방식은 약 1틱 지연). 서버 `player.playAnimation`은 3인칭만 움직인다. 바닐라 1인칭 애니메이션은 스크립트로 바꾸거나 트리거할 수 없다.
