@@ -221,10 +221,10 @@ The responses an event can give are as follows (Source: bedrock-wiki, entity-eve
 ### damage_sensor
 
 - Put `deals_damage` and `cause` beside `on_damage`, not inside it. Wrong nesting gives `unknown child schema option type. Allowed types: 'string'`. `any_of` is OR and `all_of` is AND. Joining two different causes with `has_damage` `all_of` is never true.
-- `deals_damage` value form `{conflict}`:
-  - A reported working invulnerability example: `{"triggers": [{"filters": {}, "deals_damage": false}]}`. The non-array `"no"`/`"cause":"all"` is unstable.
-  - Reports split between "in format 1.21.50 and above it is the string `"yes" | "no" | "no_but_side_effects_apply"`" and "in format 1.26.30 `"no"` failed and `false` worked".
-  - In the latest format try `false` first and then `"no"` if that does not work.
+- `deals_damage` value form: only strings are accepted `{measured}`(BDS 1.26.70.3 Linux, 2026-12-10). Formats 1.21.40, 1.21.50, 1.26.30 and 1.26.70 all behaved the same.
+  - `false`/`true` log `deals_damage | unknown child schema option type.  Allowed types:  'string'` and the value is ignored. The entity still registers but takes damage as usual. The report that "`false` worked in 1.26.30" did not reproduce.
+  - `"no"` blocks damage (`applyDamage` returns false and health stays). `"no_but_side_effects_apply"` keeps health but `applyDamage` returns true, and no `entityHurt` event fired. `"yes"` deals damage.
+  - The non-array `"triggers": {"cause": "all", "deals_damage": "no"}` behaved exactly like the array form. Raw data: bedrock-json-ui-research branch `test/remaining-conflicts-bds-2`, `audit/remaining-bds-2/`.
   - For letting projectiles pass, use `"no"` and avoid `"no_but_side_effects_apply"` (the projectile may explode).
 - Suffocation immunity turns off `deals_damage` for `cause: suffocation`. To block damage only while an effect is active, join `is_family` and `has_mob_effect` with `all_of`. In the latest schema, filter parse errors such as "failed to parse inputs -> has_damage" and "must be a preset string" appeared but the entity still worked.
 - Custom damage causes cannot be made. Even with damage multiplier 0, resistance 255 and script cancellation all applied to a boss, it can still die from `self_destruct` damage.
@@ -256,7 +256,7 @@ The responses an event can give are as follows (Source: bedrock-wiki, entity-eve
 - Max health is set only in entity JSON. There is a report that script setters do not update the UI. For players, set both `value` and `max` of `minecraft:health` in a `player.json` group (for example 22/22) and fire it with `player.triggerEvent('evt')`. This method is not compatible with other add-ons that modify `player.json`. Spawning with very high health kills it immediately, so halve damage with damage_sensor or use resistance.
 - Knockback: `knockback_resistance` value 1 means no knockback. A wind charge is also knockback so the same value blocks it, and `is_pushable:false` does not block it. There is a report that it does not work on players. Sprint knockback applies separately (no resolution). There is no component that turns off attack knockback, so cancel the `entityHurt` beforeEvent and use `applyDamage`, or clear the velocity on the next tick.
 - For damage during invulnerability frames, setting health with scripts is the only workaround. In the beforeEvent cancel a non-fatal hurt and set health directly, but let fatal hits through so that the death message appears. Hit/death sounds are not exposed to scripts.
-- Canceling the vanilla death animation: use damage_sensor `has_damage fatal`, `deals_damage:false` and an event, or cancel with scripts and then `entity.remove()`. The tilting effect when a mob dies cannot be removed easily.
+- Canceling the vanilla death animation: use damage_sensor `has_damage fatal`, `deals_damage: "no"` (booleans are ignored, see above) and an event, or cancel with scripts and then `entity.remove()`. The tilting effect when a mob dies cannot be removed easily.
 - Experience drop: `"minecraft:experience_reward": {"on_death": "query.last_hit_by_player?5:0"}`. Rather than spawning many xp_orbs, it is easier to spawn and kill an entity that reads the experience from a property.
 - Effect immunity is done with `minecraft:mob_effect_immunity` `{"mob_effects":["poison"]}` (see nautilus). The amplifier of an effect applied by an attack cannot be set with JSON, so use scripts.
 - A mob that does not hurt players but is not passive still lands hits with damage 0, so use a strong Weakness or a reach multiplier of 0 like the creeper.
@@ -321,7 +321,7 @@ The responses an event can give are as follows (Source: bedrock-wiki, entity-eve
 ```
 
 - `can_climb` used alone gives neither auto jump nor wall climbing. Wall climbing needs `navigation.climb` + `can_climb`, and the spider runtime ID also changes the collision box.
-- `jump.static` `{conflict}`: there is a report that a mob with `navigation.walk` `can_jump: true` that does not climb a 1-block ledge needs `minecraft:jump.static`, and also a 2026-04 report that an entity using `jump.static` stopped climbing and was fixed with `"minecraft:variable_max_auto_step": {}`. `minecraft:jump.dynamic` did not work. There is also a report that jitter of a fast pathfinding mob stopped when `jump.static` was put back. `{single report}`
+- Climbing a 1-block ledge: a custom mob walking with `navigation.walk` climbed a 1-block ledge only with `minecraft:jump.static` `{measured}`(BDS 1.26.70.3 Linux, 2026-12-10). Chasing a player on a 1-block-high pad, the two mob types with `jump.static` climbed onto the pad, while mobs with no component, with only `"minecraft:variable_max_auto_step": {}`, or with only `can_jump: true` on `navigation.walk` stayed below it. `can_jump` did not change the result. The 2026-04 report "fixed with `variable_max_auto_step`" did not reproduce in this setup (a `variable_max_auto_step` with explicit values was not measured). The reports that `minecraft:jump.dynamic` did not work and that a fast pathfinding mob's jitter stopped when `jump.static` was put back are `{single report}`.
 - For a mount to climb a half block, copying horse.json needs `minecraft:horse.jump_strength` (and `input_ground_controlled` + rideable). If a follow_owner entity jumps in place in front of a 1-block ledge, use a `follow_mob` with an owner filter or `variable_max_auto_step`. For a greatly enlarged quadruped, if the base pivot is too high, melee attacks miss and it cannot climb blocks well.
 
 ### Pathfinding
@@ -485,7 +485,7 @@ proj.shoot({ x: v.x * 1.5, y: v.y * 1.5, z: v.z * 1.5 });
 ### Despawn and persistence
 
 - `minecraft:persistent` blocks despawning (even outside the simulation distance). Summoned mobs do not despawn. Conversely, a naturally spawned mob can vanish in front of you unless you add a despawn with a distance filter.
-- `minecraft:tick_world` `{conflict}`: there is a report that to keep it in a loaded state so that `@e` catches it, use `minecraft:persistent` + `minecraft:tick_world` (`never_despawn`). Remarks that the radius is 1 and that it is 2~6 disagree, and on 2026-10-26 there was a remark that entities cannot keep chunks loaded (no answer). `/tickingarea` is limited to 10.
+- `minecraft:tick_world`: the entity keeps the chunks around it loaded `{measured}`(BDS 1.26.70.3 Linux, 2026-12-10). Entities were placed more than 3000 blocks from the player through a temporary ticking area, the ticking area was removed, and they were watched for about 100 seconds. An entity with only `minecraft:persistent` became invalid at once and `getEntities` did not find it. Entities with `tick_world` stayed valid, `getEntities` found them, and chunks were loaded up to radius chunks in the +x direction from the entity's chunk (`{}` 2 chunks, radius 4 four chunks, 6 six chunks). The radius range is 2~6, and 1 rejects the whole entity definition with `the input is outside of the accepted range [2, 6]`. The default is 2. `/tickingarea` is limited to 10.
 - `minecraft:despawn` only makes random despawning possible. Instant removal is `minecraft:instant_despawn`. There is a report that `despawn` through a group stopped working in some version and a report that it does not despawn with `/kill`.
 - An entity that disappears when the player leaves is `minecraft:transient` (removed when loaded again and it conflicts with persistent). An entity for wide areas disappears at about 70 blocks and there is no fix.
 
@@ -605,7 +605,7 @@ proj.shoot({ x: v.x * 1.5, y: v.y * 1.5, z: v.z * 1.5 });
 
 - If several add-ons each include a `player.json`, only one wins depending on pack order and they do not merge. Merge them by hand or make a combined pack. damage_sensor modifications conflict between add-ons.
 - A `queue_command` event in `player.json` fires on every hit and cannot tell the kind of attacker. Distinguish with the script `entityHurt`/`entityHitEntity`.
-- Player size `{conflict}`: there is an answer that `minecraft:scale` in a `player.json` group changes the player size, and a report that animation scale changes only the visible size while the `scale` component also changes collision but small scales have bugs. The hitbox cannot be changed without `player.json`. Use a group that changes the collision box by tag or property together with animation scale, and to make the player sit low use a mount with a low seat.
+- Player size: in a pack overriding `player.json`, adding a `minecraft:scale` 2.0 group by event grew the `getAABB()` half extents from x/z 0.3, y 0.9 to 0.6, 1.8, a 0.5 group gave 0.15, 0.45, and removing the group restored them `{measured}`(BDS 1.26.70.3 Linux, simulated player, 2026-12-10). `scale` in a `player.json` group also changes the collision box. The reports that animation scale changes only the visible size and that small scales are buggy were not measured `{unverified}`. The hitbox cannot be changed without `player.json`. Use a group that changes the collision box by tag or property together with animation scale, and to make the player sit low use a mount with a low seat.
 - A bug was reported that with `player.json` the hitbox becomes 1 block after respawn with about 50% probability, and a workaround was shared. There is a report that the fire resistance component cannot be removed. `{single report}`
 - Players have no target so `has_target`/`is_target` are useless, so use the script `entityHurt` instead. To block the death of a tagged player, put `fatal` + `has_tag` in the `player.json` damage_sensor. There are also patterns that change `player.json` components by held item or use an offhand `hasitem` command.
 - Movement restriction is `/inputpermission set <player> movement disabled` (or scripts). A simple forced animation is `/playanimation` or `Entity.playAnimation`.
@@ -641,7 +641,7 @@ proj.shoot({ x: v.x * 1.5, y: v.y * 1.5, z: v.z * 1.5 });
 
 - A hybrid approach is recommended. Rather than rewriting AI in scripts, control groups with entity file properties and let scripts drive the JSON AI by firing events and setting properties/tags.
 - Script custom components can be registered only on blocks and items. There is no `entity.target`, and estimating the target with raycasts is inaccurate. `entityBeforeHurt` was beta until 2026-03-07.
-- Interaction `{conflict}`: events of `minecraft:interact` must be defined in `events`. There is a 2026-11-12 report that `playerInteractWithEntityAfterEvent` did not fire on a custom entity, which disagrees with the explanation in section 9. If one entity has several interaction points, split them with a ray-box intersection check.
+- Interaction `{conflict}`: events of `minecraft:interact` must be defined in `events`. There is a 2026-11-12 report that `playerInteractWithEntityAfterEvent` did not fire on a custom entity, which disagrees with the explanation in section 9. On BDS 1.26.70.3 a simulated player's `interactWithEntity` ran the `minecraft:interact` event (feeding wheat to a cow and milking it with a bucket also succeeded), but the `playerInteractWithEntity` before/after events never fired in any case `{measured}`(2026-12-10). A simulated player cannot settle this report, so it stays `{conflict}`. If one entity has several interaction points, split them with a ray-box intersection check.
 - Script-driven combat animations use `hold_on_last_frame`, animations longer than the cooldown and combo frames, and go out of sync depending on ping. Cache `getPlayers()` results in a Map.
 - To show an animation to only some players, play a 0-scale or outline animation with `entity.playAnimation(name, { players: [...] })`.
 - Scripts cannot drive animation controllers directly. Use the `stopExpression`/controller option of `playAnimation` or the way (FMBE style) where a variable set by a script is read in pre-animation Molang. A method that worked was `player.inputInfo.getMovementVector()` + `stopExpression: "v.movement_x=...; return 0;"` + a random controller name per call to push variables into the attachable (the property method has about 1 tick of delay). The server `player.playAnimation` moves only third person. Vanilla first-person animations cannot be changed or triggered by scripts.
@@ -730,28 +730,32 @@ Comparing the default column of the 1.26.70.3 in-game docs (bedrock.dev dump) wi
 
 - `minecraft:collision_box`: the in-game docs say width 1.0, height 1.0 and MS Learn says 0.6, 1.8. An entity without the component and one with `{}` both gave `Entity.getAABB()` half extents of x/z 0.3, y 0.9, so the default is **0.6 x 1.8**. Giving only `{"width": 2}` fills height 1.8, and giving only `{"height": 3}` fills width 0.6 `{measured}`(BDS 1.26.70.3 Linux, 2026-12-09).
 - `can_be_stolen` of `minecraft:leashable`: the in-game docs' true is right (item above) `{measured}`.
-- The rest were not measured `{conflict}`. The MS Learn values keep float32 digits, so they look extracted from engine defaults, while the in-game docs column is hand-written text and may be stale `{inferred}`.
+- For the rest, engine defaults were read from the code of the release Windows client 1.26.70.03 `{code}`. Most match MS Learn, while `attack_range` of `fire_at_target`, `ignore_vibration` of `follow_owner` and `speed_multiplier` of `boostable` match the in-game docs. `post_teleport_distance` of `follow_owner` is -1, unlike either side. It looks like a sentinel handled separately, and the in-game docs' "stop_distance + 1" may be that handling `{inferred}`. Rows whose engine column is `?` could not be matched in the code `{conflict}`.
 
-| Component | Field | In-game docs | MS Learn |
-|---|---|---|---|
-| `minecraft:behavior.drop_item_for` | `cooldown` | `0.2` | `0.25` |
-| `minecraft:behavior.explore_outskirts` | `min_dist_from_target` | `2.2` | `2.25` |
-| `minecraft:behavior.fire_at_target` | `attack_range` | `[2, 16]` | `{min 0, max 0}` |
-| `minecraft:behavior.float_wander` | `surface_xz_dist / surface_y_dist` | `0 / 0` | `8 / 8` |
-| `minecraft:behavior.follow_mob` | `use_home_position_restriction` | `true` | `false` |
-| `minecraft:behavior.follow_owner` | `ignore_vibration` | `true` | `false` |
-| `minecraft:behavior.follow_owner` | `post_teleport_distance` | `stop_distance + 1` | `3` |
-| `minecraft:behavior.move_to_village` | `cooldown_time / goal_radius` | `0.0 / 0.5` | `8 / 1.5` |
-| `minecraft:behavior.stroll_towards_village` | `cooldown_time / goal_radius / start_chance` | `0.0 / 0.5 / 0.1` | `8 / 1.5 / 1` |
-| `minecraft:behavior.offer_flower` | `chance_to_start` | `0.00` | `0.000125` |
-| `minecraft:behavior.play` | `chance_to_start` | `0.00` | `0.0025` |
-| `minecraft:behavior.pickup_items` | `max_dist` | `0.0` | `1` |
-| `minecraft:behavior.share_items` | `max_dist` | `0.0` | `1` |
-| `minecraft:behavior.random_look_around` | `look_time` | `[2, 4]` | `{min 20, max 40}` |
-| `minecraft:behavior.random_look_around(_and_sit)` | `min/max_angle_of_view_horizontal` | `-30 / 30` | `-180 / 180` |
-| `minecraft:behavior.ranged_attack` | `attack_interval` | `0` | `{min -1, max -1}` |
-| `minecraft:behavior.roll` | `probability` | `[1.0]` | `0.02` |
-| `minecraft:boostable` | `speed_multiplier` | `1.35` | `1` |
-| `minecraft:looked_at` | `set_target` | `once_and_stop_scanning` | `false` |
+| Component | Field | In-game docs | MS Learn | Engine (1.26.70.03 code) |
+|---|---|---|---|---|
+| `minecraft:behavior.drop_item_for` | `cooldown` | `0.2` | `0.25` | 0.25 |
+| `minecraft:behavior.explore_outskirts` | `min_dist_from_target` | `2.2` | `2.25` | 2.25 |
+| `minecraft:behavior.fire_at_target` | `attack_range` | `[2, 16]` | `{min 0, max 0}` | 2 ~ 16 (passed at registration; that it is the default is inferred) |
+| `minecraft:behavior.float_wander` | `surface_xz_dist / surface_y_dist` | `0 / 0` | `8 / 8` | 8 / 8 |
+| `minecraft:behavior.follow_mob` | `use_home_position_restriction` | `true` | `false` | false (inferred from key order) |
+| `minecraft:behavior.follow_owner` | `ignore_vibration` | `true` | `false` | true |
+| `minecraft:behavior.follow_owner` | `post_teleport_distance` | `stop_distance + 1` | `3` | -1 |
+| `minecraft:behavior.move_to_village` | `cooldown_time / goal_radius` | `0.0 / 0.5` | `8 / 1.5` | ? |
+| `minecraft:behavior.stroll_towards_village` | `cooldown_time / goal_radius / start_chance` | `0.0 / 0.5 / 0.1` | `8 / 1.5 / 1` | ? |
+| `minecraft:behavior.offer_flower` | `chance_to_start` | `0.00` | `0.000125` | 0.000125 |
+| `minecraft:behavior.play` | `chance_to_start` | `0.00` | `0.0025` | 0.0025 |
+| `minecraft:behavior.pickup_items` | `max_dist` | `0.0` | `1` | 1.0 |
+| `minecraft:behavior.share_items` | `max_dist` | `0.0` | `1` | 1.0 |
+| `minecraft:behavior.random_look_around` | `look_time` | `[2, 4]` | `{min 20, max 40}` | 20 / 40 (see below) |
+| `minecraft:behavior.random_look_around(_and_sit)` | `min/max_angle_of_view_horizontal` | `-30 / 30` | `-180 / 180` | -180 / 180 |
+| `minecraft:behavior.ranged_attack` | `attack_interval` | `0` | `{min -1, max -1}` | ? |
+| `minecraft:behavior.roll` | `probability` | `[1.0]` | `0.02` | 0.02 |
+| `minecraft:boostable` | `speed_multiplier` | `1.35` | `1` | 1.35 (`duration` 3.0) |
+| `minecraft:looked_at` | `set_target` | `once_and_stop_scanning` | `false` | ? |
+
+- `look_time` of `random_look_around`: the shared goal parser reads `look_time` (2, 4 if absent) and then writes `min_look_time` and `max_look_time` into the same two members with defaults 20 and 40. By the code, giving `look_time` has no effect and only `min/max_look_time` matter `{code}`. Not measured in game.
+- `set_target` of `looked_at` is 0 for `never` and 1 for `once_and_stop_scanning`; an old boolean value is upgraded with true becoming `once_and_stop_scanning` and false becoming `never` `{code}`. The value left when the key is absent was not found.
+- Raw data: bedrock-json-ui-research branch `research/remaining-audit-2670`, `audit/results-reverse-2670.md`, section "엔티티 컴포넌트 엔진 기본값".
 
   - bedrock-dot-dev-docs
