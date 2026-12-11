@@ -164,7 +164,7 @@
 대화 파일(`minecraft:npc_dialogue` 의 `scenes`)을 읽을 때 장면의 버튼 수가 6보다 크면 `JSON: %s.json has an error: \n %s%i%s` 를 `Only a maximum number of `, 6, ` buttons are currently supported. Skipping scene...` 로 채워 남기고 그 장면만 건너뛴다. 같은 함수가 `scene_tag`, `text`, `name` 이 없는 장면과 버튼 오류도 각각의 메시지로 건너뛴다.
 
 ## 남은 것
-- `force_render_below`, `screen_draws_last`, `render_game_behind`, `close_on_player_hurt` 등 화면 플래그(14 NB-615)를 장면 스택이 어떻게 쓰는지 찾지 못했다. 가상 함수 오프셋으로 찾으면 후보가 200개가 넘어 좁히지 못했다. 규칙 HOST-25, HOST-36, HOST-44 는 그대로 두었다.
+- 장면 스택이 `force_render_below`, `screen_draws_last`, `render_game_behind`, `render_only_when_topmost`를 쓰는 루프는 23 문서 NB-960 부터 NB-963에 있다. `close_on_player_hurt`를 쓰는 곳은 찾지 못했다.
 - 규칙 HOST-12 의 `_setCurrentStep`, `_setPercentage` assert 문자열은 1.26.70.3 실행 파일에 없다. 릴리스 빌드에서 그 검사가 어떻게 드러나는지 읽지 않았다.
 - 규칙 HOST-52 의 엔티티 컨테이너 열기 판정(`restrict_to_owner` 등)은 1.26.70.3 에서 다시 찾지 못했다. 이 문자열을 쓰는 곳은 컴포넌트 문서 등록 함수 둘뿐이었다.
 - 규칙 HOST-45 의 "같은 글자 줄은 합쳐지고 15줄까지" 는 사이드바 줄 목록을 채우는 쪽을 읽지 않아 확인하지 못했다.
