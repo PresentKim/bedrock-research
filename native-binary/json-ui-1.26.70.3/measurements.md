@@ -96,6 +96,23 @@ Unknown properties found in def[fade_activated] from namespace[jui70_animdef]
 - Unknown property [activated]
 ```
 
+## 클립, 정렬, 색 jui70-e (2026-12-11)
+
+`23-render-core.md` 의 그리기 둘째 키트. 9건 중 7건이 코드 예상과 맞았다. 열은 루트 왼쪽에서 센 화면 픽셀이다.
+
+| 사례 | 구성 | 코드 예상 | 결과 | 판정 |
+| --- | --- | --- | --- | --- |
+| e1 a | clips_children, offset 10.2, 폭 33.3 | 41..173 (스텐실, 실수 가장자리) | 40..172 | 다름. 기본 클립도 버림한 것과 같은 열이 나왔다 |
+| e1 b | 같은 것, 안쪽에 enable_scissor_test | 40..172 | 40..172 | 맞음 (NB-662) |
+| e2 | image color 네 번째 값 0, 그리고 alpha 0.5 | 불투명 빨강, 반투명 빨강 | 같음 | 맞음 (NB-984) |
+| e3 | label color 네 번째 값 0 | 흰색 불투명 | 같음 | 맞음 (NB-983) |
+| e4 | `AAAA` 폭 100, right | 잉크 304..395 | 304..395 | 맞음 (NB-981, NB-982) |
+| e5 | `AAA` 폭 101, center | 잉크 시작 166 | 166 | 맞음 (NB-981) |
+| e6 | gradient 와 image, offset 10.3, 폭 20.3 | gradient 41..121, image 41..122 | 같음 | 맞음 (NB-979) |
+| e7 | nineslice image 와 보통 image | nineslice 41..121, 보통 41..122 | 둘 다 41..122 | 다름. nineslice 조각도 픽셀 맞춤을 탄다 |
+| e8 | 빨강 (1, 0.2, 0.2) grayscale | 회색 112 | 112 | 맞음 (NB-986) |
+| e9 | `enabled: false`, locked_color 빨강, locked_alpha 0.5 | 반투명 빨강 | (127, 25, 25) | 맞음. `enabled: false` 만으로 잠긴 색이 쓰인다 (NB-983) |
+
 ## 측정기, 글꼴 별칭, 수 값 jui70-t3c (2026-12-11)
 
 `12-text.md` 의 kit T3c. 10건 중 9건이 코드 예상과 맞았다.
