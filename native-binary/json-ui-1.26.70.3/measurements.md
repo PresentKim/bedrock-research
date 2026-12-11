@@ -9,6 +9,38 @@
 - 컨트롤 크기와 위치는 게임 안 컨트롤 트리(`ui_tree`)의 사각형으로 읽는다. 아래 px 값은 GUI px다.
 - 콘텐츠 로그 파일은 약 4 KB 단위로 버퍼에 모였다가 기록된다. 게임을 강제 종료하면 기록되지 않은 줄이 사라지므로, 창을 정상 종료한 뒤 파일을 읽는다.
 
+## 레시피와 디버그 jui70-kd (2026-12-12)
+
+kit 은 `golden-measure/cases/kd-1.mjs` .. `kd-4.mjs`, 사례별 예상은 같은 이름의 `.expect.md` 다. 25건 가운데 23건이 맞고, 1건은 처음 예상과 달라 일부만 설명했고, 1건은 kit 잘못으로 판정하지 못했다. kd-1 과 kd-2 는 UI 로그 줄이 없었다.
+
+| 사례 | 코드 예상 (NB) | 결과 | 판정 |
+| --- | --- | --- | --- |
+| kd-pat03-source | `source_control_name` 으로 크기 0 소스의 bag 을 읽어 초록 표시, 빨강 숨김, 라벨 `src ok` (NB-102, 103, 145) | 같음 | 맞음 |
+| kd-pat05-cut | `ab`, 다시 분류로 빈 글, `Hello`, `'%.3s' * '가나'` 는 `가` 폭 7, `'xaaxaax' - 'aa'` 는 `xxx` (NB-734, 735, 737) | 같음 (빈 라벨 폭 0, `가` 28 px = 7) | 맞음 |
+| kd-pat06-bits | 2의 거듭제곱 spacer 와 숨은 자식 0, 표시 y 18 과 12 (NB-333, 504, 507) | y 18, 12 | 맞음 |
+| kd-pat11-pick | `$v > 'a'` 로 텍스처는 이미지만, 5 는 아이템 쪽만, pick0 문자열은 x25 (NB-731, 732) | 같음 | 맞음 |
+| kd-pat11-runtime | `('%.9s' * #v) = 'textures/'` 는 경로에서 보이고 `'12'` 에서 숨음 (NB-735) | 같음 | 맞음 |
+| kd-pat12-default | 변수를 안 준 버튼은 기본값 거짓, 준 버튼과 바깥에서 준 버튼은 툴팁 (NB-230, 231) | 같음 | 맞음 |
+| kd-pat13-row | 높이 0 그림 패널과 숨은 sizer 로 둘째 항목이 같은 줄 x30, 셋째는 y10 (NB-333, 504, 507) | 같음 | 맞음 (배치만. hover 는 HUD 에서 잴 수 없음) |
+| kd-pat14-expr | `'%.8s'` 비교와 `(#v - 0) = 12` 는 보이고, 바로 `= 12` 는 숨음 (NB-732, 735, 737) | 같음 | 맞음 |
+| kd-pat08-title | `hud_title_text_factory` 에 exclusive 요청, 두 번째 title 뒤에도 자식 1개 (NB-762, 761, 850) | title-1 자식 1개 `kdA`, title-2 자식 1개 `kdB` (애니메이션이 처음부터 다시) | 맞음 |
+| kd-pat09-chat | 같은 이름 팩토리마다 요청, `max_children_size` 3, `kd:` 로 시작하는 줄만 보임 (NB-761, 762) | 자식 3개, 세 줄 모두 보이고 글이 빔 | 처음 예상과 다름, 다시 읽어 일부 설명함 (NB-453). 개수 한도는 맞다. 1.26.70.3 에는 `#chat_text`, `chat_text_grid` 가 문자열로도 해시로도 없고 채팅 요청은 줄 글을 `#text` 키로 싣는다. 글이 빈 것은 이것으로 설명되나, 줄이 숨지 않은 까닭은 코드로 확인하지 못했다 |
+| kd-dbg08-ext | `_ui_defs` 경로의 확장자를 보지 않아 `.txt` 와 확장자 없는 파일도 읽힘 (NB-699) | 둘 다 보임 | 맞음 |
+| kd-dbg09-orphan | 참조하지 않은 최상위 정의는 화면에 생기지 않음 (NB-206, 847) | cyan 만 보임 | 맞음 |
+| kd-dbg15-version | `format_version`, `min_engine_version` 을 읽지 않고 로그도 없음 (NB-891) | 보이고, 관련 로그 없음 | 맞음 |
+| kd-dbg32-path | 다른 경로의 `modifications` 는 적용되지 않고 `Unknown property [modifications]` (NB-880, 210) | 회색만, 로그 그대로 | 맞음 |
+| kd-dbg32-comma | 따옴표 안의 주석 모양과 쉼표는 글로 남음 | `Hello/*x*/, world` | 맞음 |
+| kd-dbg24-clip | `clip_direction` 잘못된 값은 자르지 않음 (NB-571) | 컨트롤이 생기지 않음, `Type not specified ... control: 0` | 판정 못 함. kit 이 자식을 `kids()` 로 두 번 감싸 이름 없는 정의가 되었다. kd-3.mjs 를 고쳤고 다시 재야 한다 |
+| kd-dbg24-font | 모르는 `font_size` 는 normal (NB-550) | `huge` 24x10, `large` 48x20 | 맞음 |
+| kd-dbg24-anchor | `left`, `top`, `center_middle` 은 모르는 값이라 가운데, 상자마다 로그 2줄 (NB-307) | 세 상자 모두 (25,8), `unrecognized anchor` 6줄 | 맞음 |
+| kd-dbg30-literals | `0.01` 은 0, `2.5` 는 2 같은 strtol 분류와 `1e-2` 의 토큰 나눔 (NB-721, 724, 727) | `n0`, `n4`, `n-13`, `n7`, `ntrue`, `ctrue` | 맞음 |
+| kd-dbg25-vanilla | `fill%` 폭 0, `["100%, 100%"]` 은 100%, 닫히지 않은 괄호 `ignored`, 빈 `max_size` 는 제한 없음 (NB-451) | 같음, 로그 없음 | 맞음 |
+| kd-dbg34-bind | 바인딩 파싱 문구 6가지 (NB-892, 440) | 모두 나옴 (`Must define a binding name!` 뒤에 `Data bindings must have at least one property to bind!`) | 맞음 |
+| kd-dbg34-factory | `The factory name should not be empty!`, `factory_variables should all be strings ...` | 둘 다 나옴 | 맞음 |
+| kd-dbg34-misc | `anims ['nope']` 는 `Invalid anim reference!`, 객체 `images` 는 `Must define 'images' as an array!` | 둘 다 나옴. anim 은 `Invalid anim reference!` 2줄과 `UI control reference not found: 'nope'` 1줄 | 맞음. `@` 검사와 이름 찾기 실패가 각각 문구를 낸다 (09 문서 `anims` 항목) |
+| kd-dbg34-type | label `text` 12 는 `expected a string.`, `property_bag []` 는 `expected an object.` | 둘 다 나옴, 라벨 폭 0 | 맞음 |
+| kd-dbg34-silent | `clips_children "true"` 는 경고 없이 기본값 거짓 | 문자열 쪽 40 폭(자르지 않음), bool 쪽 20 폭, 로그 없음 | 맞음 |
+
 ## 식과 % 토큰 jui70-exp (2026-12-11)
 
 코드에서 계산한 예상과 비교했다. 게임 언어는 ko_KR 이다. 13건 모두 코드로 설명된다 (range 2 는 처음 예상이 NB-737 을 빠뜨렸다).
