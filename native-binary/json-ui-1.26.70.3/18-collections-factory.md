@@ -181,6 +181,8 @@ NB-763 은 호스트의 실제 보이기 비트가 꺼져 있으면 길이를 0�
 - 이 경로 어디에도 컨트롤 종류 검사가 없다. image 파서(0x145e61050)가 만드는 정의 객체는 uv 애니메이션용 두 개뿐이고 `collection_index` 와 관계가 없다.
 - 속성 읽기는 자기 정의 다음 @ 바탕 정의를 보므로, 최상위 정의에 적은 `collection_index` 도 그 정의를 바탕으로 쓰는 컨트롤이 컬렉션 이름을 가진 부모 바로 아래에 있으면 읽힌다. 컬렉션 부모가 없는 자리(화면 루트, 일반 패널 아래)에서는 읽지 않으므로 03 문서 NB-216 경로로 `Unknown property [collection_index]` 가 남는다.
 - bedrock-core 기록(`jsonui-container-facts.md`)은 "최상위 정의에서 거부", "image 는 어디서든 거부", "label 은 받고 아무 일도 하지 않음" 이라고만 적었고 부모 구성을 적지 않았다. 코드로는 image 만 거부하는 경로가 없다. 그 측정의 image 가 컬렉션 이름을 가진 부모의 직속 자식이 아니었을 가능성이 가장 단순한 설명이다(추론). 아래 실측 제안 C5 로 가른다.
+- 실측 jui70-k2(c-colidx-image)에서 image 와 panel 모두 `collection_index` 1 을 읽었고(초록 둘 다 보임), 콘텐츠 로그 파일에는 일반 panel 아래의 `ci_out` 에 대해서만 `Unknown properties found in def[ci_out]` 과 `- Unknown property [collection_index]` 가 남았다. 이 항목은 여러 줄 한 건이고 첫 줄은 부모 경로(`... | c_colidx_image | plain |`)와 구분선뿐이라(10 문서 NB-444), 첫 줄만 모으는 측정 하네스의 요약에는 경고 이름이 보이지 않았다.
+- 같은 kit 의 `ci_pan` 이 ui_tree 에서 `unpositioned` 인 것은 컬렉션과 관계없다. 그리는 것도 그리는 자손도 없는 panel 이라 절대 위치를 계산하지 않은 상태다(15 문서 NB-660).
 
 ## NB-907 정수가 아닌 #collection_length 는 셀 하나를 만든다
 - 함수: 0x145e9fd70 (해시 0xd2db8f87 분기), 0x140dd2180, 0x140dd2410
@@ -209,13 +211,14 @@ NB-763 은 호스트의 실제 보이기 비트가 꺼져 있으면 길이를 0�
 - 0x146765480 이 `hud_title_text_factory` 에 `exclusive` 요청을 보내는 것은 타이틀 대기열(+0xed0, 수 +0xee0)에 항목이 있을 때뿐이다. 그때 대기 항목을 +0xfb8 부터의 현재 상태(제목 +0xfd8, 부제목 +0x1000, 시간 +0x1048, +0x104c, +0x1050)로 옮기고 `$title_text`, `$subtitle_text` 를 실은 요청을 만든다.
 - 그래서 부제목만 바뀌고 대기열에 새 타이틀이 없으면 컨트롤은 새로 만들어지지 않고, 이미 있는 컨트롤의 `#hud_subtitle_text_string` 바인딩이 다음 평가에서 새 값을 받는다. 그 바인딩이 언제 다시 평가되는지는 조건에 따른다(06 문서 NB-149).
 
-## NB-942 label 의 `##` 글도 bag 키로 읽는다
-- 함수: 0x145e6f7f0 (label 파서, `text` 저장), 0x145e28750 (그릴 글 얻기), 0x1408ba700 (bag 문자열 읽기, 12 문서 NB-936)
-- 확신도: 높음
+## NB-942 label 의 `##` 로 시작하는 글은 bag 을 읽지 않고 그대로 그린다
+- 함수: 0x145e6f7f0 (label 파서, `text` 저장), 0x145e25950 (label 갱신, 그릴 글 +0x200 만들기), 0x1408ba700 (bag 문자열 읽기, 12 문서 NB-936), 0x145e28750 (다른 컴포넌트가 연결된 label 의 글을 읽는 getter)
+- 확신도: 높음. 분기를 읽었고 실측 jui70-k2 의 t-dhash 와 맞는다.
 
-- 파서는 `text` 를 문자열로 읽어 label +0x148 에 그대로 넣는다. `#` 를 벗기거나 `##` 를 따로 다루는 분기가 없다.
-- 그릴 때 0x145e28750 은 +0x148 이 `#` 로 시작하면 글 전체를 키로 자기 property bag 을 읽는다. `"##abc"` 는 키 `##abc` 를 찾는다. 그런 키에 문자열이 없으면 빈 글이다. `#` 로 시작하지 않을 때만 글자를 그대로 쓴다.
-- 그래서 1.26.70.3 에는 `##` 로 `#` 를 글자로 내는 길이 없다. `#` 로 시작하는 글을 그리려면 `§r#abc` 처럼 앞에 다른 글자를 둔다. Cinnabar 재구성의 `##` 리터럴 규칙(CN-38)은 이 빌드의 코드와 다르다.
+- 파서는 `text` 를 문자열로 읽어 label +0x148 에 그대로 넣는다. `#` 를 벗기는 분기는 없다.
+- 그릴 글(+0x200)은 갱신 함수 0x145e25950 이 만든다. 글 길이가 2 이상이고 첫 두 글자가 `##` 이면 bag 을 보지 않고 글 전체를 그대로 옮긴다. 두 `#` 가 모두 남는다(`##abc` 는 `##abc`). 그 밖에 첫 글자가 `#` 이면(`#` 한 글자 포함) 글 전체를 키로 자기 property bag 의 문자열을 읽고, 없으면 빈 글이다. `#` 로 시작하지 않으면 그대로 옮긴다.
+- 그래서 `##abc` 는 property_bag 에 `"##abc": "ok"` 가 있어도 `##abc` 를 그린다. `#` 하나로 시작하는 글을 그리는 이스케이프는 없고, `§r#abc` 처럼 앞에 다른 글자를 두면 `#abc` 가 그려진다.
+- 0x145e28750 은 이 `##` 분기 없이 `#` 로 시작하면 bag 을 읽는다. 부르는 곳은 0x145e2b520, 0x145e2b8e0 두 곳이고, 둘 다 컴포넌트 +0xa8 이 가리키는 label 의 글을 읽는다. +0xa8 은 입력창의 `text_control` 자리(22 문서 NB-922)이므로 입력창이 자기 label 의 글을 읽는 쪽으로 보인다(중간). 그릴 글은 이 함수를 거치지 않는다. 12 문서 NB-936 과 22 문서 NB-922 는 label 이 그릴 때 0x145e28750 을 쓴다고 적었는데, 그릴 글을 만드는 함수는 0x145e25950 이다. 단일 `#` 글에서 bag 의 문자열만 쓰는 결론은 두 함수가 같은 0x1408ba700 을 쓰므로 그대로다.
 
 ## NB-943 칸 아이템 바인딩의 값 종류: #inventory_stack_count, #item_custom_color
 - 함수: 0x14166c9f0 (컨테이너 화면 컬렉션 바인딩 등록), 0x1416a39c0 (`#inventory_stack_count`, 문자열 등록 함수 0x146415c30), 0x1416a3df0 (`#item_custom_color`, 정수 등록 함수 0x146416890), 0x14676ad10 (HUD 쪽 같은 두 이름)
@@ -237,7 +240,7 @@ NB-763 은 호스트의 실제 보이기 비트가 꺼져 있으면 길이를 0�
 - modal 폼 버튼 처리기(0x1466227d0)는 인자 값이 0 이면 true, 5 가 아닌 다른 값이면 false 를 보낸다. 인자와 버튼의 대응은 확인하지 않았다. 닫을 때 응답이 아직 없으면 custom_form 의 특정 조건(폼 JSON +0xe9, 컨트롤러 +0xd88)에서는 지금 값 배열을, 그 밖에는 취소(0x142e1f880, 이유 0)를 보낸다.
 
 ## 실측 제안
-- K1 `##` 글(NB-942): 아래 kit-col-a 의 `t-dhash`. 코드대로면 `##abc` label 은 빈 글, property_bag 에 `"##abc": "ok"` 를 둔 label 은 `ok`, `§r#abc` label 은 `#abc` 를 그린다.
+- K1 `##` 글(NB-942): 아래 kit 의 `t-dhash`. 실측 jui70-k2 에서 `##abc`, `##abc`, `#abc` 가 그려졌고 0x145e25950 의 `##` 분기와 맞는다.
 - K2 삽입 트리의 바인딩 변수(NB-940): `modifications` 로 바닐라 화면에 넣은 패널 안에서 `"$src": "#hover_text"` 를 정의에 두고 view 바인딩 `source_property_name: "$src"`, `"$src2": "hover_text"` 로 `source_property_name: "$src2"` 를 함께 둔다. 코드대로면 첫째는 값이 오고 둘째만 `Must define a source property name in the binding!` 을 낸다.
 - K3 `option_index`(NB-944): `ActionFormData` 에 label, button, label, button 순서로 보내고 둘째 버튼을 누른다. 응답 `selection` 은 1, 그 칸의 `#collection_index` 는 3 이다. label 칸에 버튼 매핑이 있는 셀을 눌러 응답이 오지 않는지(취소도 아닌지)도 본다.
 - K4 custom_form null(NB-944): `ModalFormData` 에 label, toggle, header, slider 를 보내고 제출한다. 응답은 `[null, false, null, 슬라이더 값]` 이다.

@@ -11,6 +11,8 @@ CRT 가져오기 확인: 0x1500cc3b0 은 `floorf`, 0x1500cc220 은 `ceilf` 로 �
 - 컨트롤 +0x10, +0x14 는 절대 위치(GUI 좌표) 캐시다. 컨트롤 +0x18 의 비트 0x01 이 켜져 있으면 다시 계산한다.
 - 계산: 부모(+0x88)가 있으면 부모의 절대 위치를 먼저 갱신해 읽고, 자기 상대 위치(+0x40, +0x44, 해결기가 쓴 값, 11 문서 NB-509)를 더한다. 부모가 없으면 상대 위치가 그대로 절대 위치다. 계산 뒤 비트 0x01 을 끈다.
 - float 덧셈만 있고 반올림, 정수 변환은 없다. 그래서 GUI 좌표의 소수는 그리기 직전까지 그대로 남는다.
+- 이 캐시는 위치를 물을 때 채워진다. 0x145e408f0 을 직접 부르는 곳은 173 곳이고, 이 함수 안에서도 부모는 비트 0x01 이 켜져 있을 때만 다시 계산한다. 새 컨트롤은 플래그 0x6d 로 시작하므로(18 문서 NB-905) 비트 0x01 이 켜진 채 만들어진다. 그리기, 입력 판정처럼 자기 위치를 묻는 일이 없고 그런 자손도 없는 컨트롤(그리는 자식이 없는 panel)은 레이아웃이 끝나 상대 위치와 크기(+0x48)가 정해져도 이 비트가 켜진 채 남는다고 본다(중간, 173 곳을 모두 읽지는 않았다).
+- bedrock MCP 의 ui_tree 는 이 비트가 켜져 있거나 위치, 크기가 유한하지 않으면 `unpositioned` 로 적는다(Conduit `readControlNode`, `positionDirty = 1`). 그래서 `unpositioned` 는 해결기가 풀지 못했다는 뜻이 아니고, 그 컨트롤의 크기는 이 표시로 읽을 수 없다. 실측 jui70-k2 의 `lay54_empty`, 그 안의 `list`, `ci_pan` 이 모두 그리는 자손이 없는 panel 이다. 레이아웃을 다시 할 때 비트를 다시 켜는 함수는 찾지 않았다.
 
 ## NB-661 이미지 그리기: 왼쪽 위는 물리 픽셀로 버림, 크기는 물리 픽셀로 올림
 - 함수: 0x1461f5a70 (UI 렌더 컨텍스트의 이미지 그리기, vtable 0x150508d60), 0x1461fa660 (위치 맞춤, vtable 0x150508e58), 0x1461fa540 (크기 맞춤, vtable 0x150508e50), 0x141c18b70 (배율 읽기), 0x145e7ea00 (이 그리기를 부르는 UI 렌더러 예)
@@ -348,7 +350,7 @@ P12. orientation none 과 use_priority (NB-670)
 - P18. 크기 상한과 템플릿 grid (NB-948): `grid_dimensions [1, 120]`, 템플릿 10x300 image, grid size 없음. 클램프가 있으면 grid 높이 32767, 10 번 셀 Y = 10 x 32767 / 120 = 2730.6. 없으면 36000, Y 3000. `[1, 100]`(30000)은 두 경우 모두 Y 3000 이다.
 - P19. 휠 한 칸 (NB-945): `scroll_speed` 를 15 와 30 으로 둔 scroll_view 두 개를 한 화면에 두고, 30 쪽을 먼저 휠로 한 칸 내린 뒤 15 쪽을 한 칸 내린다. 코드대로면 정적 값 때문에 두 번째도 첫 번째와 같은 거리를 움직인다. 화면을 다시 열어도(프로세스를 끄기 전까지) 그 값이 남는다.
 - P20. 빈 스크롤 영역과 아래 버튼 (NB-946): 화면 전체를 덮는 빈 `common.scrolling_panel` 아래에 버튼을 두고 누른다. 눌리지 않으면 반환값 1 이 가져감이라는 읽기와 맞다.
-- 아래 kit 의 `lay51-cycle` 은 NB-949 대로면 콘텐츠 로그에 unsolvable 줄이 생기고 `c1`, `c2` 가 풀리지 않는다(값 0 이 남는지 본다). `lay51-panel` 은 두 열 높이가 10 이고 panel 높이도 10 이다. `lay54-empty` 는 높이 8, `lay54-two` 는 28 이다(08 문서 NB-304, NB-671).
+- 아래 kit 의 `lay51-cycle` 은 NB-949 대로면 콘텐츠 로그에 unsolvable 줄이 생기고 `c1`, `c2` 가 풀리지 않는다(값 0 이 남는지 본다). `lay51-panel` 은 두 열 높이가 10 이고 panel 높이도 10 이다. `lay54-empty` 는 높이 8, `lay54-two` 는 28 이다(08 문서 NB-304, NB-671). 실측 jui70-k2 에서 `lay54-two` 는 28 이었고, `lay54-empty` 는 그리는 자손이 없어 `unpositioned` 로 나와 높이를 읽지 못했다(NB-660). 다시 잴 때는 아래 `lay54-empty-img` 처럼 `list` 를 image 로 바꾼다. image 는 자기를 그리므로 위치가 계산되고, `%c` 변환은 종류와 상관없으므로 높이 8 이 나와야 한다.
 
 ```js
 const C = { r: [1, 0.2, 0.2], g: [0.2, 1, 0.2], b: [0.3, 0.5, 1] };
@@ -361,6 +363,7 @@ export const cases = [
   { id: 'lay51-cycle', root: panel(200, 40, [{ row: stack('horizontal', [{ c1: stack('vertical', [{ a: box('r', [20, 10]) }]) }, { c2: stack('vertical', [{ b: box('g', [20, 10]) }]) }], { size: ['default', 20] }) }]) },
   { id: 'lay51-panel', root: panel(200, 40, [{ row: panel('100%', '100%cm', [{ c1: stack('vertical', [{ a: box('r', [40, 10]) }], { size: [40, '100%c'] }) }, { c2: stack('vertical', [{ b: box('g', [40, 10]) }], { size: [40, '100%c'], anchor_from: 'top_right', anchor_to: 'top_right' }) }], TL) }]) },
   { id: 'lay54-empty', root: panel(200, 40, [{ list: panel(100, '100%c + 8px', [], TL) }]) },
+  { id: 'lay54-empty-img', root: panel(200, 40, [{ list: box('b', [100, '100%c + 8px'], { controls: [] }) }]) },
   { id: 'lay54-two', root: panel(200, 40, [{ list: panel(100, '100%c + 8px', [{ a: box('r', [100, 10]) }, { b: box('g', [100, 10], { offset: [0, 10] }) }], TL) }]) },
 ];
 ```
