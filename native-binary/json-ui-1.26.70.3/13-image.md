@@ -1,0 +1,431 @@
+# 13. image 컨트롤이 속성을 픽셀로 바꾸는 방법
+
+Windows 1.26.70.3 `Minecraft.Windows.exe` 정적 분석 결과다. image 컴포넌트의 파싱(0x145e61050), 그리기(0x145e1efc0), 텍스처 옆 `.json` 읽기, 재질 선택, gradient 렌더러를 다룬다. 속성 형식 대부분은 09 문서 NB-412에 있고, 여기서는 그 값이 화면에 어떻게 쓰이는지를 적는다.
+
+용어:
+- UI 단위: 컨트롤 크기와 위치의 단위(GUI px). 화면 픽셀은 GUI 배율을 곱한 값이다.
+- 텍스처 px: 실제로 읽힌 이미지 파일의 픽셀.
+- 컴포넌트 필드 오프셋은 image 컴포넌트(크기 0x208, 생성 0x145e1e980) 기준이다.
+
+## NB-560 image 컴포넌트 필드와 기본값
+
+- 함수: 0x145e1e980 (생성), 0x145e61050 (파싱)
+- 확신도: 높음. 생성자 초기값과 파서가 쓰는 오프셋을 직접 맞췄다.
+
+| 필드 | 속성 | 기본값 |
+| --- | --- | --- |
+| +0x20, +0x28 | texture_file_system 번호, texture 경로 | 0 (InUserPackage), "" |
+| +0x194 | uv | (0, 0) |
+| +0x19c | uv_size | (0, 0) |
+| +0x1a4 | color (r, g, b, a) | (1, 1, 1, 1) |
+| +0x1b4 | nineslice_size (왼, 위, 오른, 아래) | 모두 0 |
+| +0x1c4 | clip_direction 번호 | 0 (자르지 않음) |
+| +0x1c8 | tiled_scale | (1, 1) |
+| +0x1d8 | tiled 번호 | 0 |
+| +0x1dc | clip_ratio | 1.0 |
+| +0x1e0 비트 0 | clip_pixelperfect | 켬 |
+| +0x1e0 비트 1 | nineslice 값이 하나라도 0이 아님 (파서가 계산) | 끔 |
+| +0x1e0 비트 2 | pixel_perfect | 켬 |
+| +0x1e0 비트 3 | keep_ratio | 켬 |
+| +0x1e0 비트 4 | fill | 끔 |
+| +0x1e0 비트 5 | grayscale | 끔 |
+| +0x1e0 비트 6 | bilinear | 끔 |
+| +0x1e1 비트 0 | force_texture_reload | 끔 |
+| +0x1e1 비트 1 | 텍스처를 다시 읽어야 함 (내부) | 켬 |
+| +0x1e1 비트 2 | allow_debug_missing_texture | 켬 |
+| +0x1e1 비트 3 | color_corrected | 끔 |
+| +0x10 | default_size_scales_to_ratio | 끔 |
+| +0x190 | 재질 번호 (NB-575) | 1 |
+| +0x1e8 | zip_folder | "" |
+
+09 문서 NB-412에서 정하지 못한 값: `tiled_scale` 기본은 (1, 1), `clip_ratio` 기본은 1.0, `clip_direction`의 `center`는 5번이다(NB-571).
+
+파서가 애니메이션(`"@이름"` 문자열 또는 `anim_type` 객체)을 받는 키는 `uv`와 `color`, 그리고 `clip_ratio`(0x145e5e230)다. `uv_size`는 이 파서 안에서 애니메이션 분기가 없고 2개 수 배열만 읽는다. `uv_size`와 `tiled_scale`은 배열일 때 0번, 1번 원소를 수로 읽고, 배열이 아니면 기본값을 둔다. 숫자 하나(`"uv_size": 16`)는 기본값 (0, 0)이 된다.
+
+## NB-561 texture 문자열과 파일 시스템
+
+- 함수: 0x140db6100 (texture 읽기), 0x140fed830 (파일 시스템 이름), 0x140fe3aa0 (리소스 위치 생성), 0x145e22a30 (텍스처 설정)
+- 확신도: 높음
+
+- `texture`는 문자열로 읽는다. 문자열이 아니면 "" 이다.
+- 경로가 1024바이트 이상이면 빈 경로가 된다(1024바이트 버퍼에 들어갈 때만 복사).
+- 리소스 위치를 만들 때 경로를 바꾸지 않는다. 소문자 변환, `textures/` 접두어 추가, 확장자 제거, 구분자 변환이 없다. 경로 문자열의 FNV-1a 64 해시와 파일 시스템 번호를 함께 키로 쓴다.
+- `texture_file_system` 이름과 번호(대소문자 구분 정확 일치). 빈 문자열이면 InUserPackage(0)다. 표에 없는 이름은 12번(이름 없음)이 된다.
+
+| 이름 | 번호 |
+| --- | --- |
+| InUserPackage | 0 |
+| InAppPackage | 1 |
+| RawPath | 2 |
+| RawPersistent | 3 |
+| InSettingDir | 4 |
+| InExternalDir | 5 |
+| InServerPackage | 6 |
+| InDataDir | 7 |
+| InUserDir | 8 |
+| InWorldDir | 9 |
+| StoreCache | 10 |
+| MaterialsDir | 11 |
+
+- 텍스처 설정 함수는 경로와 파일 시스템이 이전과 같으면 아무것도 하지 않는다. 다르면 경로를 바꾸고 "다시 읽기" 비트(+0x1e1 비트 1)를 켠다. 실제 로드는 다음 그리기 때 일어난다(NB-578).
+- `zip_folder`가 비어 있지 않으면 그리기 때 zip 경로를 받는 다른 로드 함수를 부른다. 그 함수 안은 보지 않았다.
+
+## NB-562 텍스처 파일 확장자 순서
+
+- 함수: 0x140fe9ca0 (확장자 목록), 0x140dc9800 (팩 안 존재 확인)
+- 확신도: 중간. 목록과 순서는 높음. UI 그리기 경로가 이 목록을 쓰는 것까지는 따라가지 못했고, 같은 목록을 쓰는 UI 쪽 존재 확인 함수만 확인했다.
+
+확장자 목록 함수는 종류 번호별 목록을 돌려준다.
+
+| 번호 | 목록 |
+| --- | --- |
+| 0 | .tga, .png, .jpg, .jpeg, .hdr, .ktx |
+| 1 | 확장자 없음(경로 그대로), 그다음 0번 목록 |
+| 2 | .fsb, .ogg, .wav |
+| 3 | 확장자 없음 하나 |
+| 4 | 확장자 없음, 그다음 0번 목록 |
+
+UI 정의 쪽 0x140dc9800은 0번 목록으로 두 팩 스택(+0x130, +0x138)에서 파일 존재를 확인한다. 따라서 같은 이름의 `.tga`와 `.png`가 같은 팩에 있으면 `.tga`가 먼저 맞는 것으로 읽힌다. 실제 그리기 로드가 같은 순서인지는 실측이 필요하다(실측 제안 I-9).
+
+## NB-563 텍스처 옆 .json (nineslice_size, base_size, aseprite)
+
+- 함수: 0x140daaa20 (읽기와 캐시), 0x140db4340 (nineslice 값)
+- 확신도: 높음
+
+- 파일 경로는 텍스처 경로 끝에 `.json`을 붙인 것이다. 파일 시스템은 텍스처와 같다. 경로 길이가 1019에서 1023바이트이면 빈 경로가 된다.
+- 읽은 결과는 텍스처 경로별로 캐시된다.
+- 최상위에 `meta`가 없으면 일반 형식이다.
+  - `nineslice_size`: 수 하나면 네 변이 모두 그 값, 길이 4 배열이면 [왼, 위, 오른, 아래]. 다른 형식은 무시한다. 있으면 "json에 nineslice 있음" 표시를 켠다.
+  - `base_size`: 원소가 2개 이상인 배열이면 0번, 1번을 너비, 높이로 읽는다.
+- 최상위 `meta`가 객체이면 aseprite 형식으로 읽는다. `meta.image`(문자열), `meta.size.w`, `meta.size.h`(수), `frames`(배열)가 모두 맞아야 한다. `meta.size`의 w, h는 base_size 자리에 저장된다. 프레임마다 `duration`(수)과 `frame.x`, `frame.y`(수)를 읽고 duration 합을 저장한다. 프레임 하나라도 형식이 틀리거나 duration이 1보다 작거나 x, y가 음수이면 프레임 목록과 크기를 모두 비운다. 이 경로에서는 nineslice_size를 읽지 않는다.
+
+바닐라 예: `textures/ui/dialog_background_opaque.json`은 `{"nineslice_size": 4, "base_size": [16, 16]}`, `textures/ui/cell_image.json`은 nineslice 1, base_size [5, 5]이고 png는 10x10이다.
+
+## NB-564 texture_backwards_compatibility_mapping.json
+
+- 함수: 0x140fe3cc0 (읽기), 0x1411d8d30 (호출), 0x145e1efc0 (그리기에서 조회)
+- 확신도: 중간. 읽는 키와 그리기에서 쓰는 자리는 높음. 이 표가 실제로 어느 텍스처를 읽게 하는지는 따라가지 않았다.
+
+게임 `data/texture_backwards_compatibility_mapping.json`(1.26.70.3에 464 항목)은 텍스처 경로를 키로 `uv_size`, `uv`, `base_size`, `back_compat_texture`를 가진다. 예: `textures/ui/White`는 uv_size [2, 2], uv [0, 0], base_size [2, 2], back_compat_texture `textures/gui/newgui/White`.
+
+그리기 함수는 읽힌 텍스처의 리소스 위치로 이 표를 찾아 항목이 있으면 그 uv, uv_size를 기본값으로 쓴다(NB-565). base_size도 항목에 저장되지만 그리기 함수는 이 항목의 base_size를 쓰지 않고 텍스처 옆 `.json`의 base_size만 쓴다(NB-572).
+
+## NB-565 uv, uv_size의 단위와 기본값
+
+- 함수: 0x145e1efc0
+- 확신도: 높음
+
+- 단위는 텍스처 px다. 그릴 때 읽힌 텍스처의 실제 픽셀 크기의 역수(+0x1d0, 크기가 0인 축은 1로 봄)를 곱해 0에서 1 범위 좌표로 바꾼다. 텍스처 크기가 다른 리소스 팩으로 바꾸면 같은 uv가 다른 영역을 가리킨다.
+- `uv_size`가 (0, 0)이면(두 값이 모두 0일 때만): NB-564 표 항목이 있고 그 uv_size가 둘 다 0이 아니면 그 값, 아니면 텍스처 전체 픽셀 크기. 한 축만 0이면 그대로 0을 쓴다.
+- `uv`가 (0, 0)이고 NB-564 표 항목이 있으면 항목의 uv를 쓴다. 없으면 (0, 0).
+- uv와 uv_size에 음수나 텍스처 밖 값을 막는 코드는 없다. 샘플러 반복 방식은 확인하지 않았다.
+
+## NB-566 그리기 분기 순서
+
+- 함수: 0x145e1efc0
+- 확신도: 높음(분기 구조). keep_ratio 결과는 실측과 맞지 않는다(NB-568).
+
+그리기 전 조건:
+1. `clip_direction`이 0이 아니고 `clip_ratio`가 정확히 1.0이면 아무것도 그리지 않는다.
+2. 텍스처가 아직 읽히지 않았거나 준비되지 않았으면 그리지 않는다.
+3. 렌더 묶음 단계(0x146427070)에서 누적 알파가 약 1.19e-7보다 작으면 이 image는 묶음에 들어가지 않는다(NB-576).
+
+nineslice 판정: `nineslice_size` 속성 값이 하나라도 0이 아니면 그 값을 쓴다. 모두 0이면 텍스처 옆 `.json`의 nineslice를 쓴다. 둘 다 없으면 nineslice가 아니다.
+
+nineslice가 아닐 때 우선순위:
+
+| 순서 | 조건 | 그리는 방법 |
+| --- | --- | --- |
+| 1 | clip_direction이 0이 아니고 clip_ratio > 0 | 자르기(NB-571). tiled가 0이 아니면 자른 뒤 타일 |
+| 2 | tiled가 0이 아님 | 타일(NB-570) |
+| 3 | fill | 덮기(NB-569) |
+| 4 | keep_ratio | 비율 유지 맞추기(NB-568) |
+| 5 | 그 밖 | 늘이기(NB-567) |
+
+nineslice이면 keep_ratio와 fill을 보지 않는다(NB-572, NB-573).
+
+## NB-567 늘이기 (기본 그리기)
+
+- 함수: 0x145e1efc0
+- 확신도: 높음
+
+컨트롤 위치와 크기 사각형 전체에 uv 영역을 늘여 그린다. 렌더 컨텍스트 그리기 함수(가상 +0x40)에 텍스처, 위치, 크기, 정규화한 uv, 정규화한 uv_size, color_corrected 비트를 넘긴다. 위치와 크기를 정수로 맞추는 코드는 이 함수에 없다.
+
+## NB-568 keep_ratio
+
+- 함수: 0x145e22900
+- 확신도: 높음. 명령어 수준에서 다시 읽었고, emerald_block 실측(ANI-50)과 맞는다.
+
+코드: 축별 비율 rx = 너비 / uv_size.x, ry = 높이 / uv_size.y를 구한다. |rx - ry|가 1.19e-7보다 크면 s = min(rx, ry)로 그릴 크기를 (s * uv_size.x, s * uv_size.y)로 줄이고, 남는 공간의 절반만큼 위치를 옮겨 가운데에 둔다. uv는 바꾸지 않는다. 즉 contain 방식이다.
+
+파서에서 keep_ratio가 없으면 비트가 켜진다(명령어 수준에서 확인). 그래서 nineslice, clip, tiled, fill이 아닌 비정사각 image는 기본으로 가운데에 텍스처 비율대로 줄어든다. 컨트롤 사각형(ui_tree 크기)은 줄지 않고 그려지는 픽셀만 줄어든다.
+
+실측 대조: Windows 1.26.65.1에서 `textures/blocks/emerald_block`(16x16) 80x5 막대에 `clip_direction: "left"`, `clip_ratio` 0을 주자 막대 대신 가운데에 5x5 GUI(화면 20x20 px) 정사각형이 그려졌다(ANI-50). clip_ratio가 0이면 자르기 분기 조건(clip_ratio > 0)이 거짓이라 keep_ratio 분기로 가고, 16x16을 80x5 안에 contain으로 넣으면 5x5가 가운데에 온다. clip_ratio가 0보다 크면 자르기 분기가 keep_ratio보다 앞이라 막대 전체로 늘어난다(같은 실측의 0.25, 0.5와 맞음).
+
+`textures/ui/White`로 그린 비정사각 image가 사각형 전체를 칠하는 실측은 NB-581에서 설명한다.
+
+## NB-569 fill (덮기)
+
+- 함수: 0x145e227c0
+- 확신도: 높음
+
+컨트롤 사각형 전체에 그리되, uv 영역을 컨트롤 비율에 맞춰 잘라낸다(cover 방식). uv_size 비율(너비/높이)이 컨트롤 비율 이하이면 uv 높이를 uv_size.x * 높이 / 너비로 줄이고 v를 (원래 높이 - 새 높이) * 0.5만큼 옮긴다. 그렇지 않으면 uv 너비를 uv_size.y * 너비 / 높이로 줄이고 u를 같은 식으로 옮긴다. 잘린 부분은 가운데 기준이다.
+
+## NB-570 tiled, tiled_scale
+
+- 함수: 0x145e23450, 0x145e61050
+- 확신도: 높음
+
+- `tiled` 값: bool true는 xy(3), false는 0. 문자열 `x`는 1, `y`는 2, `xy`나 `yx`는 3, 그 밖 문자열과 다른 형식은 0.
+- 타일 한 칸 크기(UI 단위) = uv_size(텍스처 px) * tiled_scale. 기본 tiled_scale (1, 1)이면 텍스처 1 px이 1 UI 단위다.
+- `x`(1): 세로로는 컨트롤 높이 전체를 한 칸으로 쓴다(세로로 늘임). `y`(2): 가로로 컨트롤 너비 전체를 한 칸으로 쓴다.
+- 칸은 컨트롤 왼쪽 위에서 시작해 오른쪽, 아래로 놓는다. 마지막 칸이 넘치면 그 칸의 크기와 uv를 같은 비율로 잘라 텍스처 앞부분만 보인다(줄이지 않음).
+- 칸 간격은 칸 크기의 절댓값이다. 칸 크기가 0이면 무한 반복이 될 수 있는 구조인데, 이를 막는 코드는 보지 못했다.
+
+## NB-571 clip_direction, clip_ratio, clip_pixelperfect
+
+- 함수: 0x140db1f10 (방향 이름), 0x145e23110 (자르기 계산), 0x145e9fd70 (#clip_ratio)
+- 확신도: 높음
+
+방향 이름(대소문자 구분 정확 일치): `left` 1, `right` 2, `up` 3, `down` 4, `center` 5. 그 밖 문자열은 0(자르지 않음). 문자열이 아닌 값은 `JSON UI parse failure - expected a string.` 경고 뒤 0.
+
+`clip_ratio`는 잘라 없앨 비율이다. 1.0이면 다 없어져 그리지 않는다(NB-566), 0 이하이면 자르지 않는다.
+
+| 방향 | 줄어드는 축 | 남는 쪽 |
+| --- | --- | --- |
+| left | 가로 | 왼쪽. 오른쪽 끝부터 사라진다 |
+| right | 가로 | 오른쪽. 위치와 u가 잘린 만큼 옮겨진다 |
+| up | 세로 | 위쪽 |
+| down | 세로 | 아래쪽. 위치와 v가 옮겨진다 |
+| center | 양축 | 가운데. 위치와 uv가 잘린 양의 절반씩 옮겨진다 |
+
+크기와 uv_size에 같은 비율 (1 - r)을 곱하므로 남은 부분은 늘어나지 않고 원래 자리의 텍스처를 그대로 보인다.
+
+`clip_pixelperfect`(기본 켬)이면 r을 텍스처 px 단위로 내림한다: r = floor(r * uv_size) / uv_size (해당 축). center는 축마다 따로 내림한다. 끄면 r을 그대로 쓴다.
+
+JSON의 `clip_ratio`는 범위를 자르지 않는다. 바인딩 `#clip_ratio`로 들어온 값은 [0, 1]로 자른다. 1보다 큰 JSON 값은 크기가 음수가 되는 계산이 되며 결과 화면은 확인하지 않았다.
+
+## NB-572 nineslice 그리기
+
+- 함수: 0x145e1efc0, 0x140db4340
+- 확신도: 높음(늘이기 경우). 자르기와 겹칠 때 세부는 중간.
+
+nineslice 값 [왼 L, 위 T, 오른 R, 아래 B]는 두 공간에서 따로 쓰인다.
+
+- 화면: 모서리 크기는 값 그대로 UI 단위다. 왼쪽 열 너비 L, 오른쪽 열 너비 R, 위 행 높이 T, 아래 행 높이 B. 가운데 너비는 너비 - L - R, 높이는 높이 - T - B. 컨트롤 너비가 0이면 L, R을 0으로, 높이가 0이면 T, B를 0으로 둔다. L + R이 너비보다 큰 경우를 막는 코드는 없다(가운데 크기가 음수).
+- 텍스처: uv 공간 값 = nineslice 값 * (uv_size / base_size). base_size는 텍스처 옆 `.json`의 값이고, 두 값 중 하나라도 0이거나 없으면 uv_size를 써서 배율이 1이 된다. 즉 nineslice_size는 base_size 기준 픽셀이고, 텍스처가 base_size보다 크면 텍스처 쪽 조각만 커지고 화면 모서리 크기는 그대로다.
+
+예: `cell_image`(png 10x10, base 5x5, nineslice 1)는 텍스처 2 px 테두리를 화면 1 UI 단위 테두리로 그린다.
+
+조각 9개: 모서리 4개는 크기 그대로, 위아래 변은 가로로, 좌우 변은 세로로, 가운데는 양축으로 늘인다(tiled가 0일 때).
+
+## NB-573 nineslice와 tiled, clip을 함께 쓸 때
+
+- 함수: 0x145e1efc0, 0x145e23450, 0x145e23010, 0x145e232c0
+- 확신도: 중간. 분기 조건은 직접 읽었고 화면 결과는 계산으로만 얻었다.
+
+- 좌우 변은 tiled가 `x` 또는 `xy`일 때 타일 함수로 그린다. 타일 함수는 `x`이면 세로로 한 칸을 쓰므로, 좌우 변이 세로로 반복되는 것은 `xy`일 때뿐이다. `y`이면 좌우 변은 늘인다.
+- 위아래 변은 tiled가 `y` 또는 `xy`일 때 타일 함수로 그린다. 같은 이유로 가로 반복은 `xy`일 때뿐이다.
+- 가운데는 tiled가 0이 아니고 가운데 uv 크기가 0이 아니면 tiled 축대로 타일, 아니면 늘인다.
+- 모서리는 타일하지 않는다.
+- clip_direction이 있으면 방향에 따라 각 조각에 자르기를 적용한다. clip_ratio가 0이면 자르지 않은 것과 같다. clip_ratio가 0보다 작을 때는 변 조각을 그리지 않는 분기가 있다(세부 확인 안 함).
+
+## NB-574 텍스처 크기와 컨트롤 크기 (default_size_scales_to_ratio)
+
+- 함수: 0x145e1efc0, 0x145eb8540
+- 확신도: 중간. 레이아웃 컴포넌트 필드 +0xe0, +0xe4를 크기 모드(0 = default)로 본 것은 08 문서 NB-301의 모드 번호에 맞춘 추론이다.
+
+텍스처 크기가 컨트롤 크기에 영향을 주는 곳은 `default_size_scales_to_ratio`가 켜진 경우뿐이다. 텍스처가 새로 읽히거나 크기가 바뀐 그리기에서만 계산한다.
+
+- 가로, 세로 크기 모드가 둘 다 default(크기 없음 또는 `"default"`)이면 컨트롤 크기를 텍스처 px 크기로 둔다(1 텍스처 px = 1 UI 단위).
+- 가로만 default이면 너비 = 높이 / 텍스처 높이 * 텍스처 너비.
+- 세로만 default이면 높이 = 너비 / 텍스처 너비 * 텍스처 높이.
+- 그 뒤 min_size(모드가 일반일 때), max_size(모드가 일반일 때)로 자른다.
+- 결과가 현재 크기와 1.19e-7 넘게 다르면 해당 축 레이아웃 규칙을 다시 풀게 한다.
+
+이 경우가 아니면 image 크기는 텍스처와 상관없다. 크기 없는 image는 부모의 100%(NB-305, 실측 맞음)이고, image는 자식이 없으면 `%c`, `%cm`이 0이다. uv_size, base_size가 컨트롤 크기에 쓰이는 코드는 찾지 못했다.
+
+## NB-575 재질(셰이더) 선택
+
+- 함수: 0x146427070 (묶음 만들기), 0x145eb8780 (재질 표), 0x141c3d7d0 (일반 UI 재질)
+- 확신도: 높음
+
+image 묶음의 재질 번호:
+
+| bilinear | grayscale | 번호 | 재질 |
+| --- | --- | --- | --- |
+| 끔 | 끔 | 컴포넌트 +0x190 (기본 1) | ui_textured_and_glcolor_sprite |
+| 끔 | 켬 | 3 | ui_grayscale |
+| 켬 | 끔 | 2 | ui_textured_and_glcolor_bilinear_sprite |
+| 켬 | 켬 | 4 | ui_grayscale_bilinear |
+
+재질 표 나머지: 5 ui_inventory_item_glint, 6 ui_item_glint_stencil, 7 ui_item_unglint_stencil, 8 ui_banner, 9 ui_shield, 10 ui_dragon_head, 11 ui_mob_head, 12 ui_conduit, 13 ui_item, 14 ui_item_multicolor_tint. 0번은 기본 재질 사본이다. 15 이상은 0번으로 간다.
+
+bilinear가 꺼진 재질 이름에 bilinear가 없으므로 기본은 점 샘플링으로 읽힌다. 실제 샘플러 상태와 grayscale 셰이더 식은 재질 파일 안에 있어 확인하지 않았다.
+
+일반 UI 재질(0x141c3d7d0): ui_textured, ui_fill_color, ui_fill_gradient, ui_texture_and_color, ui_texture_and_color_blur, ui_textured_and_glcolor, ui_fill_stencil.
+
+## NB-576 color, alpha와 묶음
+
+- 함수: 0x146427070
+- 확신도: 중간. 묶음 키와 조건은 높음, 셰이더 안 곱셈 방식은 확인 못함.
+
+- image는 (재질 번호, color 4개 값, 렌더 누적 알파, 텍스처, 그 밖 렌더 상태)로 묶여 한 번에 그려진다. 묶음을 그릴 때 color(r, g, b, a)와 누적 알파를 따로 넘긴다.
+- 렌더 누적 알파(렌더 항목 +0x24)가 약 1.19e-7보다 작으면 묶음에 넣지 않는다. color의 a가 0인 것은 이 검사에 들어가지 않는다.
+- 텍스처 색에 color를 곱하는 것은 재질 이름(glcolor)과 묶음 구조로 보인다. 미리 곱한 알파(premultiplied)인지, 누적 알파가 color.a에 곱해지는지는 셰이더를 보지 않아 정하지 못했다.
+- `alpha` 속성과 `#alpha` 바인딩은 컨트롤(+0x60) 값이고 image 컴포넌트에는 없다. 누적 알파 계산(propagate_alpha)은 다른 영역이다.
+
+## NB-577 바인딩으로 바꿀 수 있는 image 속성
+
+- 함수: 0x145e9fd70
+- 확신도: 높음. 해시를 FNV-1a 32로 다시 계산해 맞췄다.
+
+| 바인딩 이름 | 효과 |
+| --- | --- |
+| `#texture` | 경로 교체(1024바이트 이상이면 빈 경로). 같으면 무시 |
+| `#texture_file_system` | 파일 시스템 교체, 경로 유지 |
+| `#zip_folder` | zip 폴더 교체 |
+| `#grayscale` | 비트 5 |
+| `#bilinear` | 비트 6 |
+| `#nineslice_size` | 4개 값 교체, 하나라도 0이 아니면 nineslice 비트를 켠다(끄지는 않음) |
+| `#color` | image color와, 같은 컨트롤의 label 색을 함께 바꾼다 |
+| `#clip_ratio` | [0, 1]로 잘라 저장 |
+
+`#uv`, `#uv_size`, `#keep_ratio`, `#tiled`, `#fill`, `#clip_direction`은 이 함수에 없다. uv는 `uv` 애니메이션, flip_book 애니메이션으로만 바뀌는 것으로 보인다(애니메이션 쪽은 보지 않음).
+
+## NB-578 텍스처 로드, 다시 읽기, 없는 텍스처
+
+- 함수: 0x145e1efc0
+- 확신도: 낮음에서 중간. 흐름은 읽었으나 렌더 컨텍스트 로드 함수 안은 보지 않았다.
+
+- 그리기 때 텍스처가 없거나 "다시 읽기" 비트가 켜져 있으면 렌더 컨텍스트에서 텍스처를 받는다. 강제 다시 읽기 인자는 force_texture_reload와 "다시 읽기" 비트가 둘 다 켜졌을 때만 참이다. 즉 force_texture_reload는 텍스처가 바뀐 때(경로 변경)만 효과가 있다.
+- 텍스처 정보(크기 등)가 이전과 달라지면 텍스처 px 크기와 역수를 다시 저장한다. 이때 텍스처의 상태 바이트(+0x50)가 0이고 allow_debug_missing_texture가 꺼져 있으면 그 그리기를 끝낸다. 켜져 있으면 계속 그린다. +0x50을 "정상 로드"로 보면 없는 텍스처는 allow_debug_missing_texture가 켜졌을 때 대체 텍스처로 그려진다는 뜻이지만, 대체 텍스처의 모양은 확인하지 않았다.
+- 텍스처 옆 `.json` 메타데이터를 아직 받지 않았으면 받는다(NB-563).
+
+## NB-579 gradient 렌더러
+
+- 함수: 0x145e60d60 (파싱), 0x14e63cf80 (그리기), 0x141c3ed10 (세로), 0x141c3f060 (가로)
+- 확신도: 높음
+
+- `"type": "custom", "renderer": "gradient_renderer"`에서 쓴다.
+- `gradient_direction`: 문자열, 기본 `vertical`. 정확히 `horizontal`일 때만 가로, 나머지는 모두 세로.
+- `color1`, `color2`: 색, 기본 흰색 (1, 1, 1, 1).
+- 그리기는 컨트롤 사각형 하나에 꼭짓점 4개를 놓는다. 세로: 위 두 꼭짓점이 color1, 아래 두 꼭짓점이 color2. 가로: 왼쪽 두 꼭짓점이 color1, 오른쪽 두 꼭짓점이 color2. 그 사이는 GPU 꼭짓점 색 보간(선형)이다.
+- 꼭짓점 색은 채널마다 c * 255를 정수로 자르고(반올림 아님) [0, 255]로 제한한 8비트 값이다.
+- 두 색의 알파에 렌더러의 알파 값(+0x8, 생성 때 1.0)을 곱한다. RGB에는 곱하지 않는다.
+- 재질은 ui_fill_gradient다.
+
+## NB-580 쓰는 곳을 찾지 못한 속성
+
+- 함수: 0x145e1efc0, 0x145e227c0, 0x145e22900, 0x145e23110
+- 확신도: 중간
+
+- `pixel_perfect`(+0x1e0 비트 2): image 그리기 함수와 그 보조 함수에서 읽지 않는다. 다른 곳에서 쓰는지 찾지 못했다.
+- `color_corrected`(+0x1e1 비트 3): 그리기 함수 인자로 넘기기만 한다. 효과는 렌더 컨텍스트 안이라 확인하지 않았다.
+- `uv`, `uv_size`가 없을 때 `texture`를 읽는 함수는 정의에 `uv`나 `uv_size` 키가 있으면 다른 기록 경로(정의의 속성 집합에 `texture` 추가)를 탄다. 효과는 확인하지 않았다.
+
+## NB-581 textures/ui/White가 다르게 그려지는 이유 (추론)
+
+- 함수: 0x145e1efc0, 0x145e22900, 0x145e23110
+- 확신도: 낮음. 코드의 계산은 높음이고, White의 uv_size가 (0, 0)으로 풀린다는 전제가 확인되지 않았다.
+
+실측 세 가지가 White에서만 다른 텍스처와 다르게 나왔다.
+
+| 실측 | 다른 텍스처의 코드 결과 |
+| --- | --- |
+| 비정사각 White image가 keep_ratio 없이 사각형 전체를 칠함 (measurements.md) | 가운데로 줄어듦 (NB-568) |
+| White 막대에 clip_ratio 0이 꽉 찬 막대로 보임 (ANI-50 옛 기록) | 가운데 정사각형 (NB-568) |
+| clip_pixelperfect 기본에서 left 0.25가 왼쪽 1 GUI 조각, down 0.5가 아래 1 GUI 줄, center 0.5가 아무것도 그리지 않음 (ANI-49) | 텍스처 px 단위 내림이라 보이는 부분은 75% 이상, 50%, 25% |
+
+그리기 함수가 쓰는 uv_size가 (0, 0)이면 세 가지가 모두 코드로 설명된다.
+- keep_ratio: 너비 / 0과 높이 / 0은 둘 다 무한대이고, 무한대끼리 뺀 값(NaN)은 1.19e-7보다 크다는 비교가 거짓이라 줄이지 않는다. 텍스처의 한 점(uv 크기 0)을 사각형 전체에 늘여 그리므로 흰 단색이 된다.
+- clip_pixelperfect: 비율을 floor(r * 0) / 0 = 0 / 0 = NaN으로 바꾼다. 크기와 uv_size에 (1 - NaN)을 곱하므로 그릴 크기가 NaN이 된다. center는 양축이 NaN이라 그려지지 않는다. left와 down의 "1 GUI 조각"은 NaN 크기 사각형을 래스터라이저가 처리한 결과로 보이며 코드로 정하지 못했다.
+- clip_pixelperfect: false면 비율을 그대로 쓰므로 정상적으로 잘린다(ANI-48 실측과 맞음).
+
+uv_size가 (0, 0)이 되려면 NB-565에서 texture_backwards_compatibility_mapping 항목(White는 uv_size [2, 2])을 찾지 못하고, 읽힌 텍스처의 픽셀 크기도 0이어야 한다. 게임 데이터의 실제 파일은 `textures/ui/white.png`(소문자)뿐이다. 대소문자가 다른 경로로 읽힌 텍스처가 크기 정보를 갖지 않거나, 호환 표 조회가 실제로 읽힌 경로(소문자)로 이루어져 빗나가는 것으로 추정한다. 텍스처 로드 함수 안을 보지 않아 확인하지 못했다. 실측 제안 I-2가 이 전제를 가른다.
+
+## NB-582 gradient_renderer의 색은 바인딩되지 않는다
+
+- 함수: 0x145e60d60, 0x145e9fd70
+- 확신도: 높음
+
+gradient 렌더러의 color1, color2, 방향은 파서(0x145e60d60)만 쓴다. 바이너리 코드 영역 전체에서 `#color1`, `#color2`, `#gradient_direction`의 FNV-1a 32 해시를 즉값으로 쓰는 명령이 0개다. `#color` 해시는 image 바인딩 함수(0x145e9fd70, image color와 label 색만 바꿈)와 다른 두 곳(0x1466c9495, 0x1466c9745)에만 있다. 그래서 바인딩으로는 그라데이션 색을 바꿀 수 없다.
+
+## NB-583 texture:<n> 키 읽기
+
+- 함수: 0x140db6100, 0x140deaf10
+- 확신도: 높음
+
+image의 texture를 읽을 때 정의에 `uv` 또는 `uv_size` 키가 있으면(자신 또는 바탕) 정의의 모든 키를 훑는다. 키 안에 `texture:`가 있으면 그 뒤를 10진 정수로 읽고, 읽은 값이 지금까지의 최댓값(처음 0)보다 크면 그 키를 고른다. 그 뒤 고른 키(없으면 `texture`)의 값을 texture로 읽는다. 그래서
+- 번호는 1 이상이어야 하고 큰 번호가 이긴다. 같은 번호는 먼저 본 키가 남는다. 키 순서는 상관없다.
+- 숫자로 읽히지 않는 접미사(`texture:x`)는 무시된다.
+- `uv`와 `uv_size`가 모두 없으면 이 훑기를 하지 않고 `texture`만 읽는다.
+
+`texture:<n>` 키를 쓰는 쪽은 팩 병합(03 문서 NB-212)이다.
+
+## 남은 것
+
+- textures/ui/White의 uv_size가 정말 (0, 0)으로 풀리는지와 그 원인(NB-581).
+- color 문자열 파서(0x140db2140)가 `#rrggbb` 형식을 받는지. 이름 색(`purple`, `cyan`, `nil` 등) 분기는 보이지만 문자열 변환 뒤 함수를 따라가지 않았다.
+- flip_book 속성 참조의 `initial_uv`: 문자열은 바이너리에 1개 있으나 읽는 곳을 찾지 않았다.
+- 렌더 컨텍스트의 텍스처 로드 함수(가상 호출) 안: 실제 확장자 시도 순서, 대소문자 처리, 없는 텍스처일 때 쓰는 대체 텍스처, zip_folder 처리.
+- 셰이더 쪽: 점 샘플링과 bilinear의 실제 샘플러 상태, premultiplied 여부, grayscale 식, 누적 알파 곱셈 위치.
+- texture_backwards_compatibility_mapping.json의 back_compat_texture가 언제 쓰이는지.
+- 렌더 컨텍스트 그리기 함수가 위치와 크기를 화면 픽셀에 맞추는 규칙(measurements.md fraction-pos는 바깥쪽으로 넓혀 칠한 것으로 보임).
+- image_cycler, label_cycler: 이 문서에서 다시 보지 않았다. image_cycler는 09 문서 NB-415의 `images` 항목과 image 속성(IMG 파서)을 함께 받는다는 것까지만 안다.
+- uv, flip_book, aseprite_flip_book 애니메이션이 uv를 바꾸는 방식.
+
+## 실측 제안
+
+모두 HUD에 붙인 panel 안에서, 배경과 구별되는 색의 panel 위에 그린다. GUI 배율을 기록하고 스크린숏 픽셀로 판정한다. 텍스처는 1.26.70.3 바닐라에 있는 것만 쓴다(contents.json에서 존재 확인: `textures/ui/heart.png` 9x9, `textures/ui/title.png` 1937x333, `textures/ui/cell_image` 10x10과 .json, `textures/ui/dialog_background_opaque` 16x16과 .json, `textures/ui/white.png`).
+
+I-1 keep_ratio 기본값. image 셋을 200x20 panel 안에 나란히 둔다.
+```
+{"a": {"type": "image", "texture": "textures/ui/title", "size": [200, 20]}}
+{"b": {"type": "image", "texture": "textures/ui/title", "size": [200, 20], "keep_ratio": false}}
+{"c": {"type": "image", "texture": "textures/ui/title", "size": [200, 20], "keep_ratio": true}}
+```
+- 코드 읽기(NB-568): a와 c는 약 116x20 크기로 가운데(x 약 42에서 158)에만 그려지고, b는 200x20 전체에 납작하게 늘어난다.
+- a가 b와 같으면 keep_ratio 기본값이 꺼져 있거나 다른 곳에서 끈다.
+
+I-2 White와 white. 120x8 image 넷: `textures/ui/White`, `textures/ui/white`, 둘 다 `"keep_ratio": false`인 것 둘. color [1, 0, 0].
+- 넷 모두 120x8 전체가 빨강이면, White 계열은 keep_ratio와 상관없는 경로다. `white`만 8x8로 줄어들면 대소문자 차이로 White가 다른 텍스처(또는 대체 텍스처)로 읽힌다는 가설(NB-568)이 맞다.
+
+I-3 uv 단위. heart(9x9) image 40x40, keep_ratio false, `"uv": [0, 0], "uv_size": [4, 9]`. 그리고 `"uv": [5, 0], "uv_size": [4, 9]`.
+- 코드: 하트 왼쪽 4 px 열과 오른쪽 4 px 열이 각각 40x40으로 늘어난다. 1 텍스처 px이 10 UI 단위 폭이 된다.
+
+I-4 uv_size 기본값. heart image 40x40, keep_ratio false, uv [3, 3], uv_size 없음.
+- 코드: uv_size가 9x9 전체로 잡혀 텍스처 밖(오른쪽 아래 3 px)을 읽는다. 밖 부분이 투명인지, 반복인지, 가장자리 늘임인지로 샘플러 반복 방식도 알 수 있다.
+
+I-5 nineslice 화면 크기. `dialog_background_opaque` image 200x40과 20x20. `cell_image` image 50x50.
+- 코드: dialog는 테두리가 화면에서 4 UI 단위 두께로, 크기와 상관없이 같다. cell_image는 테두리 1 UI 단위이며 텍스처 2 px 테두리가 1 UI 단위로 줄어 보인다.
+
+I-6 nineslice 속성 덮기. heart image 60x30, `"nineslice_size": [2, 2, 2, 2]`, keep_ratio 생략.
+- 코드: 속성 nineslice가 있으므로 keep_ratio를 보지 않고 60x30 전체에 그린다. 모서리 2x2 UI 단위는 하트 모서리 2x2 px 그대로다.
+
+I-7 tiled. heart image 60x20, `"tiled": true`. 그리고 `"tiled": "x"`, `"tiled": "y"`, `"tiled": true, "tiled_scale": [2, 2]`.
+- 코드: true는 9x9 칸이 가로 6.67개, 세로 2.22개. 마지막 칸은 하트 왼쪽 6 px, 위 2 px만 보인다. x는 9 폭 칸이 가로로 반복되고 각 칸 높이 20(세로로 늘임). y는 폭 60으로 늘인 칸이 세로로 반복. scale 2는 18x18 칸.
+
+I-8 clip. White(또는 I-2 결과로 정한 늘이기 되는 텍스처) image 100x10 넷, keep_ratio false, color 서로 다르게:
+```
+{"clip_direction": "left", "clip_ratio": 0.25}
+{"clip_direction": "right", "clip_ratio": 0.25}
+{"clip_direction": "center", "clip_ratio": 0.5}
+{"clip_direction": "left", "clip_ratio": 1.0}
+```
+- 코드: left는 x 0에서 75까지, right는 25에서 100까지, center는 25에서 75, 높이 2.5에서 7.5. 마지막은 아무것도 안 그림. 텍스처가 2x2 px이면 clip_pixelperfect 때문에 비율이 0.5 단위로 내려간다: left 0.25는 0으로 내려가 100 전체가 그려진다. 같은 것을 `"clip_pixelperfect": false`로 하면 75. 이것으로 텍스처 px 크기(2x2인지 15x15인지)도 알 수 있다.
+
+I-9 확장자 순서. 시험 팩에 `textures/ui/jui_ext_probe.tga`(빨강 4x4)와 `textures/ui/jui_ext_probe.png`(파랑 4x4)를 함께 넣고 `"texture": "textures/ui/jui_ext_probe"`로 그린다.
+- 코드(NB-562): 빨강(.tga 우선).
+
+I-10 default_size_scales_to_ratio. title image에 `"default_size_scales_to_ratio": true`, size `["default", 20]`. 그리고 size 없음.
+- 코드: 첫째는 너비 약 116.3(20 / 333 * 1937), 둘째는 1937x333(텍스처 px 크기). ui_tree 사각형으로 판정한다.
+
+I-11 grayscale, bilinear. heart image 90x90, keep_ratio false, 넷: 기본, grayscale, bilinear, 둘 다.
+- 코드: bilinear 끔은 10x10 블록 픽셀이 또렷하고, bilinear 켬은 경계가 흐려진다. grayscale은 무채색.
+
+I-12 gradient. custom gradient_renderer 100x20, color1 [1, 0, 0, 1], color2 [0, 0, 1, 1], 세로와 `"gradient_direction": "horizontal"`, `"gradient_direction": "Horizontal"`.
+- 코드: 세로는 위 빨강 아래 파랑, horizontal은 왼쪽 빨강 오른쪽 파랑, 대문자 H는 세로.
+
+I-13 없는 텍스처. `textures/ui/jui_does_not_exist` image 40x40 둘: 기본, `"allow_debug_missing_texture": false`.
+- 코드(NB-578): 첫째는 대체 텍스처가 보이고 둘째는 아무것도 그리지 않는 것으로 읽힌다(확신도 낮음).

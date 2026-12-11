@@ -75,7 +75,7 @@ Windows 1.26.70.3 클라이언트(Minecraft.Windows.exe)의 컬렉션(collection
 - 함수: 0x145e57650 (공통 속성 파싱), 0x140db4430
 - 확신도: 중간, 저장 위치는 확인했고 레이아웃에서 쓰는 방식은 해석하지 않았다.
 
-`grid_position` 은 `[x, y]` 정수 쌍으로 읽어 grid item 컴포넌트에 저장한다. 배열이 아니면 (0, 0). grid item 컴포넌트가 있는 컨트롤에는 XGridPosition, YGridPosition 레이아웃 규칙이 생긴다(08 문서 NB-311). 템플릿으로 만든 셀은 NB-322 에서 인덱스를 받는다. 직접 선언한 자식의 `grid_position` 과 셀 인덱스가 어떻게 합쳐지는지는 남은 것.
+`grid_position` 은 `[x, y]` 정수 쌍으로 읽어 grid item 컴포넌트에 저장한다. 배열이 아니면 (0, 0). grid item 컴포넌트가 있는 컨트롤에는 XGridPosition, YGridPosition 레이아웃 규칙이 생긴다(08 문서 NB-311). 템플릿으로 만든 셀은 NB-322 에서 인덱스를 받는다. 부모 그리드에 템플릿이 없으면 그리드 위치는 `grid_position` 값 그대로이고, 템플릿이 있으면 인덱스에서 행 먼저로 계산해 `grid_position` 을 무시한다(15 문서 NB-665). 셀 좌표와 크기는 15 문서 NB-666.
 
 ## NB-326 collection_name 과 컬렉션 컴포넌트
 - 함수: 0x145e5f4f0 (컬렉션 컴포넌트 파싱), 0x145e45510 (호출자, 컨트롤 생성 분기)
@@ -139,9 +139,9 @@ factory 파싱 중 오류 메시지:
 
 ## NB-331 stack_panel 의 자식 배치: fill 은 남은 공간을 같은 몫으로 나눈다
 - 함수: 0x140e79600 (stack panel 분기), 0x140e70fe0 (평가), 0x140e70c40 (fill 몫)
-- 확신도: 높음 (fill 규칙, 몫, 위치 항, 실측 50/50 과 일치), 중간 (orientation 값 0/1 대응은 분기 모양에서 추론).
+- 확신도: 높음 (fill 규칙, 몫, 위치 항, 실측 50/50 과 일치, orientation 값표).
 
-orientation 내부 값 0 은 가로(Width 방향으로 쌓음), 1 은 세로로 처리된다. 문자열과 기본값은 남은 것 참고.
+orientation 은 `horizontal` 0, `vertical` 1, `none` 2 이고 기본값과 모르는 값은 vertical 이다. 배치는 0 만 가로(Width 방향으로 쌓음), 그 밖은 세로로 처리한다(15 문서 NB-670).
 
 쌓는 축 크기:
 - 쌓는 축 크기가 `fill` 인 자식: (부모 크기 - 보이는 fill 아닌 형제들의 같은 축 크기 합) / 보이는 fill 자식 수. 반올림 없음. 최소 0 으로 클램프되고(자기 `min_size` 는 쓰지 않음), `max_size` 상한은 축과 상관없이 max_size X 모드가 유효할 때만 붙는다(11 문서 NB-502, NB-503).
@@ -165,7 +165,7 @@ orientation 내부 값 0 은 가로(Width 방향으로 쌓음), 1 은 세로로 
 - 함수: 0x140e70fe0 (항 종류 11, 12, 13, 20 평가), 0x140e70c40
 - 확신도: 중간, 평가 분기를 읽었고 실측은 없다.
 
-보이지 않는 자식(컨트롤 +0x18 의 보임 비트 0x04, 0x08 이 모두 켜져 있지 않음)은 쌓는 위치 계산에서 크기 0 으로 다뤄져 자리를 차지하지 않고, fill 몫 계산에서도 빠진다(11 문서 NB-502, NB-504, NB-507). 항 종류 20(Stack Panel Visibility)은 `priority`, `priority_rule` 로 넘치는 자식을 숨기는 규칙이다(11 문서 NB-513). `ignored` 컨트롤은 정의 로드 단계에서 빠지는 것으로 보이며 다른 작업자 영역이다.
+보이지 않는 자식(컨트롤 +0x18 의 보임 비트 0x04, 0x08 이 모두 켜져 있지 않음)은 쌓는 위치 계산에서 크기 0 으로 다뤄져 자리를 차지하지 않고, fill 몫 계산에서도 빠진다(11 문서 NB-502, NB-504, NB-507). 항 종류 20(Stack Panel Visibility)은 `use_priority: true` 일 때만 생기며 `priority`, `priority_rule` 로 넘치는 자식을 숨기는 규칙이다(11 문서 NB-513, 15 문서 NB-669). 부모의 `%c`, `%cm` 에는 숨은 자식의 고정 크기가 들어간다(15 문서 NB-671). `ignored` 컨트롤은 정의 로드 단계에서 빠지는 것으로 보이며 다른 작업자 영역이다.
 
 ## NB-334 collection_panel 과 grid_page_indicator
 - 함수: 0x140dacee0 (컨트롤 종류 이름표), 0x140dad8c0, 0x140dad940
@@ -186,12 +186,8 @@ orientation 내부 값 0 은 가로(Width 방향으로 쌓음), 1 은 세로로 
 | 크기 | `#size_binding_*` 값이 이전 size 와 다를 때 (08 문서 NB-314) |
 
 ## 남은 것
-- stack_panel `orientation` 문자열 표와 기본값, `use_priority`: 파싱이 0x145e45510 안에 있는데 이 함수가 디컴파일되지 않았다.
 - 어떤 컨트롤 종류가 컬렉션 컴포넌트, grid 컴포넌트를 만드는지(collection_panel, grid, grid_page_indicator 대응).
 - grid_page_indicator 동작.
-- 그리드 셀 위치 규칙과 `grid_fill_direction` 의 실제 배치 순서.
-- 직접 선언한 자식의 `grid_position` 과 셀 인덱스의 관계.
 - `max_children_size` 의 런타임 효과.
-- 숨은 자식 처리(NB-333).
 - `#grid_number_size`, `#collection_number_size` 를 쓰는 바인딩이 어디서 오는지.
 - grid 컴포넌트에 정의 객체에서 복사되는 바이트(NB-323 특수 경우)의 의미.
