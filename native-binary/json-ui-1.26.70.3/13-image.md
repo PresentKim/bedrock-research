@@ -376,7 +376,7 @@ image의 texture를 읽을 때 정의에 `uv` 또는 `uv_size` 키가 있으면(
 - 확신도: 높음
 
 - property bag 이 바뀌었을 때 `#item_id_aux`(JSON 정수일 때만, 아니면 -1), `#charged_item`(기본 0), `#item_custom_color`(기본 -1), `#disabled_filter_visible`(bool), `#item_pickup_time`, `#show_item_pickup`(기본 true)를 읽어 둔다.
-- 숫자 ID 는 값을 16비트 오른쪽으로 민 값(부호 유지), 데이터 값은 `값 & 0x7fff` 다. -1 이면 아이템이 없다. 숫자 ID 는 지금 월드의 아이템 레지스트리에서 찾고(0x1431b93e0), 없으면 그리지 않는다. 그래서 같은 숫자가 무엇을 그리는지는 그 월드의 숫자 ID 배정에 달려 있다.
+- 숫자 ID 는 값을 16비트 오른쪽으로 민 값(부호 유지), 데이터 값은 `값 & 0x7fff` 다. -1 이면 아이템이 없다. 숫자 ID 는 지금 월드의 아이템 레지스트리에서 찾고(0x1431b93e0), 없으면 로그 없이 그리지 않는다. 찾았는데 만든 ItemStack(개수 1, 데이터 값)이 비면 `InventoryItemRenderer::_onItemChanged` 이름으로 "Trying to construct an ItemStack with a valid '{}' Item pointer resulted in a null ItemStack." 을 엔진 로그에 남기고 역시 그리지 않는다. 이 줄은 content log 에 나오지 않는다. 그래서 같은 숫자가 무엇을 그리는지는 그 월드의 숫자 ID 배정에 달려 있다.
 - 비트 15(0x8000)는 데이터 값에 들어가지 않고 반짝임 표시로 쓰인다. 값이 -1 이 아니고 이 비트가 켜져 있으면 반짝임을 켜고, 꺼져 있으면 아이템 자신의 반짝임 판정을 쓴다. 반짝임이면 그리기 방식 6, 아니면 13 이다. 이 분기는 블록과 아이템을 나누지 않는다.
 - `#charged_item` 이 0 보다 크면 위 비트(8비트 오른쪽 민 값)를 숫자 ID, 아래 8비트를 데이터 값으로 보고 장전된 아이템을 따로 만든다.
 
