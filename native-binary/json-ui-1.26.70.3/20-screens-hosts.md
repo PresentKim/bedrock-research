@@ -215,6 +215,26 @@
 - 그래서 `#hover_text` 는 칸의 아이템 이름이 아니라 "지금 툴팁을 보일 상태인지" 에 따라 비거나 찬다. 칸을 누르는 동안 이 상태가 바뀌면 빈 문자열이 되는 것과 맞는다(HOST-50 실측). +0xe00, +0xc04 를 바꾸는 입력 처리는 찾지 못했다.
 - `#item_id_aux` 는 다른 값 함수(0x146416890 로 등록, vtable 0x15034f668)라 이 조건을 거치지 않는다.
 
+## NB-418 인벤토리 화면 탭은 컨트롤러의 고정 표 4개다
+- 함수: 0x1467183b0 (정적 초기화, 표 0x153a8b588), 0x1466c60b0 (탭 순환), 0x1466b4ce0 (컨트롤러 생성, 현재 탭 +0x14e4), 0x1466ea700 (표 해제)
+- 확신도: 중간 (표 내용과 표를 읽는 곳은 높음, 탭 토글 컨트롤을 찾는 코드는 읽지 않음)
+
+- 정적 초기화가 0x28 바이트 항목 4개짜리 표를 만든다: 번호 1 `construction_tab`, 2 `equipment_tab`, 3 `items_tab`, 4 `nature_tab`. 항목마다 번호 말고 작은 정수 둘이 더 있다(뜻은 읽지 않았다).
+- 표를 읽는 곳은 탭 순환, 컨트롤러 생성, 표 해제 세 함수뿐이다(표 주소를 RIP 상대로 읽는 곳을 모두 찾았다).
+- 탭 순환은 현재 탭 번호(+0x14e4)에 방향을 더해 1..5 (어떤 모드에서는 1..6) 사이를 돌고, 표 번호마다 다른 검사 함수로 그 탭에 갈 수 있는지 본다. JSON UI 컨트롤 이름을 찾지 않는다.
+- 컨트롤러 생성은 저장된 탭이 없거나 표의 조건에 맞지 않으면 현재 탭을 5 로 둔다.
+- 실행 파일에 "토글이 없다" 는 뜻의 assert 나 로그 문구가 없다. assert 관련 문자열은 일반 형식(`Assertion failed: {}` 등)뿐이다(NB-916 과 같은 사정).
+- 그래서 1.26.70.3 릴리스 클라이언트에서 탭 상태는 컨트롤러가 들고 있고, 팩이 탭 토글을 빼도 이 코드는 메시지를 내지 않는다. 토글이 없을 때 화면이 어떻게 보이는지, 설정 화면의 접근성 탭, 개발판 assert 는 확인하지 못했다.
+
+## NB-419 HUD 소리 자막은 subtitle_container_factory 와 subtitle_item_factory 로 요청된다
+- 함수: 0x146769e90 (컨테이너 요청), 0x14677cab0 (자막 줄 요청), 0x146769810
+- 확신도: 높음 (팩토리 이름과 요청 키), 중간 (위치를 고르는 설정 값의 정체)
+
+- 0x146769e90 은 `subtitle_item_factory` 와 `subtitle_container` 이름을 컨트롤러의 함수 객체 둘(+0xc0, +0x80)에 넘긴 뒤(무엇을 하는지는 읽지 않았다), `subtitle_container_factory` 에 요청을 보낸다. 요청 멤버는 `name: "subtitle_container"`, `control_id: "subtitle_container"`, `$subtitle_anchor`, `$subtitle_offset`, `$subtitle_panel_anchor` 다.
+- 설정 값 하나가 1 이면 앵커가 `bottom_right`, offset 이 -50 이고, 아니면 `top_right`, 50 이다.
+- 자막 한 줄은 0x14677cab0 이 `subtitle_item_factory` 에 `{name: "subtitle_grid_item", control_id: "subtitle_item", $subtitle_direction_left, $subtitle_direction_right, $chat_item_lifetime}` 로 요청한다.
+- 바닐라 1.26.50.4 `hud_screen.json` 의 `subtitle_container_host` (`max_children_size: 1`, control_ids 키 `subtitle_container`)와 맞는다. 자막의 위치는 이 요청이 넘기는 변수로 정해진다.
+
 ## 남은 것
 - 장면 스택이 `force_render_below`, `screen_draws_last`, `render_game_behind`, `render_only_when_topmost`를 쓰는 루프는 23 문서 NB-960 부터 NB-963에 있다. `close_on_player_hurt`를 쓰는 곳은 찾지 못했다.
 - 숨은 채 정적으로 만든 슬라이더의 1.26.70.3 동작(NB-916). assert 문구는 없다.
