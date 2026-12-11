@@ -96,6 +96,25 @@ Unknown properties found in def[fade_activated] from namespace[jui70_animdef]
 - Unknown property [activated]
 ```
 
+## 측정기, 글꼴 별칭, 수 값 jui70-t3c (2026-12-11)
+
+`12-text.md` 의 kit T3c. 10건 중 9건이 코드 예상과 맞았다.
+
+| 사례 | 구성 | 코드 예상 | 결과 | 판정 |
+| --- | --- | --- | --- | --- |
+| nb931-width3 | `A`, size [3, 10] | 그리지 않음 (폭 < 공백 4) | 그리지 않음 | 맞음 (NB-931) |
+| nb931-height7 | `A`, size [20, 7] | 그리지 않음 (높이 < 8) | 그리지 않음 | 맞음 |
+| nb931-height8 | `A`, size [20, 8] | 보임 | 보임 | 맞음 |
+| nb934-ellipsis-4 | `AAAA AAAA`, size [30, 10] | `AAA...` | `AAAA...` | 다름. 둘째 줄이 넘쳐 줄임표가 붙었지만, 첫 줄 끝 글자를 지우지 않았다 (24 + 6 = 30 이 들어간다) |
+| nb934-ellipsis-5 | `AAAAA AAAAA`, size [30, 10] | `AAAA...` | `AAAA...` | 맞음 (NB-934) |
+| nb935-alias-missing | font_type `NoSuchFont` | 기본 글꼴 24 x 10 | 기본 글꼴 `AAAA` | 맞음 (NB-935) |
+| nb935-minecraftseven | font_type `MinecraftSeven` | 기본 글꼴로 그림 | 기본 글꼴 `AAAA` | 맞음. 예전 실측(TXT-03)의 "아무것도 그리지 않음"은 1.26.70.3 에서 나오지 않았다 |
+| nb935-minecraftten | font_type `MinecraftTen` | 다른 글꼴 | 다른 글꼴, label 23 x 11.75 | 맞음 (대조) |
+| nb936-bag-int | text `#v`, property_bag `#v` 5 | 그리지 않음 | 그리지 않음 | 맞음 (NB-936) |
+| nb936-bag-string | 같은 것, `"5"` | `5` | `5` | 맞음 |
+
+이 실행에서는 콘텐츠 로그 파일이 새로 생기지 않았다. 별칭이 없는 두 사례에서 `Could not find font alias` 줄은 콘텐츠 로그에 남지 않는다.
+
 ## 컬렉션과 팩토리 jui70-col (2026-12-11)
 
 호스트 stack_panel 에 view 바인딩으로 `#collection_length` 를 넣고 셀 수를 셌다. 판정한 14건 중 10건이 처음 예상과 맞았고, 나머지 4건은 코드를 다시 읽어 설명했다 (NB-907). 채팅과 `/title` 이 필요한 두 사례는 명령을 보내지 않아 판정하지 않았다.
