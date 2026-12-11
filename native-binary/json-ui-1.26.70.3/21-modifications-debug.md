@@ -238,6 +238,30 @@
 - 판정 0x142eb7320 은 두 단계다. 먼저 같은 모양의 표에서 노드 +0x78 목록이 비지 않은 것이 있으면 참이다. 없으면 다른 목록(+0x40, 항목 0xf8 바이트)에서 종류 바이트(+0xf1)가 12 인 항목의 +0x38 목록이 비지 않았는지 본다. 이 0xf8 바이트 항목은 UI 사본 정리 함수 0x140dc41c0 으로 지워진다.
 - 노드 모양이 같은 표라면 UI 콜백이 쓰는 두 목록(+0x98, +0xb0)은 판정의 첫 단계가 보지 않는 자리다. 판정 함수가 받는 표는 가상 호출로 얻어 와 콜백의 표와 같은 객체인지 이어 보지 못했다. 그래서 `modifications` 오류가 `%multiplayer.packErrors` 를 띄우는지는 여전히 실측으로 가른다(c-packerror-join).
 
+## NB-450 중국판 전용 이름은 이 판에 없고, `gradient_direction` 은 국제판 속성이다
+- 함수: 0x145e60d60 (`gradient_direction` 읽기), 0x140dac480 (Unknown property, 03 NB-216), 0x145e45510 (타입 오류, 09 NB-402), 0x140dacee0 (타입 이름 표, 09 NB-401)
+- 확신도: 높음 (실행 파일 문자열 전수 검색과 참조 검색)
+
+- 1.26.70.3 실행 파일 문자열에 `is_new_nine_slice`, `nine_slice_top`, `nine_slice_buttom`, `rotate_pivot`, `rotate_angle`, `is_handle_button_move_event`, `is_swallow`, `stack_grid`, `rich_text`, `combox`, `combo_box`, `common_selection_wheels`, `mini_map` 이 하나도 없다. `joystick` 은 터치 조이스틱 옵션과 텍스처 이름에만 있고 타입 이름 표에는 없다.
+- 그래서 이 이름들을 속성으로 적으면 컨트롤 파서가 읽지 않아 `Unknown properties found in def[...]` 와 `- Unknown property [이름]` 이 남는다(03 NB-216). 타입으로 적으면 `Type '%s' not recognized for control: %s` 를 남기고 그 컨트롤과 자손을 만들지 않는다(09 NB-402).
+- `gradient_direction` 은 다르다. 이 문자열을 참조하는 곳은 0x145e60d60 하나이고, 이 함수는 `custom` 의 `gradient_renderer` 가 부르는 속성 파서다(09 문서, 13 문서). 기본 `vertical`, 정확히 `horizontal` 일 때만 가로다. 국제판에서도 읽는 속성이다.
+- `%모듈.메서드` 꼴 매핑 이름은 찾지 않았다.
+
+## NB-451 바닐라에 남은 깨진 값을 엔진이 읽는 결과
+- 함수: 0x145e6e0d0, 0x140dce350 (크기 식, 08 NB-301, NB-302), 0x140e74f60 (항 변환, 08 NB-304), 0x140e7f860 (기본 크기와 클램프, 08 NB-305, NB-309), 0x140da8b00 (식 나누기, 17 NB-721), 0x140dabe60 (ignored, 05 NB-260)
+- 확신도: 높음 (각 단계는 기존 NB 에서 확인한 규칙), 중간 (`fill%` 의 0% 항이 모드 1 로 남아 0 이 된다는 결합, 실측 kd-3 kd-dbg25-vanilla 로 확인)
+
+DBG-25 가 든 바닐라 값 넷을 기존 규칙에 그대로 넣은 결과다. 넷 모두 로그를 남기지 않는다.
+
+| 값 | 엔진 결과 |
+| --- | --- |
+| `"size": ["fill%", "100%"]` | `fill%` 는 정확히 `fill` 이 아니어서 문자열 식으로 간다. 구분자가 없는 `fill` 은 수로 못 읽어 0 이 되고 `%` 가 0% 항을 만든다. 0 인 항은 변환 때 버려지므로 그 축 크기는 0 이다(min_size 가 있으면 그 값) |
+| `"size": ["100%, 100%"]` | X 는 `100%` 항과, 수로 못 읽는 `, 100` 다음 `%` 의 0% 항이다. 결과는 부모 100%. Y 는 원소가 없어 default 라 부모 100% 다. 우연히 `["100%", "100%"]` 와 같다 |
+| `"ignored": "($nx_os or $is_ps4"` | 닫히지 않은 묶음은 식이 끝날 때 가장 안쪽 열린 묶음의 토큰으로 계산된다. 이 경우 그 묶음이 식 전체라 닫은 것과 같은 결과다 |
+| `"max_size": []` | 배열이지만 0번, 1번 원소가 없어 두 축 모두 default 다. 경계는 모드 1 일 때만 붙으므로 상한이 없다 |
+
+- 그래서 이 값들은 오류 없이 지나간다. 셋은 적은 사람의 뜻대로 동작하지만 `fill%` 는 fill 이 아니라 0 이다.
+
 ## 남은 것
 
 - 팩별 오류 기록이 입장 메시지 말고 팩 설정 화면 등 다른 곳에도 보이는지, 그리고 NB-909 의 두 표가 같은 객체인지.
@@ -246,12 +270,12 @@
 - content log 싱크의 flush 칸을 부르는 곳과 시점(NB-900).
 - `debug` 와 `alpha` 를 함께 준 컨트롤에서 어느 쪽이 이기는지, 라벨 컨트롤의 글자도 0.2 로 그려지는지(NB-903).
 - NB-880 의 깊이 키 정렬 방향은 트리 삽입 비교로만 읽었다. 아래 실측 c-nb880-depth 로 확인한다.
-- 규칙 DBG-18: 개발 팩 폴더와 월드 목록을 시작할 때만 읽는지. 팩 목록 관리 코드는 UI 정의 로더 밖이라 읽지 않았다.
+- 규칙 DBG-18: 개발 팩 폴더와 월드 목록을 시작할 때만 읽는지. `development_resource_packs` 문자열은 함수 0x142ed8a80 하나만 참조하고, 그 함수는 직접 호출 없이 포인터(0x150cc7dc0)로만 불려 경로 이름을 만드는 초기화 쪽으로 보인다. 폴더를 다시 훑는 시점은 찾지 못했다.
 - 규칙 DBG-35: 누름과 뗌이 바로 붙은 클릭이 무시되는 이유. 버튼 매핑 처리(19 NB-804 부터 NB-806)는 누름과 뗌을 따로 받고, `pressed` 매핑은 컨트롤에 hover 비트가 있어야 발동한다(19 NB-806, NB-809). 포인터 이동으로 hover 를 다시 계산하는 시점이 누름 처리보다 늦으면 이동 직후의 누름이 hover 없이 들어올 수 있다는 것이 후보지만, hover 계산 시점과 운영체제 입력이 게임 입력 이벤트로 바뀌는 단계는 읽지 않았다.
 
 ## 실측 제안
 
-`golden-measure/cases` 키트 형식이다.
+`golden-measure/cases` 키트 형식이다. 아래 사례는 키트 kc-2 (c-nb880-depth, c-file29-globals), kc-3 (c-debug-fill, c-debug-alpha), kc-7 (c-packerror-join) 에 들어 있다. MOD 규칙의 사례는 kc-4 다.
 
 ```js
 import { box, lbl, panel, root } from './lib/jui70.mjs';
@@ -293,3 +317,5 @@ export const cases = [
 ```
 
 - c-packerror-join: `operation` 이 없는 연산은 코드 8 로 그 사본을 버린다(NB-881, NB-888). 월드에 들어갈 때 채팅에 `At least one of your resource or behavior packs failed to load.` 가 나오면 UI 팩 오류가 판정에 들어가는 것이고, 나오지 않으면 NB-909 의 다른 목록이라는 읽기와 맞는다. 화면이 열릴 때 뜨는 팩 오류 알림 창(i8-clip 을 가린 것)은 이것과 따로 적는다.
+
+디버깅 규칙의 kit 은 `golden-measure/cases/kd-3.mjs`(DBG-08, 09, 15, 24, 25, 30, 32) 와 `kd-4.mjs`(DBG-34 의 로그 문구) 다. 사례별 코드 예상은 같은 이름의 `.expect.md` 에 있다. kd-dbg30-literals 는 `1e-2` 가 `-` 에서 끊기는지(17 NB-721), kd-dbg25-vanilla 는 NB-451 의 표를 가른다.

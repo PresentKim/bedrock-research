@@ -208,6 +208,24 @@
 - `pack://` 주소는 세계 만들기 화면 그림(0x14ee56270)과 resourcePackOverrides CSS 의 `url("pack://{}")`(0x1479b0a90, NB-928)에서 만든다. `pack://` 요청을 어느 팩에서 푸는지는 따라가지 않았다.
 - 0x14191bce0 은 색 하나를 멤버 `.r`, `.g`, `.b`, `.a` 네 개를 가진 Molang 구조 값으로 만든다. 0x14191b850 은 `.r`, `.g`, `.b` 세 개다. 0x14191bce0 을 부르는 곳은 21곳이다.
 
+## NB-452 `query.is_in_ui` 는 UI 렌더러가 그리는 동안만 켜지는 엔티티 상태 비트다
+- 함수: 0x1419254d0 (Molang 쿼리 등록, 분기 0x5a), 0x141970100 (쿼리 본문), 0x145ec7560 (UI 렌더러의 쿼리 계산), 비트를 켜고 끄는 곳 0x14a51dae0, 0x14a527830, 0x14a528a60, 0x14a52d1d0, 0x14a53bdd0, 0x14e6357f0, 0x1479f70e0
+- 확신도: 높음 (쿼리 본문과 켜고 끄는 짝), 중간 (켜는 함수 각각이 어느 custom 렌더러인지는 함께 쓰는 문자열로만 판단)
+
+- 등록 함수는 이름 `query.is_in_ui` 에 설명 `Returns 1.0 if the entity is rendered as part of the UI, else it returns 0.0.` 과 함수 객체(vtable 0x150360850)를 단다. 호출 칸 0x141970100 은 렌더 인자의 엔티티(+0x38)가 있고 그 엔티티의 상태 비트 0x5a 가 켜져 있으면 1.0, 아니면 0.0 상수를 돌려준다.
+- 상태 비트 0x5a 를 쓰는 곳은 일곱 함수의 짝 13곳이다. 각 함수는 엔티티를 그리기 전에 엔티티 +0x38d 바이트를 1 로 두고 비트 0x5a 를 켜며, 그린 뒤 두 값을 0 으로 되돌린다. 그 가운데 여섯은 UI 렌더러 쪽 문자열을 함께 쓴다: 0x14a51dae0, 0x14a528a60, 0x14a52d1d0 은 `variable.is_first_person`, `variable.is_using_vr`, `variable.player_x_rotation`, 0x14a527830 은 `#entity_id`, 0x14a53bdd0 은 `#include_entities`, `#include_players`, `#block_position`, 0x14e6357f0 은 `#item_id_aux`, `#armor_trim_material`, `minecraft:armor_stand`. 0x1479f70e0 은 문자열이 없어 종류를 정하지 못했다.
+- 0x145ec7560 은 UI 쪽 엔티티 렌더 함수로, 엔티티 종류 0x13f 일 때 이 쿼리를 직접 계산해 결과를 자기 +0xf8 바이트에 둔다.
+- 그래서 렌더 컨트롤러 조건이나 지오메트리 선택에 `query.is_in_ui` 를 쓰면 월드에서는 0, UI 렌더러가 그 엔티티를 그리는 동안에는 1 이다. 비트는 그리기 한 번이 끝나면 꺼지므로 같은 엔티티의 월드 그리기에는 남지 않는다.
+- `query.camera_rotation` 은 같은 등록 함수에 있고, 인자가 하나가 아니면 0x140f66a60 이 `query.camera_rotation requires a single argument ...` 를 쓴다. HUD 렌더러 안에서 이 값이 무엇이 되는지는 읽지 않았다.
+
+## NB-351 `button.menu_cancel` 을 받는 화면 처리기는 없다
+- 함수: 입력 이름 표를 만드는 곳 0x14145a8c0, 0x14147deb0 (그 밖 `button.menu_cancel` 문자열 참조 0x1413bdc10, 0x1413c7da0, 0x1414705f0, 0x141481a30, 0x1414864f0), `button.menu_exit` 해시 0x06f20107 을 쓰는 함수 23곳(0x143a11890 등)
+- 확신도: 높음 (해시와 문자열 참조 전체 검색), 중간 (0x14145a8c0 과 0x14147deb0 이 키보드와 게임패드 표라는 것은 함께 나오는 이름으로 판단)
+
+- `button.menu_cancel` 의 FNV-1a 32 해시 0xf9fbc001 은 실행 파일 어디에도 즉시값으로 없다. 문자열 `button.menu_cancel` 을 쓰는 곳 11곳은 모두 0x1413bd000..0x141487000 의 입력 이름 표 함수이고, 같은 함수들이 `button.menu_ok`, `button.menu_up`, `button.controller_select`, `button.pause` 같은 이름을 함께 넣는다. 그래서 Esc 와 게임패드 B 같은 취소 입력은 `button.menu_cancel` 버튼 입력으로 화면에 들어오지만, 그 ID 로 처리기를 등록한 화면 컨트롤러는 없다(NB-921 의 표에 없음).
+- `button.menu_exit` 의 해시 0x06f20107 은 화면 컨트롤러 함수 23곳에 즉시값으로 있다. 바닐라 화면은 `button.menu_cancel` 을 `button.menu_exit`(또는 `button.try_menu_exit`)로 보내는 `button_mappings` 로 닫힌다(`server_form.json` 의 `third_party_server_screen`, `inventory_screen.json` 의 `inventory_screen_base`).
+- 그래서 화면의 `button_mappings` 를 이 매핑 없이 다시 선언하면 Esc 와 B 로는 그 화면이 닫히지 않는다. 다른 매핑(인벤토리의 `button.menu_inventory_cancel` 같은 것)이나 화면 안의 닫기 버튼, 엔진이 화면을 빼는 경로는 그대로다. 안드로이드 뒤로가기가 어느 이름으로 들어오는지는 보지 않았다.
+
 ## 남은 것
 
 - NB-930 Windows 클라이언트가 돌려주는 플랫폼 종류, 0x147961630 의 셋째 인자 배수, 0x141c1bf10 이 돌려주는 값의 뜻.
@@ -223,13 +241,17 @@
 - NB-955 터치 입력이 화면 스택 순회를 쓰는지. 모바일에서 `always_accepts_input` HUD 버튼이 터치되지 않은 실측(INP-16)은 설명하지 못했다.
 - INP-46: 버리기 버튼이나 그 조상의 `#visible` 이 바인딩으로 정해질 때 창 전체 `#hover_text` 가 비는 것과, 버리기마다 창이 약 120 ms 그려지지 않는 것. 버리기 동작(NB-951)은 요청 뒤 컨트롤러의 기록 칸(+0x1208 등)을 비울 뿐이고, 화면을 숨기거나 칸 이름을 지우는 코드는 찾지 못했다.
 - NB-959 `pack://` 요청을 푸는 함수와, 그 길이 신뢰하지 않는 서버 팩을 쓰는지(ALT-12 실측).
+- NB-452 비트 0x5a 를 켜는 0x1479f70e0 의 정체, 그리고 `live_player_renderer`, `paper_doll_renderer` 가 위 함수 가운데 어느 것인지. HUD 렌더러 안의 `query.camera_rotation` 값.
+- PAT-01, PAT-14 의 서버 폼 부분과 PAT-13 의 hover 겹침은 HUD kit 로 잴 수 없다(서버 폼 요청이 없고, HUD 는 입력을 받지 않는다).
 
 ## 실측 제안
 
 - S1 view scope: 서버 액션 폼 버튼 템플릿의 `button.menu_select` 매핑에 `"scope": "view"` 를 준다. NB-920 대로면 눌러도 폼이 답하지 않고 닫히지 않는다. 같은 버튼에 scope 를 주지 않으면 답한다.
 - S2 입력 글 위치: `common.text_edit_box` 를 쓰는 화면에 라벨 하나를 두고 view 바인딩 `source_control_name` 을 (a) 입력창 컨트롤 이름, (b) 라벨 자식 이름(`$text_edit_text_control` 를 고유 이름으로 바꾼 값)으로 두고 `#item_name` 을 `#text` 로 읽는다. NB-922 대로면 (b) 만 입력 글을 보인다.
 - S3 클릭 소리: 버튼 셋에 `sound_volume: 0`, `sound_name: ""`, `$pressed_button_name: "button.df_noop"` 을 각각 준다. NB-927 대로면 앞 둘은 소리가 없고 셋째는 소리가 난다.
+- 레시피 규칙의 kit 은 `golden-measure/cases/kd-1.mjs`(PAT-03, 05, 06, 11, 12, 13, 14) 와 `kd-2.mjs`(PAT-08, 09, steps 로 `/title`, `/tellraw`) 다. 사례별 코드 예상은 같은 이름의 `.expect.md` 에 있다. kd-pat05-cut 은 빼기 결과의 다시 분류(17 NB-737)를 가른다: 번호 칸이 숫자로 시작하면 나머지가 정수가 되어 제목 칸이 비어야 한다.
 - S4 GUI 배율: 창 클라이언트 영역을 1280 x 720 으로 두고 GUI 배율 오프셋 0 에서 화면 루트 크기를 읽는다. NB-930 대로면 640 x 360(플랫폼 종류 0) 또는 427 x 240(320 x 210 기준)이다. 1920 x 1009 는 480 x 253 이어야 한다.
 - S5 hover 기록 없이 핫바 교환: 상자 칸 버튼 둘에 `button.menu_select` 를 `button.slot_1` 로 보내는 매핑을 주고, 하나에만 `button.container_slot_hovered` pressed 매핑을 준다. NB-953 대로면 매핑이 있는 버튼만 요청을 보내고, 없는 버튼은 아무 요청도 없다.
 - S6 같은 칸 버튼 사이의 틈: 같은 `#collection_index` 버튼 둘(`button.slot_1`, `button.slot_2`)을 붙여 두고, 화면 컨트롤 순서를 (a) 왼쪽 먼저, (b) 오른쪽 먼저로 바꿔 왼쪽에서 오른쪽으로 옮겨 누른다. NB-953 대로면 뒤에 처리되는 쪽이 옮겨 온 버튼일 때만 누름이 사라진다.
 - S7 빠른 이동과 빈자리: 인벤토리 36칸 가운데 1칸만 비우고 `button.container_auto_place` 로 16개 묶음을 누른다. NB-952 대로면 요청이 가고 그 칸(또는 같은 아이템 묶음)으로 옮겨진다. 0칸이면 요청이 없다.
+- S8 취소 매핑 없는 화면: 인벤토리의 `button_mappings` 에서 `button.menu_cancel` 매핑만 뺀다. NB-351 대로면 Esc 로 닫히지 않고 인벤토리 키로는 닫힌다. kit kb-5 에 있다.
