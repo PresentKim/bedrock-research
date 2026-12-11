@@ -96,6 +96,62 @@ Unknown properties found in def[fade_activated] from namespace[jui70_animdef]
 - Unknown property [activated]
 ```
 
+## 컬렉션과 팩토리 jui70-col (2026-12-11)
+
+호스트 stack_panel 에 view 바인딩으로 `#collection_length` 를 넣고 셀 수를 셌다. 판정한 14건 중 10건이 맞았다. 채팅과 `/title` 이 필요한 두 사례는 명령을 보내지 않아 판정하지 않았다.
+
+| 사례 | 값 또는 구성 | 코드 예상 | 결과 | 판정 |
+| --- | --- | --- | --- | --- |
+| col27 B | `true` | 0 | 1 | 다름 |
+| col27 R | `3.0` | 0 | 1 | 다름 |
+| col27 S | `"3"` | 0 | 1 | 다름 |
+| col27 M1 | `-1` | 0 | 1 | 다름 |
+| col27 I | `3` | 3 | 3 | 맞음 |
+| col27 AN | `["a","a","a"]` | 3 | 3 | 맞음 |
+| col27 AX | `["a","zz","a"]`, control_ids {a} | 2 | 2 | 맞음. 예상한 `zz was not found` 로그는 이번 실행에서 로그 파일이 새로 생기지 않아 확인하지 못했다 |
+| col27 II | `3`, control_ids {a} | 0 | 0 | 맞음 |
+| col16 M2 | 길이 3, max_children_size 2 | 2 | 2 | 맞음 (COL-16) |
+| col16 M0 | 같은 것, max 0 | 3 | 3 | 맞음. 0 은 한도 없음 |
+| col16 BK | 선언 빨강, 초록, 배열 길이 3, max 2 | 초록, 회색 | 같음 | 맞음. 선언 자식도 수에 들고 넘치면 첫 자식을 지운다 |
+| col16 FR | 같은 것, insert_location front | 회색, 빨강 | 같음 | 맞음 |
+| declared N | control_name, 선언 빨강, 길이 3 | 회색 3 | 같음 | 맞음 (NB-760) |
+| declared D | control_ids, 선언 빨강, 길이 3 | 빨강, 회색 2 | 같음 | 맞음 (NB-764) |
+
+정수가 아닌 값 넷은 모두 셀 1개가 되었다. "이전 길이를 유지한다"(NB-763) 읽기라면 처음 길이가 1 이거나, 이 값들이 1 로 바뀐 것이다. 코드를 다시 읽어야 한다.
+
+## 유니코드 글자 폭 jui70-txtuni (2026-12-11)
+
+10건 모두 `ui_tree` 의 label 크기가 코드 예상과 맞았다 (GUI 폭 x 높이).
+
+| 사례 | 글 | 결과 | 근거 |
+| --- | --- | --- | --- |
+| u-cjk1, u-cjk2 | U+4E00 하나, 둘 | 8, 16 | NB-541 한자 최소 8 |
+| u-jamo1, u-jamo2 | U+3131 하나, 둘 | 7, 13 | 6.5 를 더한 뒤 올림 |
+| u-kana | U+3042 | 7 | 6.5 |
+| u-choseong | U+1100 | 9 | 고정 9.0 범위 |
+| u-snowman | U+2603 | 9 | 16 x 0.5 + 1 |
+| u-aa-cjk | `AA` + U+4E00 | 16 | 유니코드가 섞인 줄의 A 는 4.0 |
+| u-bold-cjk | `§lA` + U+4E00 | 14 | 굵게 +1 이 유니코드 글자에도 붙는다 |
+| u-hangul-15 | U+AC00, font_scale_factor 1.5 | 11 x 15 | 7 x 1.5 올림 (NB-542) |
+
+## 이미지 jui70-img1, jui70-img2 (2026-12-11)
+
+12건 중 6건이 맞고 4건이 (i11 은 bilinear 쪽만) 달랐다. i4 는 기록만 하고, i8-clip 은 팩 오류 알림 창에 가려 판정하지 못했다.
+
+| 사례 | 결과 | 판정 |
+| --- | --- | --- |
+| i1-keep-ratio | 기본값과 keep_ratio true 는 가운데 69.8 폭, false 는 전체 | 맞음. keep_ratio 기본은 켜짐 (NB-568) |
+| i2-white-case | `White` 는 120 전체, `white` 는 8 x 8 정사각, `White` + keep_ratio false 는 전체, `white` + false 는 검은 테두리 안쪽만 빨강 | 다름. 대문자 `White` 는 keep_ratio 를 따르지 않고, 소문자 `white` 는 모양이 다르다. 두 이름이 다른 텍스처이거나 `White` 에 nineslice 정보가 붙은 것으로 보인다 |
+| i3-uv-units | uv, uv_size 가 텍셀 단위로 하트의 왼쪽, 오른쪽 4 열을 고름 | 맞음 (NB-567) |
+| i4-uv-size-default | uv [3,3] 에서 텍스처 밖은 투명 | 기록 |
+| i5-nineslice-scale | dialog_background_opaque 테두리가 약 1 GUI 두께 | 다름. 코드 예상은 크기와 상관없는 4 GUI |
+| i6-nineslice-prop | 하트가 60 x 30 전체로 늘어남 | 맞음 (NB-572) |
+| i7-tiled | true, "x", "y", tiled_scale 모두 예상한 반복 방향 | 맞음 |
+| i10-ratio-default | default_size_scales_to_ratio 로 폭 116 | 맞음 (NB-574) |
+| i11-gray-bilinear | grayscale 은 무채색, bilinear 는 이 배율에서 눈에 띄는 차이가 없음 | grayscale 맞음, bilinear 다름 |
+| i12-gradient | 기본 세로, `horizontal` 가로, `Horizontal` 세로 | 맞음. 방향 이름은 대소문자를 가린다 |
+| i13-missing-texture | 기본은 자홍, 검정 바둑판. allow_debug_missing_texture false 는 자홍 단색 | 다름. 코드 예상은 아무것도 그리지 않음 (NB-578, 확신도 낮음) |
+
 ## 레이아웃 해결기 r2 (2026-12-11)
 
 `11-layout-solver.md` 의 실측 제안으로 만든 팩. 모두 가로 또는 세로 stack_panel, panel 안의 단색 image 다. 값은 GUI px.
