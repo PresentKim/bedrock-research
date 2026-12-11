@@ -150,6 +150,8 @@ X 규칙(Y 도 같은 구조) = 다음 항의 합. 모든 위치는 부모 기�
 - `follows_cursor_inside_parent` (follows_cursor 가 false 일 때): 왼쪽 위 모서리를 커서 + 10 에 둔다. 그렇게 하면 오른쪽 끝(커서 X + Width + 10)이 부모 오른쪽 끝을 넘을 때는 커서 X - Width - 10 으로 뒤집는다. Y 도 같은 규칙. 부모 안으로 밀어 넣는 자르기는 없고 뒤집기만 한다. 자기 Width 나 Height 가 0 이면 변화량을 (30000, 30000) 으로 두어 화면 밖으로 보낸다.
 - 단위는 레이아웃 좌표(GUI 픽셀)다. 10 은 상수 10.0 이다.
 
+이벤트가 오는 길(0x146432250, 0x145eb1ff0): 0x145eb5600 은 배치 컴포넌트(vtable 0x1504fa8a0, 0x145e6c800 이 모든 컨트롤에 만든다)의 슬롯 3 이다. 커서 이동 이벤트(종류 3)는 입력 컴포넌트의 0x145eb1ff0 만 만들고, 같은 컨트롤의 다른 컴포넌트(컨트롤 +0xb8..+0xc0)에만 보낸다. 화면의 커서 이동 처리 0x146432250 은 입력 컴포넌트가 있는 컨트롤 목록(화면 +0x70, 그다음 +0x100)을 차례로 돌며 이 함수를 부르고, 앞 컨트롤들의 hover 소비 결과를 넘긴다. 0x145eb1ff0 은 `hover_enabled`(+0x48)가 거짓이면 아무것도 하지 않고, 앞에서 hover 를 가져갔으면 `always_handle_pointer`(+0x41)가 참일 때만 이벤트 3 을 보낸다. 그래서 입력 컴포넌트가 없는 `image`, `panel`, `label`(09 NB-403)에 준 `follows_cursor` 는 움직이지 않는다(jui70-ka3-2 실측). 바닐라가 `always_handle_pointer` 를 켠 button 에만 쓰는 것과 맞는다. 확인 kit 은 jui70-ka3-4.
+
 ## NB-513 stack_panel 우선순위 숨김(priority, priority_rule)
 - 함수: 0x140e70fe0 (항 종류 20 Stack Panel Visibility 평가), 0x140db4820 (priority_rule 파싱)
 - 확신도: 높음 (값 표와 합계 비교). 생성 조건과 넘칠 때 정렬은 15 문서 NB-669.
@@ -259,4 +261,4 @@ S11. 팩 사이 같은 경로 병합
 - 해결 실패 규칙의 최종 값(08 NB-312).
 - layout +0x178 비트 0x10 을 끄는 경로(0x145eb3fe0)의 조건. 이 비트가 꺼진 fill 형제는 몫 계산에서 빠진다.
 - draggable 시작 조건에 쓰는 컨트롤 +0x18 비트 0x02 의 의미.
-- NB-512 의 이벤트 3 이 어떤 컨트롤에 오는지. jui70-ka3-2 에서 인벤토리 화면 패널 안의 일반 image 에 준 `follows_cursor`, `follows_cursor_inside_parent` 는 커서를 네 곳으로 옮겨도 선언 위치에 그대로 있었다. 바닐라의 `follows_cursor` 는 모두 `always_handle_pointer` 를 켠 button(과 그 자식)에만 있다(ui_common.json `inventory_selected_icon_button`, `gamepad_cursor_button`). 입력 이벤트가 버튼 같은 입력 컴포넌트에만 전달되는지 코드로 확인하지 않았다.
+- 화면 입력 목록(화면 +0x70)의 컨트롤 순서. `always_handle_pointer` 가 없는 따라가는 버튼이 이벤트를 받는지는 이 순서에 달려 있다(NB-512).

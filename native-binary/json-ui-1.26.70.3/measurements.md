@@ -171,6 +171,32 @@ kit 은 `golden-measure/cases/kc-1.mjs` .. `kc-8.mjs`, 사례별 예상은 같�
 | kc-packerror-join | 사본 오류 8 로 사본이 버려지고 `[UI]` 줄 없음 (NB-881, 888, 909) | `toast_screen` 사본으로 다시 잰 결과: 초록 보임, 같은 사본의 `kc7_probe` 가 없어 x 30 빨강 없음, `UI control reference not found: 'kc7_probe'` 와 `Type not specified ... control: p` 만 남고 사본 오류 자체의 줄은 없음, 입장 문장 나옴 | 맞음 (사본 전체 버리기와 content log 없음). 입장 문장은 사본 오류가 없는 kit 에서도 나와 이 오류가 원인인지는 판정 못 함 |
 | kc-mod16-notabs | 탭 컨트롤을 모두 빼도 인벤토리가 열리고 로그 없음 (NB-418, 212) | 두 번 열림, 탭 줄 비고 탭 자식 없음, 새 로그 없음, 아이템 목록은 보임 | 맞음 |
 
+## 파일, modifications, 서버 폼, HUD 채널 jui70-kc3 (2026-12-12)
+
+kit 은 `golden-measure/cases/kc3-1.mjs` .. `kc3-3.mjs`, 사례별 예상은 같은 이름의 `.expect.md`, 단계는 `.steps.mjs` 다. kc3-2, kc3-3 은 행동 팩(`@minecraft/server` 2.0.0, `@minecraft/server-ui` 2.0.0)이 `/scriptevent` 로 폼, 파티클, 타이틀을 띄운다. 세 kit 모두 첫 실행에 재었고 창은 1920 x 1057 (GUI 480 x 265) 이었다. 19건 가운데 16건이 맞고, 2건은 예상과 달랐으나 코드로 설명되어 규칙을 고쳤으며(FILE-51, MOD-18), 1건은 예상과 다르고 코드로 설명하지 못했다(HOST-36).
+
+| 사례 | 코드 예상 (NB) | 결과 | 판정 |
+| --- | --- | --- | --- |
+| kc3-file18-mapignored | 원소 `ignored` 가 매핑 필드보다 먼저 판정되어 ignored 원소의 모르는 `mapping_type` 은 로그 없음, 부모 변수도 씀 (NB-698, 801, 802) | `Unrecognized mapping type String: KcActiveC`, `KcActiveD` 두 줄만, `KcIgnoredA`, `KcIgnoredB` 줄 없음 | 맞음 |
+| kc3-file31-dup | 다른 경로 같은 이름 정의는 섞이지 않고 하나만 남음, 보통 경로 앞 파일 (NB-201, 205) | 불투명 빨강 40 x 8, y +4 (뒤 경로 `kc3_dup_b.json`, `_ui_defs` 에는 먼저 적음), 경고 없음 | 맞음 (허용한 다른 결과). 섞이지 않음은 맞고, 이긴 쪽은 경로 뒤 파일이었다. 규칙 FILE-31 에서 "보통 앞 파일" 을 뺐다 |
+| kc3-file51-requires | `false`, `'false'`, `0`, `2`, `[]`, `[0]`, `{}`, `{a:1}`, `($kc3_none)`, `(not $kc3_none)` 이 N Y N Y N Y N Y N Y (NB-233, 696) | N Y N Y N Y N Y **Y** Y. 화면은 정상, `'$kc3_none'` 경고 r8, r9 에 한 줄씩 | 예상과 다름, 코드로 설명. 식 결과가 null 이면 값 풀기가 적힌 문자열 `($kc3_none)` 을 돌려주므로(NB-720) 비어 있지 않은 문자열로 적용된다. NB-696 과 FILE-51 을 고침 |
+| kc3-mod18-where | 멤버 하나만 같아도 맞음, JSON 종류까지 비교, `{}`, 배열, 문자열 `where` 는 아무것도 못 고름 (NB-882, 884, 886, 887) | s1, s4 지워짐, s3 남음, 빨강(`{}`), 주황(배열) 없음, 초록, 파랑 들어감. 자홍(문자열 `where` 로 `insert_after`)이 배열 맨 앞에 들어감 | 예상과 다름, 코드로 설명. 0x140db7e80 은 `where` 가 객체도 배열도 아니면 원소 반복에 들어가지 않고 번호 0 을 돌려주므로 첫 원소(앞서 지운 s1)를 고르고, 그 자리 바로 뒤가 맨 앞이다(NB-885). NB-884 와 MOD-18 을 고침 |
+| kc3-mod18-nocond | 조건 없는 remove 는 팩 오류 6, 사본 전체 버림, `[UI]` 줄 없음 (NB-884, 888) | 초록, 파랑 없음, 새 `[UI]` 줄 없음 | 맞음 |
+| kc3-mod15-missing | 없는 `control_name` 은 팩 오류 4, 사본 전체 버림 (NB-883, 888) | 바닐라 `library_modal.content` (250 x 150) 그대로, 초록, 파랑 없음, `[UI]` 줄 없음 | 맞음 |
+| kc3-mod28-name | 첫 키를 `@` 앞까지 자른 이름, 대소문자 구분, 첫 일치 하나 (NB-883, 887) | `Ab` 빨강, 파랑 남고 초록 `ab` 만 지워짐 | 맞음 |
+| kc3-mod28-bindings | `bindings` 원소도 사전순 첫 키로 비교 (NB-880, 883) | 초록 보임, `m` 80 x 32 px (사본 유지) | 맞음 |
+| kc3-dbg27-china | 중국판 속성은 `Unknown property`, `stack_grid` 는 `Type ... not recognized` 와 컨트롤 없음 (NB-450, 216, 402) | 여섯 속성의 `- Unknown property [...]`, `Type 'stack_grid' not recognized for control: sg`, `sg` 의 크기 속성 경고, 초록 회전 없음, 빨강 없음, 파랑 보임 | 맞음 |
+| kc3-mod21-hud | 같은 경로 사본의 배열은 통째로 바뀌고 `@` 상속은 합친 뒤 펼침 (NB-212, 204, 894) | HUD 의 `w@server_form.long_form_panel` 아래 `kc3_red` 하나만 | 맞음 |
+| particles | `setColorRGB`, `setColorRGBA` 는 `.r`, `.g`, `.b` 구조 값 (NB-959) | 왼쪽 초록, 가운데 빨강, 오른쪽(변수 없음) 검정과 `[Molang]` 오류 `unable to find member variable .g` 등 | 맞음 |
+| formA (ActionForm) | 같은 이름 팩토리마다 요청, 이름은 `popup_dialog`, bag 의 `#title_text`, `#form_text` (NB-840, 841, 761, 762) | `third_party_server_screen`, 바닐라 틀에 `KC3A` 와 빨강 하나, 내 초록 패널에 `KC3A`, `BODYA`, 자식 이름 `popup_dialog` | 맞음 |
+| formX (ActionForm) | 전역 `#title_text` 포함 검사로 `long_form` 숨김 (NB-842, 617, 732) | 바닐라 긴 폼 없음, 초록 패널 `KC3X`, `BODYX` | 맞음 |
+| formB (MessageForm) | `popup_dialog_factory` 로 가서 내 팩토리에 자식 없음 (NB-840) | 공통 팝업 `KC3B`, `BODYB`, 버튼 둘, `kc3_host` 자식 없음 | 맞음 |
+| formM (ModalForm) | 행 종류 배열로 템플릿, `collection_details` 없이도 행 인덱스, `control_ids.toggle` 만 바꿈 (NB-844, 763, 764, 767) | 내 행 회색 L0, 시안 T1, 노랑 S2, 주황 D3, 자홍 I4. 바닐라 폼은 토글 행만 시안, 나머지 바닐라 | 맞음. 채팅 응답 넷 모두 `canceled: true` |
+| kc3-host27-title | 내 타이틀 팩토리는 `$title_text`, `$subtitle_text` 를 받음, `title_frame` 숨김은 부제를 남김 (NB-850, 849, 669, 761) | PLN1: 바닐라 제목, 부제 모두. KCF1: 제목과 배경만 없고 부제가 위로 올라옴. KCW1: 바닐라 없음. 내 사례는 세 장 모두 두 글, 이름 `hud_title_text` | 맞음 |
+| kc3-host31-subcont | 같은 이름 팩토리에 자막 컨테이너 요청, `top_right` 와 50 (NB-419, 761, 762) | 내 자식 `subtitle_container`, `top_right` 둘, 시안 y +200 px (50 GUI), 바닐라 `subtitle_container` (1344,199) px | 맞음 |
+| kc3-host36 pause | 일시 정지의 기본 `render_game_behind` 와 HUD `render_only_when_topmost: false` 로 HUD 가 일시 정지 아래에 그려짐 (NB-960, 961, 408) | `pause_screen`, 주황 표시 보임(JSON UI 로 열림). 자홍과 HUD 없음, 오른쪽에 게임 월드는 보임 | 예상과 다름, 코드로 설명 못 함. 규칙 HOST-36 에 실측을 적음 |
+| kc3-host36 inventory | 인벤토리 `render_game_behind: false` 면 HUD 가 첫 순회 밖 (NB-961) | `inventory_screen`, 자홍 없음. 게임 월드도 보이지 않고 단색 배경 | 맞음. 월드가 사라진 것은 기록 (바닐라 인벤토리는 월드가 보인다, run-kb-4) |
+
 ## 레시피와 디버그 jui70-kd (2026-12-12)
 
 kit 은 `golden-measure/cases/kd-1.mjs` .. `kd-4.mjs`, 사례별 예상은 같은 이름의 `.expect.md` 다. 25건 가운데 23건이 맞고, 1건은 처음 예상과 달라 일부만 설명했고, 1건은 kit 잘못으로 판정하지 못했다. kd-1 과 kd-2 는 UI 로그 줄이 없었다.

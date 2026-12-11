@@ -76,7 +76,7 @@ Windows 1.26.70.3 `Minecraft.Windows.exe` 를 읽은 01 에서 23 문서와 `mea
    - 연산 번호: insert_back 1, insert_front 2, insert_after 3, insert_before 4, move_back 5, move_front 6, move_after 7, move_before 8, swap 9, remove 10, replace 11.
 4. 대상 배열마다 칸 목록을 만든다. 찾기는 늘 원래 인덱스로 하고, 끼워 넣은 칸은 인덱스 -1 이다. 끝에 배열을 다시 만들며, 값이 배열이면 펼쳐 넣는다. [코드, NB-882]
 5. `control_name` 은 원소 객체의 첫 키에서 `@` 앞 이름과 비교한다. 못 찾으면 오류 4 이고 사본 전체를 버린다. [코드, NB-883]
-6. `where` 는 객체의 멤버 중 하나라도 타입까지 같으면 맞다. 배열 `where` 는 늘 맞지 않는다. 맞는 것이 없으면 조용히 아무것도 하지 않는다. [코드, NB-884]
+6. `where` 는 객체의 멤버 중 하나라도 타입까지 같으면 맞다. 배열 `where` 는 늘 맞지 않는다. 맞는 것이 없으면 조용히 아무것도 하지 않는다. 문자열, 수, 불리언 `where` 는 비교 없이 원래 배열의 첫 원소를 고른다. [코드, NB-884, 실측 jui70-kc3-1]
 7. move, swap 의 둘째 대상은 `target_control` 또는 `target` 이다. 지운 원소를 move 하면 다시 나타난다. replace 뒤 같은 원소에 대한 연산은 효과가 없다. [코드, NB-885, NB-886, NB-887]
 8. 오류 1 에서 9 는 uiPackError 번역 키로 알림 창에 나오고 콘텐츠 로그에는 쓰이지 않는다. [코드, NB-888]
 9. modifications 는 4 단계 `@` 상속보다 먼저다. 그래서 insert 는 물려받을 배열을 가리고, 물려받기만 한 배열에 대한 `control_name` 은 오류 4 로 사본을 버린다. [코드, NB-894]
