@@ -163,11 +163,87 @@
 
 대화 파일(`minecraft:npc_dialogue` 의 `scenes`)을 읽을 때 장면의 버튼 수가 6보다 크면 `JSON: %s.json has an error: \n %s%i%s` 를 `Only a maximum number of `, 6, ` buttons are currently supported. Skipping scene...` 로 채워 남기고 그 장면만 건너뛴다. 같은 함수가 `scene_tag`, `text`, `name` 이 없는 장면과 버튼 오류도 각각의 메시지로 건너뛴다.
 
+## NB-914 HUD 타이틀을 지우는 것은 세 애니메이션 사슬의 destroy_at_end 다
+- 함수: 0x146756990 (HUD 컨트롤러, end_event 처리 등록), 0x1467c23a0 (`hud_title_text_complete` 처리), 0x1467c23b0 (`hud_actionbar_text_complete` 처리), 0x145e3d100 (14 NB-606)
+- 확신도: 높음 (처리 함수 본문, 해시 검색), 중간 (바닐라 파일은 1.26.50.4 판을 읽었다)
+
+- HUD 컨트롤러는 end_event 해시 0xbb292513(`hud_title_text_complete`)과 0xad539866(`hud_actionbar_text_complete`)에 처리 함수를 등록한다(14 NB-974 의 표). 두 처리 함수는 컨트롤러의 바이트 하나(+0xec7, +0xec8)를 0 으로 두고 끝난다. 컨트롤을 지우지 않는다. `hud_subtitle_text_complete`(0xc55ded27)는 실행 파일 어디에도 즉시값으로 없다.
+- 그래서 타이틀 컨트롤을 없애는 것은 애니메이션의 `destroy_at_end` 뿐이다. 14 NB-606 대로 `destroy_at_end` 는 애니메이션이 붙은 컨트롤에서 조상 쪽으로 같은 이름을 찾는다.
+- 바닐라 `hud_screen.json`(1.26.50.4)에서 `destroy_at_end: "hud_title_text"` 로 끝나는 사슬은 둘이다: `anim_title_text_alpha_in` 사슬(`hud_title_text` 의 `alpha`)과 `anim_title_background_alpha_in` 사슬(`title_background` 의 `alpha`). `subtitle_background` 는 `$subtitle_initially_visible` 이 참이면(타이틀과 부제를 함께 보냄) `anim_title_background_alpha_in` 을, 아니면 끝에 `destroy_at_end` 가 없는 `anim_subtitle_background_alpha_in` 을 쓴다.
+- 결과: `hud_title_text` 의 `alpha` 만 상수로 덮으면 `title_background` 사슬이 조상 `hud_title_text` 를 지운다. 세 컨트롤(`hud_title_text`, `title_background`, `subtitle_background`)의 `alpha` 를 모두 상수로 덮으면 지울 사슬이 없어 다음 타이틀 요청(18 NB-761 의 `exclusive`)이 올 때까지 남는다. 부제 없이 보낸 타이틀이면 앞의 둘만 덮어도 남는다.
+- +0xec7, +0xec8 바이트의 뜻은 읽지 않았다.
+
+## NB-916 슬라이더 assert 문구는 1.26.70.3 에 없다
+- 함수: 0x145e45510 (`slider_steps` 를 참조하는 컨트롤 생성, 0x145e4be05)
+- 확신도: 높음 (문자열 전수 검색), 낮음 (정적 슬라이더의 동작)
+
+- 실행 파일 문자열에 `_setCurrentStep`, `_setPercentage`, `setCurrentStep`, `setPercentage` 가 없다. 슬라이더 관련 문구는 `slider_steps`, `step_slider` 같은 이름과 폼 검사 문구 `slider {} step {} must be <= to max - min` 뿐이다.
+- assert 기반 문자열은 `Assertion failed: {}` 와 `ASSERTIONS_SHOW_DIALOG` 가 있지만, 슬라이더 함수 이름이나 조건을 담은 문구가 없으므로 이 판의 릴리스 클라이언트는 규칙 HOST-12 의 assert 를 내지 않는다.
+- 숨은 채 정적으로 만든 슬라이더가 1.26.70.3 에서 다른 문제를 일으키는지는 슬라이더 컴포넌트 갱신을 읽지 않아 모른다.
+
+## NB-917 엔티티 컨테이너를 열 수 있는지의 클라이언트 판정
+- 함수: 0x141bea780 (엔티티 상호작용 판정, `action.interact.opencontainer`), 0x1442ff3a0 (열기 판정), 0x14faa8580 (인벤토리 컴포넌트 스키마), 0x14afc0870 (같은 키를 쓰는 문서 함수)
+- 확신도: 높음 (판정 분기), 중간 (능력 번호 3 을 컨테이너 열기로 본 것, +0x1d2 를 `restrict_to_owner` 로 본 것, 종류 0x80064 를 명령 블록 수레로 본 것)
+
+- 0x141bea780 은 엔티티에 컨테이너 컴포넌트(종류 해시 0x1779e2c7)가 있고 0x1442ff3a0 이 참이며 다른 컴포넌트(0xc67426f3)의 플래그 0x40 이 꺼져 있을 때 상호작용 글 `action.interact.opencontainer` 를 고른다.
+- 0x1442ff3a0 이 차례로 보는 것:
+  1. 플레이어 능력 번호 3(컨테이너 열기) 검사(0x14337ea20). 거짓이면 열 수 없다.
+  2. 플레이어와 엔티티의 가상 함수 검사 둘(뜻은 읽지 않음).
+  3. 컨테이너 컴포넌트 +0x1d2 바이트가 1 이면 엔티티의 소유자 id 로 소유자 엔티티를 찾고, 소유자가 없거나 그 id 가 누른 플레이어의 id 와 다르면 열 수 없다.
+  4. 엔티티 종류가 0x80064(수레 비트 0x80000 과 종류 100)이면 플레이어의 추가 권한 검사(0x14337fe50)가 참이어야 한다.
+- 이 함수는 `private` 를 보지 않는다. 그래서 `private` 는 클라이언트 판정이 아니라 서버 쪽 열기 처리에서 쓰인다(추론, 서버 코드는 읽지 않음).
+- 인벤토리 컴포넌트 스키마(0x14faa8580)가 참조하는 키는 `container_type`, `inventory_size`, `can_be_siphoned_from`, `private`, `restrict_to_owner`, `additional_slots_per_strength` 여섯이다. `inventory_size` 기본값은 이 판에서 다시 읽지 않았다.
+- Android 1.26.52.3 과 Windows 1.26.63 에서 읽은 판정과 같다.
+
+## NB-918 `#hover_text` 는 컨트롤러 상태가 맞을 때만 글을 낸다
+- 함수: 0x14166c9f0 (칸 바인딩 등록, NB-848), 0x1416a3bb0 (`#hover_text` 값 함수, vtable 0x15034f698), 0x14167b220 (툴팁 글 만들기)
+- 확신도: 높음 (조건 분기), 낮음 (상태 값의 뜻과 누를 때 바뀌는지)
+
+- `#hover_text` 칸 바인딩의 값 함수는 0x14167b220 이 글을 만들었다고 알릴 때만 그 글을 쓰고, 아니면 빈 문자열을 돌려준다.
+- 0x14167b220 은 컨테이너 컨트롤러의 +0xe00 이 1 이거나 +0xc04 가 2 일 때만 글을 만든다. 그 밖에 칸 항목이 비어 있지 않아야 하고 다른 검사 둘(0x14164fd80, 0x14164ff40 또는 가상 함수)이 맞아야 한다.
+- 그래서 `#hover_text` 는 칸의 아이템 이름이 아니라 "지금 툴팁을 보일 상태인지" 에 따라 비거나 찬다. 칸을 누르는 동안 이 상태가 바뀌면 빈 문자열이 되는 것과 맞는다(HOST-50 실측). +0xe00, +0xc04 를 바꾸는 입력 처리는 찾지 못했다.
+- `#item_id_aux` 는 다른 값 함수(0x146416890 로 등록, vtable 0x15034f668)라 이 조건을 거치지 않는다.
+
 ## 남은 것
 - 장면 스택이 `force_render_below`, `screen_draws_last`, `render_game_behind`, `render_only_when_topmost`를 쓰는 루프는 23 문서 NB-960 부터 NB-963에 있다. `close_on_player_hurt`를 쓰는 곳은 찾지 못했다.
-- 규칙 HOST-12 의 `_setCurrentStep`, `_setPercentage` assert 문자열은 1.26.70.3 실행 파일에 없다. 릴리스 빌드에서 그 검사가 어떻게 드러나는지 읽지 않았다.
-- 규칙 HOST-52 의 엔티티 컨테이너 열기 판정(`restrict_to_owner` 등)은 1.26.70.3 에서 다시 찾지 못했다. 이 문자열을 쓰는 곳은 컴포넌트 문서 등록 함수 둘뿐이었다.
+- 숨은 채 정적으로 만든 슬라이더의 1.26.70.3 동작(NB-916). assert 문구는 없다.
+- 컨테이너 컨트롤러 +0xe00, +0xc04 의 뜻과 칸을 누를 때 바뀌는지(NB-918). `visible: false` 로 숨긴 칸 격자가 한 프레임 회색으로 그려지는 원인(HOST-50)도 읽지 못했다.
+- NB-917 의 가상 함수 검사 둘과 0xc67426f3 플래그의 뜻.
 - 규칙 HOST-45 의 "같은 글자 줄은 합쳐지고 15줄까지" 는 사이드바 줄 목록을 채우는 쪽을 읽지 않아 확인하지 못했다.
 - 커스텀 폼 응답 값(0x14698c760)에서 고르지 않은 multiselect 가 `null` 이 되는 것은 읽지 않았다.
 - 0x1465bd820 의 글 변환(번역, rawtext)과, 전역 `#title_text` 가 rawtext 제목을 어떻게 읽는지(문자열이 아니면 빈 값)는 실측하지 않았다.
 - 풀지 못한 해시: 커스텀 폼 다섯 개, NPC 버튼 셋.
+
+## 실측 제안
+
+`golden-measure/cases` 키트 형식이다. 정적 슬라이더(NB-916):
+
+```js
+import { box, root } from './lib/jui70.mjs';
+
+export const cases = [
+  { id: 'c-static-slider', root: root(20, { s: { type: 'slider', size: [100, 10], visible: false, slider_steps: 5 }, a: box('g', [20, 8], { offset: [0, 12] }) }) },
+];
+```
+
+- c-static-slider, 코드(NB-916): 화면이 열리고 초록이 보이며 content log 에 `Assertion failed` 줄이 없다.
+
+HUD 타이틀 사슬(NB-914). HUD 를 바꾸므로 이 키트만 따로 돌리고, 월드 안에서 명령으로 타이틀을 보낸다.
+
+```js
+import { box, root } from './lib/jui70.mjs';
+
+export const extraFiles = {
+  'ui/hud_screen.json': {
+    namespace: 'hud',
+    hud_title_text: { alpha: 1.0 },
+    'hud_title_text/title_frame/title_background': { alpha: 1.0 },
+  },
+};
+
+export const cases = [
+  { id: 'c-hud-title-two', root: root(10, { a: box('g', [20, 8]) }) },
+];
+```
+
+- c-hud-title-two, 코드(NB-914, 14 NB-606): `/title @s title A` 만 보내면 페이드 시간이 지나도 A 가 남는다. `/title @s subtitle B` 다음에 `/title @s title C` 를 보내면 `subtitle_background` 가 `anim_title_background_alpha_in` 사슬을 써서 C 가 끝날 때 사라진다. 두 번째 경우에 남으면 1.26.70.3 바닐라 `hud_screen.json` 이 1.26.50.4 와 다른 것이다.

@@ -123,11 +123,37 @@ UI 파일과 `_ui_defs.json`, `_global_variables.json` 은 jsoncpp 의 `Json::Re
 - 끝까지 없으면 `Expected variable not found in ancestor tree: '%s'` 를 content log 에 남기고 null 을 돌려준다.
 - 그래서 같은 이름이 여러 범위에 있으면 스택의 더 나중 자리가 이긴다. 팩 `_global_variables.json` 이 엔진 변수(04 NB-240)를 덮지 못한다는 1.26.65 실측(FILE-29)은 엔진 변수 객체가 전역 변수 파일 객체보다 나중 자리에 놓인다는 뜻으로 읽힌다(추론). 두 객체를 스택에 넣는 코드는 찾지 못했다. 21 문서 실측 제안 c-file29-globals 로 다시 잰다.
 
+## NB-915 property_bag 값은 레이아웃과 alpha 필드로 가지 않는다
+- 함수: 0x145e9fd70 (바인딩 값 적용), 0x145e9f900 (바인딩 기록 평가 반복), 0x145ec1c60 (view 바인딩 쓰기), 0x145e77060 (bag 값 바뀜 알림), 0x145e5d9c0 (`property_bag` 읽기, 14 NB-619)
+- 확신도: 높음 (호출 관계는 직접 호출 전수 검색, 포인터 참조 없음), 중간 (알림의 듣는 쪽이 바인딩뿐이라는 것은 알림 함수의 이름별 목록 구조로 판단)
+
+- `size`, `offset`, `alpha` 는 정의 속성으로 읽혀 레이아웃 컴포넌트와 컨트롤 +0x60 에 들어간다(08 NB-313, 09 NB-417). 그 뒤 이 필드를 바꾸는 곳은 바인딩 값 적용 0x145e9fd70 의 대상 이름 분기(`#size_binding_x`, `#size_binding_y` 와 `_absolute` 판, `#offset`, `#anchored_offset_value_x/y`, `#alpha`, 08 NB-314, 14 NB-617)와 애니메이션(14 NB-609)이다.
+- 0x145e9fd70 을 직접 부르는 곳은 둘뿐이다. 0x145e9f900 은 컨트롤의 바인딩 기록을 차례로 평가하고, 0x145ec1c60 은 view 바인딩 값을 대상에 쓴다(순환 검사 0x145e76e40 다음). 실행 파일에 이 함수의 포인터 참조는 없다.
+- `property_bag` 은 bag 객체(+0x78)에 이름 그대로 합쳐지고(14 NB-619), bag 값이 바뀌면 0x145e77060 이 그 키 이름으로 등록된 듣는 쪽 목록을 찾아 부른다. 듣는 쪽은 그 키를 소스로 읽는 바인딩이다.
+- 그래서 bag 의 `size`, `offset`, `alpha` 키는 아무도 읽지 않는다. `#alpha`, `#size_binding_x` 같은 대상 이름을 bag 에 적어도 그 이름을 `target_property_name` 으로 가진 바인딩이 없으면 적용되지 않는다. 바꾸려면 bag 값을 소스로 읽는 바인딩(view 바인딩 등)이 그 대상 이름에 써야 한다.
+
 ## 남은 것
 
 - 엔진 변수 객체(04 NB-240)와 `_global_variables.json` 객체(04 NB-241)를 범위 스택에 넣는 코드. 찾기 순서는 NB-904 다.
-- `collection_index` 는 0x145e57650 이 속성 읽기(자기 값, 그다음 바탕 값)로 읽는다. "인스턴스화 지점에서만 받는다" 는 실측(FILE-08)과 맞지 않아 보인다. 바탕 정의에 적은 값이 쓰이는지 실측으로 가려야 한다.
-- `property_bag` 의 `size`, `offset`, `alpha` 가 적용되지 않는다는 실측(FILE-24): 주머니 값이 레이아웃 필드로 가는 경로가 없다는 것을 직접 확인하지 못했다.
+- `collection_index` 는 속성 읽기(자기 값, 그다음 바탕 값)로 읽히고, 읽는 조건은 컬렉션 이름을 가진 부모의 직속 자식인지다(18 NB-766, NB-906). 규칙 FILE-08 의 기준은 값을 적은 정의가 아니라 컨트롤이 놓인 자리다. 최상위 정의에 적은 값이 실제로 쓰이는지는 18 문서 실측 제안 C5 로 확인한다.
 - 서버 폼과 NPC 화면이 화면 전용 변수를 받지 않는다는 주장(FILE-12)의 화면별 변수 목록.
 - bedrock-core 상자 라우터에서 `자식@$변수` 가 그려지지 않은 실측(FILE-15)의 원인.
 - 앞자리 0 숫자 토큰을 수로 바꾸는 단계(NB-690).
+
+## 실측 제안
+
+`golden-measure/cases` 키트 형식이다.
+
+```js
+import { box, root } from './lib/jui70.mjs';
+
+export const cases = [
+  { id: 'c-bag-plain', root: root(10, { a: box('g', [20, 8], { property_bag: { size: [80, 8], offset: [100, 0], alpha: 0.2 } }) }) },
+  { id: 'c-bag-target-names', root: root(10, { a: box('g', [20, 8], { property_bag: { '#alpha': 0.2, '#size_binding_x': 80, '#offset': [100, 0] } }) }) },
+  { id: 'c-bag-view-alpha', root: root(10, { a: box('g', [20, 8], { property_bag: { '#v': 0.2 }, bindings: [{ binding_type: 'view', source_property_name: '#v', target_property_name: '#alpha' }] }) }) },
+];
+```
+
+- c-bag-plain, 코드(NB-915): 초록 20x8 이 (0, 0) 에 불투명하게 그려진다. bag 의 `size`, `offset`, `alpha` 는 무시된다.
+- c-bag-target-names, 코드(NB-915): c-bag-plain 과 같다. 대상 이름을 bag 에 적어도 바인딩이 없으면 바뀌지 않는다.
+- c-bag-view-alpha, 코드(NB-915, 14 NB-617): view 바인딩이 bag 값을 `#alpha` 에 쓰므로 초록이 0.2 로 흐리다.
