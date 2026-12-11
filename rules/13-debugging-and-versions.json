@@ -537,6 +537,66 @@
         "text": "If an obfuscation or build tool **changes the path** of UI files, redeclaration of vanilla definitions and `modifications` silently become invalid (FILE-22, MOD-02). The engine merges only pack copies of the same path and collects `modifications` as operations only then. The JsonEncryptor zip mode defaults (name hashing, per-definition splitting, moving to `ui/obfuscated/`) do this. Process vanilla path files while keeping their path and first check that vanilla modifications are visible in the resulting pack. Tools that insert comments into JSON with regular expressions (\"scrambling\") stop at `,` and `}` inside strings and turn `\"Hello, world\"` into `\"Hello/*...*/, world\"`. The comment shows in labels and expressions break silently, so turn this feature off if there is text or an expression containing commas.",
         "sources": "JsonEncryptor, NB-880, NB-210 (Windows 1.26.70.3), measured: jui70-kd-3 (Windows 1.26.70.3, 2026-12-12)"
       }
+    },
+    {
+      "id": "DBG-37",
+      "level": ["measured", "code"],
+      "ko": {
+        "text": "content log 줄은 `시각[영역][수준]-본문` 꼴이다. JSON UI 메시지의 태그는 `[UI][warning]`과 `[UI][error]` 둘뿐이고, 크기 식의 `Dangling number (no % or px in Size)` 하나만 `[Json][error]`로 나온다. 그래서 `[UI]`만 거르면 이 메시지를 놓친다. 형식 문자열의 `%%`는 로그에 `%` 하나로 찍힌다.",
+        "sources": "2026-12-11 Windows 1.26.70.3 실측 golden kit 1차, NB-441, NB-446 (Windows 1.26.70.3)"
+      },
+      "en": {
+        "text": "A content log line has the form `time[area][level]-body`. JSON UI messages carry only the tags `[UI][warning]` and `[UI][error]`; only the size expression message `Dangling number (no % or px in Size)` comes out as `[Json][error]`. So filtering on `[UI]` alone misses that message. A `%%` in a format string prints as a single `%` in the log.",
+        "sources": "2026-12-11 Windows 1.26.70.3 measurement golden kit round 1, NB-441, NB-446 (Windows 1.26.70.3)"
+      }
+    },
+    {
+      "id": "DBG-38",
+      "level": ["measured", "code"],
+      "ko": {
+        "text": "본문 앞의 `UI Control: a | UI Control: b | ... | On Control Path: /screen/.../name |`는 오류가 난 컨트롤의 조상 사슬이다. `UI Control:` 항목은 바깥 조상부터 안쪽 순서이고, `On Control Path:`는 그 컨트롤의 전체 경로다. `On Control Path`는 컨트롤을 만드는 중에 난 메시지에만 붙고, 이름 해석처럼 트리를 다 만든 뒤 도는 검사에는 `UI Control:` 사슬만 있다. 팩토리처럼 따로 만드는 경로에서는 사슬이 화면 루트가 아닌 곳에서 시작할 수 있다. 같은 사슬은 `[Json][error]` 줄에도 붙는다.",
+        "sources": "2026-12-11 Windows 1.26.70.3 실측 golden kit 1차, NB-112, NB-442 (Windows 1.26.70.3)"
+      },
+      "en": {
+        "text": "The `UI Control: a | UI Control: b | ... | On Control Path: /screen/.../name |` before the body is the ancestor chain of the failing control. The `UI Control:` items run from the outer ancestor inward, and `On Control Path:` is that control's full path. `On Control Path` appears only on messages raised while a control is being created; checks that run after the tree is built, such as name resolution, carry only the `UI Control:` chain. On separate creation paths such as factories the chain can start somewhere other than the screen root. The same chain is also attached to `[Json][error]` lines.",
+        "sources": "2026-12-11 Windows 1.26.70.3 measurement golden kit round 1, NB-112, NB-442 (Windows 1.26.70.3)"
+      }
+    },
+    {
+      "id": "DBG-39",
+      "level": ["measured", "code"],
+      "ko": {
+        "text": "JSON UI 경고와 오류는 거르지 않는다. 같은 원인이 화면을 열 때마다, 컨트롤이 만들어질 때마다, UI 리로드 때마다 다시 찍힌다. 월드 입장과 `ui_reload`에서 같은 줄이 한 번씩 다시 나왔다. 로그 줄 수로 원인의 개수를 세지 말고 서로 다른 본문을 센다.",
+        "sources": "2026-12-11 Windows 1.26.70.3 실측 golden kit 1차, NB-443 (Windows 1.26.70.3)"
+      },
+      "en": {
+        "text": "JSON UI warnings and errors are not deduplicated. The same cause is logged again on every screen open, every control creation and every UI reload. The same lines came out once more on world entry and on `ui_reload`. Count distinct bodies, not log lines, to count causes.",
+        "sources": "2026-12-11 Windows 1.26.70.3 measurement golden kit round 1, NB-443 (Windows 1.26.70.3)"
+      }
+    },
+    {
+      "id": "DBG-40",
+      "level": ["measured", "code"],
+      "ko": {
+        "text": "`Unknown properties found in def[<정의>] from namespace[<네임스페이스>]`는 여러 줄이 한 항목이다. 앞뒤에 `-` 52개로 된 구분선이 있고 속성마다 `- Unknown property [<이름>]` 줄이 붙는다(`[UI][error]`). 첫 줄만 읽는 도구는 속성 이름을 놓친다. 이 본문은 형식 문자열로 쓰이므로 정의, 네임스페이스, 속성 이름에 `%`가 있으면 줄이 깨질 수 있다(코드 추론, 실측하지 않음).",
+        "sources": "2026-12-11 Windows 1.26.70.3 실측 jui70-anim ani19-ignored, NB-444 (Windows 1.26.70.3)"
+      },
+      "en": {
+        "text": "`Unknown properties found in def[<definition>] from namespace[<namespace>]` is one entry spanning several lines. It has separator lines of 52 `-` before and after, and one `- Unknown property [<name>]` line per property (`[UI][error]`). A tool that reads only the first line misses the property names. The body is used as a format string, so a `%` in the definition, namespace or property name can break the line (inferred from code, not measured).",
+        "sources": "2026-12-11 Windows 1.26.70.3 measurement jui70-anim ani19-ignored, NB-444 (Windows 1.26.70.3)"
+      }
+    },
+    {
+      "id": "DBG-41",
+      "level": ["measured", "code"],
+      "ko": {
+        "text": "`JSON UI control name could not be resolved: '<찾는 이름>' (referenced by control '<이름>')`은 1.26.70에서 새로 나오는 오류다. 1.26.65는 같은 실패를 조용히 넘겼고 탐색 규칙은 같다. 첫 이름은 `$` 변수 치환이 끝난 `source_control_name`이고, 둘째 이름은 바인딩을 가진 컨트롤이다. 팩토리 셀, `control_ids` 셀, grid 템플릿 셀은 이름을 바꾸기 전에 해석되므로 둘째 이름에 셀 이름이 아니라 템플릿 정의 이름이 나온다. 컨트롤은 자기, 그 `controls` 자식, 그다음 팩토리 순서로 만들어지므로 팩토리 템플릿이 만들어질 때 뒤쪽 형제는 아직 없다. 그런 컨트롤을 가리키면 화면을 열 때마다 이 줄이 한 번 나온다.",
+        "sources": "2026-12-11 Windows 1.26.70.3 실측 golden kit 1차 factory-template, NB-106, NB-110, NB-111, NB-127 (Windows 1.26.70.3)"
+      },
+      "en": {
+        "text": "`JSON UI control name could not be resolved: '<name sought>' (referenced by control '<name>')` is an error that 1.26.70 started to print. 1.26.65 skipped the same failure silently, with the same lookup rules. The first name is the `source_control_name` after `$` variable substitution, and the second is the control that holds the binding. Factory cells, `control_ids` cells and grid template cells are resolved before they are renamed, so the second name shows the template definition name, not the cell name. A control is created first, then its `controls` children, then its factory, so later siblings do not exist yet when a factory template is created. Pointing at such a control prints this line once per screen open.",
+        "sources": "2026-12-11 Windows 1.26.70.3 measurement golden kit round 1 factory-template, NB-106, NB-110, NB-111, NB-127 (Windows 1.26.70.3)"
+      }
     }
   ]
 }

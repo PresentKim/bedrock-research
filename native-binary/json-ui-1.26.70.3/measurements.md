@@ -9,9 +9,52 @@
 - 컨트롤 크기와 위치는 게임 안 컨트롤 트리(`ui_tree`)의 사각형으로 읽는다. 아래 px 값은 GUI px다.
 - 콘텐츠 로그 파일은 약 4 KB 단위로 버퍼에 모였다가 기록된다. 게임을 강제 종료하면 기록되지 않은 줄이 사라지므로, 창을 정상 종료한 뒤 파일을 읽는다.
 
+## 입력, 텍스트, 이미지 jui70-kb (2026-12-12)
+
+kit 은 `golden-measure/cases/kb-1.mjs` .. `kb-5.mjs`, 사례별 예상은 같은 이름의 `.expect.md` 다. 36건 가운데 31건이 맞고, 1건은 예상과 달랐으나 코드를 다시 읽어 설명되며(NB-602 고침), 2건은 kit 잘못이라 다시 잰다, 2건은 판정하지 못했다. kb-4 의 인벤토리 ui_tree 는 일부만 담겨 kb4 컨트롤이 없었고, 그래서 트리에서 위치를 찾던 hover, press 단계가 모두 건너뛰어졌다. 단계는 고정 좌표(패널 원점 GUI (2, 2), x4)로 고쳤다.
+
+| 사례 | 코드 예상 (NB) | 결과 | 판정 |
+| --- | --- | --- | --- |
+| kb1-fontsize-names | `medium`, `Large` 는 모르는 이름이라 normal, `large` 만 2배 (NB-531, 550) | medium, Large 24 x 10, large 48 x 20 | 맞음 |
+| kb1-parent-locked | 부모가 `enabled: false` 면 `locked_color` (NB-983) | 잠긴 쪽 (127, 25, 25), 아닌 쪽 흰색 | 맞음 |
+| kb1-ellipses-notify | 말줄임이 생기면 대상의 `#using_ellipses` 가 true (NB-538, 934) | 말줄임 쪽 대상(초록) 보임, 아닌 쪽 숨음 | 맞음 |
+| kb1-format-table | `§w` 는 `$party_blue_color`, `§g` 는 `$coin_color`, 변수로 바꾼 색이 쓰임 (NB-241, 549) | `§w` (255, 51, 255), `§g` (239, 206, 22), 변수 칸 (255, 51, 255) | 맞음 |
+| kb1-fonttype-binding | `#font_type` 바인딩은 알려진 별칭만 바꾸고 모르는 이름은 기본 글꼴 (NB-935) | MinecraftTen 23 x 11.75, NoSuchFont 24 x 10 | 맞음 |
+| kb1-localize-expr | view 식으로 만든 키도 현지화 (NB-546) | localize 켬 14 x 10 (번역문), 끔 40 x 10 (키 글자) | 맞음 |
+| kb1-missing-key | 없는 키는 키 글자를 그대로 찍음 (NB-546) | 둘 다 70 x 10 | 맞음 |
+| kb1-hotbar | 개수 1 은 빈 글, 5 와 2 는 한 자리, 64 는 두 자리 (NB-551) | hotbar 에 개수 글이 하나도 그려지지 않고 트리에 item_count 컨트롤이 없음 | 판정 못 함 |
+| kb2-clip-zero | `clip_ratio` 0 은 자르기를 건너뛰어 keep_ratio 정사각, 0.01 은 자르기 분기에 들어가 내림 0 이라 전체, 0.5 는 반 (NB-566, 568, 571) | 0 은 가운데 정사각형, 0.01 은 막대 전체, 0.5 는 왼쪽 반 | 맞음 |
+| kb2-hex-color | 색 이름 표만 읽고 `#rrggbb` 는 흰색, 로그 없음 (NB-406) | `#ff3333` 흰색, 배열 (255, 51, 51), 이름 `red` (255, 0, 0) | 맞음 |
+| kb2-tiled-names | `"xy"`, `"yx"` 는 두 축 반복, 대문자 `"XY"` 는 반복 안 함 (NB-570) | xy, yx 반복, XY 는 20 x 20 하트 하나가 가운데 | 맞음 |
+| kb2-nineslice-json | 텍스처 옆 JSON 의 `nineslice_size` 가 쓰임 (NB-563, 566, 572) | 셋이 같은 그림 | 판정 못 함, cell_image 는 안이 고르게 칠해져 두 값이 같은 그림을 낸다. kit 설계를 바꿔야 함 |
+| kb2-aseprite | 옆 JSON 의 프레임 순서대로 uv 가 바뀜 (NB-563, 610) | `ase` 가 10번 칸 기준과 같고 0번과 다름 | 맞음 |
+| kb2-texture-binding | `#texture` 경로를 그대로 찾고, 대문자 경로는 없는 텍스처 (NB-561, 577) | ok 하트, 대문자 경로 자홍 체커, p1024 빈칸, p1023 체커 | 맞음 |
+| kb2-gray-tint | 틴트를 먼저 곱한 뒤 흑백 (NB-575, 986) | 회색 126 | 맞음 |
+| kb2-gradient-defaults | 기본 흰색, 세로는 위가 color1, `horizontal` 은 왼쪽이 color1 (NB-579) | c1 빨강에서 흰색, 지정 없음 흰색, 가로 흰색에서 (78, 128, 255) | 맞음 |
+| kb2-glint | aux 에 32768 을 더하면 반짝임 (NB-895, 896) | 아무것도 그려지지 않음, 로그 `Invalid aux value in item ID "minecraft:iron_helmet:32768"` | kit 잘못. 상수 id 가 NB-895 다시 쓰기에 걸렸다. view 바인딩으로 고쳐 다시 잰다 |
+| kb2-flip-orientation | `flip_book` 은 가로 시트면 x 로, 세로면 y 로 넘김 (NB-601, 610) | 가로 0번 프레임, 세로는 18 x 3.33 칸을 늘이지 않고 keep_ratio 로 약 12 x 2.2 GUI 에 그림 | 맞음. 칸 크기는 예상대로이고, 늘어난 그림을 적은 예상 문구가 이미지 기본 keep_ratio 를 빠뜨렸다 |
+| kb3-unknown-type | 모르는 `anim_type` 은 애니메이션 객체를 만들지 않음, 대문자도 모름 (NB-601) | `fade`, `Alpha` 는 흰 상자 그대로, `alpha` 는 사라짐. 로그 `Unknown property [duration]` 등 | 맞음 |
+| kb3-clip-anim | clip 애니메이션이 `clip_ratio` 를 바꿈 (NB-571, 609) | 왼쪽 반만 흰색(20 GUI), 애니메이션 없는 쪽 전체 | 맞음 |
+| kb3-size-stack | size 애니메이션이 스택 배치를 다시 풂 (NB-604) | 첫 칸 80 x 0, 둘째 y 223, 셋째 y 255 | 맞음 |
+| kb3-color-wait | color 애니메이션 끝 색, wait 는 아무것도 안 바꿈 (NB-606, 609) | (255, 51, 51), wait 쪽 검정 | 맞음 |
+| kb3-destroy | `destroy_at_end` 이름이 맞는 가장 가까운 컨트롤을 지움 (NB-606) | 이름이 틀린 쪽 검정이고 트리에 남음, `kb3_self` 는 트리에서 사라짐 | 맞음 |
+| kb3-easing-formula | `in_expo`, `spring` 이 NB-603 공식대로 (NB-603) | t=0.0685 에서 spring 예상 223.3, 측정 223.25, expo 예상 1.57, 측정 1.5 | 맞음 |
+| kb3-easing-case | 대소문자를 구분해 `In_Expo` 는 linear (NB-602) | `In_Expo` 가 `in_expo` 와 매 장 같은 위치 | 예상과 다름, 코드로 설명. 0x140b9c150 이 해시 전에 0x140d152b0 (ASCII 소문자 변환)을 부른다. NB-602 와 ANI-10 을 고침 |
+| kb3-grid-next | grid 셀마다 복제된 컨트롤이 next 애니메이션 객체를 함께 씀 (NB-352, 608, 778) | 처음 gnext 점 234.75 대 혼자 63.5 (약 3.7배), 끝에 gnext 600 에 막힘, 따로 만든 둘은 혼자와 같음 | 맞음 |
+| kb3-uv-loop | `next` 로 이은 uv 단계가 원형으로 돎 (NB-352, 606) | 72, 72, 0, 0, 72, 0 칸을 오감 | 맞음 |
+| kb3-flip-loop | flip_book 은 끝나면 0번으로 돌아가 반복 (NB-610) | 매 장 프레임이 바뀜 | 맞음 |
+| kb3-title | `/title times 100 20 100` 이면 페이드 인이 5초 (NB-914) | 1초 어두움(밝은 픽셀 1295), 5.5초 밝음(13560) | 맞음 |
+| kb4-wheel-props | 휠 속성은 모두 아는 속성 (NB-410) | `Unknown property` 로그 없음 | 맞음 |
+| kb4-mapping-fields | 매핑 항목의 12 키는 모두 아는 키 (NB-801, 802) | `Unknown property` 로그 없음 | 맞음 |
+| kb4-hover-state-var | `$hover_state`, `$pressed_state` 는 조상에 없으면 경고 (NB-825) | 해당 상자만 `Expected variable not found in ancestor tree: '$hover_state'`, `'$pressed_state'` | 맞음 |
+| kb4-press-type | `mapping_type: "Pressed"` 는 모르는 값 (NB-802) | `Unrecognized mapping type String: Pressed` (kb4_t_type) | 맞음 (로그만) |
+| kb4-open | 잠긴 버튼은 `locked_control` (NB-811) | 잠긴 버튼만 빨강 | 맞음 |
+| kb4-hover, press, edit | hover, press, 편집 상자 입력 (NB-800 .. 937) | 모든 단계가 `missing` 으로 건너뜀 | kit 잘못. 고정 좌표로 고쳐 다시 잰다 |
+| kb5-menu-cancel | Esc(`button.menu_cancel`)는 처리기가 없어 인벤토리가 열린 채, 인벤토리 키는 닫음 (NB-351) | 연 뒤 `inventory_screen`, Esc 뒤 `inventory_screen`, 인벤토리 키 뒤 `hud_screen` | 맞음 |
+
 ## 파일, modifications, 화면 호스트 jui70-kc (2026-12-12)
 
-kit 은 `golden-measure/cases/kc-1.mjs` .. `kc-8.mjs`, 사례별 예상은 같은 이름의 `.expect.md` 다. 40건 가운데 33건이 맞고, 1건은 처음 예상과 달랐으나 코드로 설명되며, 4건은 kit 잘못으로 판정하지 못했고, 2건은 기록만 하는 사례다. kc-5 부터 kc-8 은 게임을 다시 켜지 않고 이어 재어 content log 파일이 kc-4 와 같고, 새 `[UI]` 줄은 없었다. 모든 실행에서 월드에 들어갈 때 채팅에 `At least one of your resource or behavior packs failed to load.` 가 나왔다(사본 오류가 없는 kc-1, kc-3 포함).
+kit 은 `golden-measure/cases/kc-1.mjs` .. `kc-8.mjs`, 사례별 예상은 같은 이름의 `.expect.md` 다. 40건 가운데 37건이 맞고, 1건은 처음 예상과 달랐으나 코드로 설명되며, 2건은 기록만 하는 사례다. 첫 실행에서 kit 잘못으로 판정하지 못한 4건은 kit 을 고쳐 kc-1, kc-2, kc-4, kc-7 을 다시 재었고, 아래 표의 그 4행은 다시 잰 결과다. 다시 잰 kit 의 다른 사례 결과는 첫 실행과 같았다. kc-5 부터 kc-8 은 게임을 다시 켜지 않고 이어 재어 content log 파일이 kc-4 와 같고, 새 `[UI]` 줄은 없었다. 모든 실행에서 월드에 들어갈 때 채팅에 `At least one of your resource or behavior packs failed to load.` 가 나왔다(사본 오류가 없는 kc-1, kc-3 포함).
 
 1.26.70.3 ui.brarchive 에는 `perf_turtle` 파일이 없다. 그래서 `ui/perf_turtle.json` 을 쓴 세 사례는 바닐라 사본이 아니라 새 첫 파일이 되었고, 그 `modifications` 는 연산으로 모이지 않고 일반 멤버로 남아 `Unknown property [modifications]` 를 냈다(NB-880 의 첫 사본 갈래와 같다). 세 kit 은 1.26.70.3 에 있는 `toast_screen` 정의로 고쳤다.
 
@@ -24,7 +67,7 @@ kit 은 `golden-measure/cases/kc-1.mjs` .. `kc-8.mjs`, 사례별 예상은 같�
 | kc-file14-ctlvar | `$slot` 에 넘긴 controls 만 생김 (NB-209, 693) | 초록 하나, 넘기지 않은 쪽은 자식 없음 | 맞음 |
 | kc-file36-keyvar | 정의 키 안 `$` 가 풀려 이름 `kk`, `nn` (NB-234) | `kk`, `nn` | 맞음 |
 | kc-file35-ignored | `true`, `1`, `-1` 만 숨김. 문자열, 실수, 배열, 객체, null, 못 찾은 변수는 보임 (NB-209, 260) | i0..i2 없음, i3..i9 있음, `'$kc_unset'` 경고 1줄 | 맞음 |
-| kc-file43-ownvars | 자기 `variables` 의 `$hide` 는 자기 `ignored` 에 닿지 않음, 배열의 객체 아닌 항목은 건너뜀 (NB-208, 233, 260) | 초록 보임과 `'$hide'` 경고. 둘째 상자는 `NONE` | 판정 못 함: kit 의 두 객체 항목에 `requires` 가 없어 NB-233 의 null 조건(적용 안 함)에 걸렸다. 그래서 초록이 보인 것도 ignored 순서와 상관없이 설명된다. kc-1.mjs 에 `requires: true` 를 넣었고 다시 재야 한다 |
+| kc-file43-ownvars | 자기 `variables` 의 `$hide` 는 자기 `ignored` 에 닿지 않음, 배열의 객체 아닌 항목은 건너뜀 (NB-208, 233, 260) | 두 객체 항목에 `requires: true` 를 둔 다시 잰 결과: 초록 보임과 `'$hide'` 경고, 둘째 상자 `OK` | 맞음. 첫 실행은 `requires` 가 없어 항목이 적용되지 않았다(NB-233 의 null 줄) |
 | kc-file38-null | 덮는 쪽 `color: null` 은 바탕 값을 지우지 않고 기본값 쪽으로 감 (NB-204, 209) | 흰색, 빨강 | 맞음 |
 | kc-file37-bag | `property_bag` 은 객체 병합되어 `#b` 는 남음 (NB-204, 209, 212) | `B`, 빈 글, 빈 글 | 맞음 |
 | kc-file01-unreg | 등록하지 않은 파일의 정의는 없음, `Type not specified` (NB-201, 202, 206) | 초록 없음, 파랑 있음, `Type not specified ... control: u` 한 줄 | 맞음. 예상 문서에 적은 `UI control reference not found` 줄은 없었는데, namespace `kc2u` 자체가 맵에 없어 조용히 null 을 돌려주는 NB-206 그대로다 |
@@ -34,7 +77,7 @@ kit 은 `golden-measure/cases/kc-1.mjs` .. `kc-8.mjs`, 사례별 예상은 같�
 | kc-file05-nsomit | `namespace` 없는 사본의 새 정의가 바닐라 namespace 로 찾아짐 (NB-202, 210) | 초록 | 맞음 |
 | kc-file06-ns | 최상위 상속은 파일 namespace, controls 원소의 상속은 바탕 namespace (NB-203, 204, 692) | 초록, 빨강 | 맞음 |
 | kc-file32-dot | 키 `kc.dot` 은 이름 `dot`, `@.green` 은 같은 파일 (NB-203) | 트리 이름 `dot`, 둘 다 초록 | 맞음 |
-| kc-file20-path | 경로 키 병합과 깊은 연산 먼저 (NB-211, 880) | 인스턴스 `m` 이 `Type not specified`, 경로 키 정의에 `Unknown property [modifications]` 등 | 판정 못 함: `perf_turtle` 이 1.26.70.3 에 없음. kc-2.mjs 를 `toast_screen.splitscreen_join_popup` 으로 고쳤고 다시 재야 한다 |
+| kc-file20-path | 경로 키 병합과 깊은 연산 먼저 (NB-211, 880) | `toast_screen.splitscreen_join_popup` 으로 다시 잰 결과: 자홍 20 x 8 (경로 키로 바뀐 `join_button_icon`), 60 폭 `join_prompt_text_panel` 안 빨강 x 20 과 `J`, 파랑 x 80. 로그 없음 | 맞음. 경로 키 병합이 되고, 깊은 경로 키의 연산이 얕은 정의의 연산보다 먼저 적용된다(NB-880 의 정렬 방향). 첫 실행은 1.26.70.3 에 없는 `perf_turtle` 을 써서 판정하지 못했다 |
 | kc-file40-escape | 키와 값의 `\u` 이스케이프가 풀림, 서로게이트 쌍은 한 글자 (NB-690, 541) | 초록, `ABCA0 ` 뒤 대체 글자 하나와 `|` | 맞음 |
 | kc-file23-bag | bag 값의 `$v` 와 식이 풀림 (NB-619) | `BAGVAR`, `ab` | 맞음 |
 | kc-debug-fill | `debug` 색 0.2 로 칠함 (NB-890, 903) | panel 초록, 빨강 image 가 파랑으로, label 은 흰 바탕과 글자 모두 흐림 | 기록 (코드와 어긋나지 않음) |
@@ -43,7 +86,7 @@ kit 은 `golden-measure/cases/kc-1.mjs` .. `kc-8.mjs`, 사례별 예상은 같�
 | kc-host34-section | `§` 는 다음 글자와 함께 그리지 않음, 포함 검사는 바이트 그대로 (NB-528, 734) | 첫 라벨 폭 0, `OK`, 초록 보임, 빨강 숨음 | 맞음 |
 | kc-host35-exact | 문자열 `=` 는 정확히 같을 때만 참 (NB-732) | 초록 보임, 빨강 숨음 | 맞음 |
 | kc-host32-nosize | `size` 없는 패널은 부모 크기 (NB-305) | 래퍼 880 x 80 px 로 부모와 같고 초록이 오른쪽 아래 GUI (432,74) | 맞음 |
-| kc-mod07-and | `where` 로 원래 바인딩을 지우고 넣은 바인딩만 남음 (NB-884, 885, 887) | 인스턴스 `m` 이 `Type not specified` | 판정 못 함: `perf_turtle` 이 1.26.70.3 에 없음. kc-4.mjs 를 `toast_screen.toast_progress_bar` 로 고쳤고 다시 재야 한다 |
+| kc-mod07-and | `where` 로 원래 바인딩을 지우고 넣은 바인딩만 남음 (NB-884, 885, 887) | `toast_screen.toast_progress_bar` 로 다시 잰 결과: 초록 보임, 로그 없음 | 맞음. 첫 실행은 1.26.70.3 에 없는 `perf_turtle` 을 써서 판정하지 못했다 |
 | kc-mod08-hide | 바탕에 없는 `bindings` 에 insert_back 하면 새 배열이 생김 (NB-881, 885, 894) | 초록 없음, 파랑 있음, `Unknown property [renderer]` | 맞음 |
 | kc-mod17-orig | 같은 연산 배열에서 앞서 넣은 원소는 뒤 연산이 못 찾음 (NB-880, 882) | 회색 없음, 초록 x 25 | 맞음 |
 | kc-mod24-target | `control_name` 이 있으면 `target_control` 이 쓰임 (NB-883, 886) | 순서 B, C, A | 맞음 |
@@ -55,10 +98,8 @@ kit 은 `golden-measure/cases/kc-1.mjs` .. `kc-8.mjs`, 사례별 예상은 같�
 | kc-host42-sidebar | HUD 안에서 `#objective_sidebar_name`, `#hud_title_text_string` 을 읽음, 접두와 포함 검사 (NB-849, 735, 734) | `KCSIDE`, `BBBB`, 초록과 파랑 보임, 빨강 숨음 | 맞음 |
 | 바탕 레이어와 F1 | `$screen_bg_content` 레이어는 F1 에 남고, 세 전역 바인딩을 단 쪽만 숨음 (NB-849, 612) | F1 전 둘 다, F1 뒤 키트와 자홍 사라짐, 하늘색 남음 | 맞음 |
 | kc-host25-over | 아래 화면의 `force_render_below` 와 HUD 의 `screen_draws_last` 로 HUD 가 인벤토리 위에 그려짐 (NB-960) | 화면 `inventory_screen`, 자홍이 인벤토리 판을 덮음 | 맞음 |
-| kc-packerror-join | 사본 오류 8 로 사본이 버려지고 `[UI]` 줄 없음 (NB-881, 888, 909) | 초록 보임, 새 `[UI]` 줄 없음, 입장 문장 나옴 | 판정 못 함: 사본이 아니라 새 첫 파일이 되어 연산이 모이지 않았고, 입장 문장은 다른 kit 에서도 나와 원인을 가를 수 없다. kc-7.mjs 를 `toast_screen` 사본과 버려짐 확인용 정의로 고쳤다 |
+| kc-packerror-join | 사본 오류 8 로 사본이 버려지고 `[UI]` 줄 없음 (NB-881, 888, 909) | `toast_screen` 사본으로 다시 잰 결과: 초록 보임, 같은 사본의 `kc7_probe` 가 없어 x 30 빨강 없음, `UI control reference not found: 'kc7_probe'` 와 `Type not specified ... control: p` 만 남고 사본 오류 자체의 줄은 없음, 입장 문장 나옴 | 맞음 (사본 전체 버리기와 content log 없음). 입장 문장은 사본 오류가 없는 kit 에서도 나와 이 오류가 원인인지는 판정 못 함 |
 | kc-mod16-notabs | 탭 컨트롤을 모두 빼도 인벤토리가 열리고 로그 없음 (NB-418, 212) | 두 번 열림, 탭 줄 비고 탭 자식 없음, 새 로그 없음, 아이템 목록은 보임 | 맞음 |
-
-다시 잴 kit: kc-1 (kc-file43-ownvars 둘째 상자), kc-2 (kc-file20-path), kc-4 (kc-mod07-and), kc-7 (kc-packerror-join).
 
 ## 레시피와 디버그 jui70-kd (2026-12-12)
 

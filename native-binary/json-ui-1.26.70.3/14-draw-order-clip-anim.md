@@ -54,10 +54,10 @@
 
 ## NB-602 easing 이름과 번호
 
-- 함수: 0x140b9c150, 0x145e35870
-- 확신도: 높음, 이름표와 함수 포인터 표를 모두 읽었다.
+- 함수: 0x140b9c150, 0x145e35870, 0x140d152b0 (ASCII 소문자 변환)
+- 확신도: 높음, 이름표와 함수 포인터 표를 모두 읽었다. 대소문자 처리는 jui70-kb-3 실측(`In_Expo` 가 `in_expo` 와 같은 위치)과 맞는다.
 
-`easing` 문자열을 64비트 FNV-1a 해시 맵에서 정확 일치(대소문자 구분)로 찾는다. 찾지 못하거나 비어 있으면 번호 0(linear)이다. 경고는 없다. 번호 1~31은 표 `0x150367160`의 함수를, 그 밖은 linear 함수 `0x140b9b340`을 쓴다.
+`easing` 문자열의 사본을 0x140d152b0 으로 ASCII 소문자로 바꾼 뒤(A..Z 만 바꿈) 64비트 FNV-1a 해시 맵에서 길이와 글자가 같은 이름을 찾는다. 그래서 `In_Expo`, `IN_EXPO` 도 `in_expo` 다. 앞뒤 공백이나 다른 철자는 바꾸지 않으므로 찾지 못한다. 찾지 못하거나 비어 있으면 번호 0(linear)이다. 경고는 없다. 번호 1~31은 표 `0x150367160`의 함수를, 그 밖은 linear 함수 `0x140b9b340`을 쓴다.
 
 0 linear, 1 spring, 2 in_quad, 3 out_quad, 4 in_out_quad, 5 in_cubic, 6 out_cubic, 7 in_out_cubic, 8 in_quart, 9 out_quart, 10 in_out_quart, 11 in_quint, 12 out_quint, 13 in_out_quint, 14 in_sine, 15 out_sine, 16 in_out_sine, 17 in_expo, 18 out_expo, 19 in_out_expo, 20 in_circ, 21 out_circ, 22 in_out_circ, 23 in_bounce, 24 out_bounce, 25 in_out_bounce, 26 in_back, 27 out_back, 28 in_out_back, 29 in_elastic, 30 out_elastic, 31 in_out_elastic.
 
