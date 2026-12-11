@@ -96,6 +96,19 @@ Unknown properties found in def[fade_activated] from namespace[jui70_animdef]
 - Unknown property [activated]
 ```
 
+## lang 키 글의 번역 jui70-t3d (2026-12-11)
+
+`12-text.md` 의 kit T3d. 게임 언어는 바꾸지 않고 한국어(ko_KR)로 쟀다. ko_KR 에서 `gui.done` 은 `완료` 다. 4건 모두 코드 예상과 맞았다.
+
+| 사례 | 코드 예상 | 결과 (label rect, GUI px) | 판정 |
+| --- | --- | --- | --- |
+| nb956-static-key | 번역 | `완료` 14 x 10 | 맞음 (NB-546) |
+| nb956-static-key-nolocalize | `gui.done` | `gui.done` 40 x 10 | 맞음 |
+| nb956-bag-key | 번역 | `완료` 14 x 10 | 맞음. bag 으로 들어온 글도 같은 경로로 번역된다 |
+| nb956-bag-key-nolocalize | `gui.done` | `gui.done` 40 x 10 | 맞음 |
+
+TXT-11 의 "bare 번역 키는 번역되지 않음" 은 이 label 경로에서는 나오지 않았다. 서버 폼이 label 에 글을 넘기기 전에 바꾸는지는 이 kit 로 가리지 못한다.
+
 ## 클립, 정렬, 색 jui70-e (2026-12-11)
 
 `23-render-core.md` 의 그리기 둘째 키트. 9건 중 7건이 처음 예상과 맞았고, 나머지 2건은 코드를 다시 읽어 설명했다. 열은 루트 왼쪽에서 센 화면 픽셀이다.
