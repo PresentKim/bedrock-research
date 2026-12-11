@@ -1,0 +1,114 @@
+# 22 레시피가 기대는 동작, 입력 보충
+
+대상: Minecraft Bedrock Windows 1.26.70.3 (`Minecraft.Windows.exe`). 19 문서에서 남겨 둔 입력 항목(화면 이벤트 큐, 컨트롤러 처리기, 입력창 글, `#property_field`, `text_type`, `modal`, `prevent_touch_input`, 소리)과, 레시피와 대안 규칙이 기대는 동작 가운데 다른 노트에 없던 것을 적는다. 레시피 규칙이 쓰는 나머지 동작은 이미 있는 NB 를 그대로 인용한다.
+
+이벤트 레코드(0x48 바이트) 필드는 19 NB-808 의 버튼 이벤트를 따른다: +0x0 종류(1 버튼), +0x8 대상 ID 해시(`to_button_id`), +0xc 원천 ID 해시, +0x18 이벤트를 낸 컨트롤의 property bag, +0x28 활성화 바이트, +0x30 매핑의 `scope`.
+
+## NB-920 화면 이벤트 큐와 scope
+
+- 함수: 0x14642d9a0 (큐 처리), 0x1464300e0 (버튼 입력, 끝에서 큐 처리를 부른다), 0x145eb1660 (이벤트를 큐에 넣는다)
+- 확신도: 높음 (scope 분기), 중간 (view scope 가 비교하는 화면 ID 여섯 개의 이름)
+
+버튼 입력 하나를 모든 컨트롤이 처리한 뒤, 화면은 쌓인 이벤트를 차례로 본다. 화면이 입력을 막는 상태(+0x480, +0x485)면 큐를 버린다.
+
+| 매핑 `scope` (NB-802) | 처리 |
+| --- | --- |
+| 0 (기본) | 화면 컨트롤러로 넘긴다(NB-921) |
+| `view` (1) | 컨트롤러로 넘기지 않는다. 버튼 이벤트이고 활성화 바이트가 켜졌을 때 대상 ID 를 화면이 가진 ID 여섯 개(화면 +0x20..+0x34)와 비교해, 맞으면 화면 자체 처리(0x146433800 에 1..4, 0x146432ee0 에 0, 1)를 하고, 맞지 않으면 아무것도 하지 않는다 |
+| `global` (2) | 컨트롤러로 넘긴다. 그리고 포커스된 컨트롤이 없을 때 대상 ID 를 화면의 새 버튼 입력으로 다시 넣는다(0x1464300e0) |
+
+그래서 `scope: "view"` 를 준 매핑의 `to_button_id` 는 화면 컨트롤러의 처리기(`button.form_button_click` 등)에 닿지 않는다. 컨트롤러가 돌려준 값의 비트 0x10, 0x08, 0x02, 0x04 는 화면 상태(포커스 정리, 다시 그리기 등)를 바꾸는 데 쓰이고, 비트 0x01 은 화면 +0x50 객체에 전해진다.
+
+## NB-921 컨트롤러의 버튼 처리기 찾기와 모르는 ID
+
+- 함수: 0x146407180 (기본 이벤트 처리), 0x146407100, 0x143a113e0 (파생 처리, 기본을 부른다), 0x146409b70 (처리기 등록), 0x1465bf520 (서버 폼 등록 예)
+- 확신도: 높음
+
+- 화면 컨트롤러는 버튼 처리기를 버튼 ID 의 32비트 FNV-1a 해시로 찾는 해시 표(컨트롤러 +0x820)에 둔다. 처리기는 컨트롤러마다 생성 때 등록한다(0x146409b70). 서버 폼 컨트롤러는 `button.form_button_click`(0xed4d38eb) 와 0x94ab6e60 을 등록한다. 그래서 엔진이 알아듣는 버튼 ID 는 화면마다 다르다.
+- 이벤트 처리는 먼저 하위 컨트롤러 목록(+0x9a8)에 차례로 넘기고, 결과에 0x30 비트가 있으면 멈춘다. 그다음 자기 표를 본다.
+- 버튼 이벤트(종류 1)는 활성화 바이트(+0x28)가 켜졌을 때만 +0x820 표에서 대상 ID 를 찾아, 등록된 처리기를 모두 부르고 결과를 OR 한다. 처리기에는 이벤트의 property bag(+0x18), 곧 매핑을 발동한 컨트롤 자신의 bag 이 넘어간다. 두 번째 표(+0x7e0)는 (ID, 누름 여부) 쌍으로 찾는다.
+- 표에 없는 ID 는 처리기가 하나도 불리지 않고 결과가 0 이다. 로그도 없다. 이벤트는 이미 같은 컨트롤의 다른 컴포넌트(button 표시, 애니메이션, 소리)에 전해진 뒤이므로(NB-808, NB-927) 그쪽 동작은 그대로 일어난다.
+
+## NB-922 입력창 글은 text_control 라벨의 property bag 에 들어간다
+
+- 함수: 0x145e2bb00 (글 바꾸기), 0x145e2c3e0 (글자 입력), 0x146469e50 (포커스된 입력창에 글 전체 넣기), 0x146427070 (화면 갱신에서 부름), 0x145e28750 (라벨 글 읽기)
+- 확신도: 높음
+
+- edit 컴포넌트는 `text_control` 로 지정한 자식을 +0xa8, `place_holder_control` 자식을 +0xb8 에 둔다.
+- 글이 바뀌면(글자 입력, 지우기, 엔진이 글 전체를 넣을 때 모두 0x145e2bb00) `text_control` 라벨의 `text` 값을 본다. 그 값이 `#` 으로 시작하면 입력한 글을 라벨 컨트롤 property bag 의 그 키(바닐라는 `#item_name`)에 쓴다. `#` 으로 시작하지 않으면 라벨의 `text` 자체를 입력한 글로 바꾼다.
+- 라벨은 `text` 가 `#` 으로 시작하면 자기 bag 의 그 키를 그린다(0x145e28750). 그래서 바닐라 `common.text_edit_box` 의 입력 글은 이름이 `$text_edit_text_control`(기본 `display_text`)인 라벨 자식의 `#item_name` 에 있다. edit_box 컨트롤 자신의 bag 이나 `text_box_name` 에는 쓰지 않는다. 다른 컨트롤이 view 바인딩으로 읽으려면 `source_control_name` 은 그 라벨 이름이어야 한다(바닐라 placeholder 바인딩도 `source_control_name: "$text_edit_text_control"`, `source_property_name: "(#item_name = '')"`).
+- 글을 바꾼 뒤 글이 비었고 입력창이 선택 상태(+0xed)가 아니면 placeholder 를 보이고, 아니면 숨긴다.
+
+## NB-923 #property_field 는 placeholder 표시를 위한 구독이다
+
+- 함수: 0x145e2c690, 0x145e2c930 (bag 키 구독), 0x145e93aa0 (구독 콜백), 0x145e2b7f0, 0x145e2b430
+- 확신도: 높음
+
+화면 등록 때 0x145e2c690 이 `text_control` 라벨의 bag 에서 `#property_field` 문자열(없으면 빈 글)을 읽고, 라벨 bag 에 그 이름의 키가 바뀔 때 불릴 콜백을 등록한다. 키가 이미 있으면 바로 한 번 부른다. 콜백은 라벨 글을 다시 읽어 비었고 선택 상태가 아니면 placeholder 를 보이고 아니면 숨긴다. 입력 글이 어느 키에 쓰이는지는 `#property_field` 가 아니라 라벨의 `text` 가 정한다(NB-922). 바닐라는 두 값을 모두 `#item_name` 으로 둔다.
+
+## NB-924 text_type 은 키보드 요청의 숫자 표시로만 쓰인다
+
+- 함수: 0x1464256b0 (입력창 선택 때 키보드 요청), 0x145e2c3e0 (글자 입력), 0x145e2c030 (길이와 폭 검사)
+- 확신도: 높음 (글자 입력 경로에 거르는 코드가 없음), 중간 (키보드 요청 인자의 뜻)
+
+- edit 컴포넌트 +0x18(`text_type`, 19 NB-824)을 읽는 곳은 0x1464256b0 하나다. 입력창이 선택되어 키보드를 요청할 때 화면 +0x390 객체의 가상 함수에 글, 최대 길이와 함께 "값이 2(`NumberChars`)인가" 참거짓을 넘긴다. `ExtendedASCII` 와 `IdentifierChars` 는 이 경로에서 구별되지 않는다.
+- 글자 입력(0x145e2c3e0)은 Enter(여러 줄이 아니면 멈춤), Backspace(마지막 UTF-8 글자 지움), 그 밖의 글자 붙이기만 하고, 붙인 뒤 0x145e2c030 이 글자 수 한도와 폭(12 NB-539)만 검사한다. `text_type` 을 보지 않으므로 키보드로 넣은 글자는 거르지 않는다.
+
+## NB-925 modal 조상 기록과 inline_modal
+
+- 함수: 0x1464340c0 (화면 등록, 조상 기록), 0x146470410 (가장 위 modal 고르기), 0x14642e5f0, 0x146444730 (scroll view 입력에서 거르기), 0x146435e60 (등록 알림)
+- 확신도: 높음 (기록과 거르기 분기), 중간 (거르기가 scroll view 입력에만 있다는 것은 찾은 두 곳 기준)
+
+- 화면에 컨트롤을 등록할 때 컨트롤 +0x138 에 "가장 가까운 modal 컨트롤"을 적는다. 입력 컴포넌트의 `modal` 이 참이면 자기 자신, 아니면 부모가 가진 값을 물려받는다.
+- 0x146470410 은 트리를 돌며 `modal` 이 참인 컨트롤 가운데 +0x64 값이 가장 큰 것을 고른다. 고른 컨트롤이 화면의 현재 modal 이다(화면 +0x210 객체의 +0x58).
+- scroll view 컴포넌트(종류 비트 0x153a7fb80, `scrollbar_track_button` 옆에서 만들어진다)의 입력 처리 두 곳은, 현재 modal 의 `inline_modal` 이 거짓이면 "가장 가까운 modal 이 현재 modal 과 같은" 컨트롤만 처리한다. 현재 modal 이 없으면 modal 조상이 없는 컨트롤만 처리한다. `inline_modal` 이 참이면 모두 처리한다.
+- 버튼 매핑 처리(0x1464300e0)와 hover 계산(19 NB-809)에서는 이 조상 값을 비교하는 코드를 찾지 못했다.
+- `modal` 이 참인 컨트롤은 등록할 때 화면 +0x50 객체의 가상 함수(슬롯 8)에 알린다. 이 객체는 JSON UI 화면 밖이다.
+
+## NB-926 prevent_touch_input 사각형 목록을 내주는 곳
+
+- 함수: 0x146449630, 화면 vtable 0x150522330 (설치 0x14643f118)
+- 확신도: 높음 (슬롯), 낮음 (받는 쪽)
+
+19 NB-810 의 사각형 목록 복사 함수 0x146449630 은 화면 객체 기본 vtable 0x150522330 의 슬롯 5 다. 화면을 가진 바깥 코드가 가상 호출로 부르는 자리라 직접 호출자가 없고, 받는 쪽은 찾지 못했다.
+
+## NB-927 소리 컴포넌트의 기본값과 재생 조건
+
+- 함수: 0x145e6e600 (파서), 0x145e1e0c0 (항목 추가), 0x145e1e7b0 (이벤트 처리, vtable 0x1504f81b0 슬롯 2)
+- 확신도: 높음
+
+- 맨 위 `sound_name` 이 비어 있지 않으면 `sound_volume`(기본 1.0), `sound_pitch`(기본 1.0)와 함께 항목 하나를 만든다. 최소 간격 0, 버튼 이름 조건 없음이다. `sound_name` 이 빈 글이면 항목을 만들지 않는다.
+- `sounds` 배열 원소마다 `ignored` 와 알 수 없는 키 검사를 거쳐 `sound_name`, `sound_volume`(1.0), `sound_pitch`(1.0), `min_seconds_between_plays`(기본 0, 1000 을 곱해 ms), `event_type`, `button_name` 을 읽는다. `button_name` 이 있으면 그 FNV-1a 해시를 조건으로 둔다. 파서는 원소의 이벤트 종류를 언제나 1(버튼)로 넣는다. `event_type` 문자열을 읽지만 저장값에 쓰는 코드는 찾지 못했다.
+- 재생: 버튼 이벤트(종류 1)이고 활성화 바이트가 켜졌으며 컨트롤이 enabled(플래그 0x20)일 때, 항목마다 마지막 재생에서 최소 간격이 지났고 `button_name` 조건이 없거나 이벤트 대상 ID 와 같으면 저장된 볼륨과 피치로 재생을 요청한다. 대상 ID 를 화면이 아는지는 보지 않는다. 돌려주는 값은 0 이라 입력을 소비하지 않는다.
+- 그래서 바닐라 버튼 템플릿(`sound_name: "random.click"`, `sound_volume: 1.0`)의 클릭 소리는 `sound_volume: 0` 이면 볼륨 0 으로 요청되고, `sound_name: ""` 이면 아예 요청되지 않는다. 매핑의 `to_button_id` 를 엔진이 모르는 값으로 바꿔도 소리는 난다.
+
+## NB-928 resourcePackOverrides 가 넘기는 정의
+
+- 함수: 0x14eef8230 (정의 목록 만들기), 0x14eef7e40 (facet `vanilla.resourcePackOverrides`), 0x14eef7fc0 (`ResolvedDefinition` 직렬화)
+- 확신도: 중간. 이름 목록은 직접 읽었고, 각 이름이 어느 하위 컨트롤의 값으로 쓰이는지는 따라가지 않았다.
+
+1.26.70.3 에도 facet `vanilla.resourcePackOverrides`(필드 `definitions`, `lastUpdated`)가 있다. 0x14eef8230 이 만드는 요청 목록은 `common_buttons` 의 `light_text_button` 에서 `$new_ui_button_texture`, `$text_color`, `$border_color` 를, `common_buttons` 의 `focus_border` 에서 텍스처 값을 가져가는 두 정의다. 결과는 정의마다 `identifier`, `control`, `textureData`, `propertyData` 로 직렬화된다.
+
+## NB-929 화면별 기술 스택 facet 과 DDUI 레이아웃 파서
+
+- 함수: 0x14ef11340 (facet `vanilla.screenTechStack`), 0x1471f0c70 (같은 이름 참조), 0x14634ccd0 (`minecraft:ui-root`), 0x14634e980 (`minecraft:ui-composition`)
+- 확신도: 높음 (이름과 등록 위치), 낮음 (그 밖의 동작은 읽지 않았다)
+
+- 0x14ef11340 은 facet `vanilla.screenTechStack` 을 만들고 함수 `selectTechStackForScreen`, `getTechStackForScreen`, `getPreferredTechStackForScreen` 을 그 facet 에 붙인다. 1.26.70.3 에도 화면마다 기술 스택을 고르는 facet 이 있다.
+- 0x14634ccd0 은 `DataDrivenUI Root .json file '{}'` 을 읽어 `minecraft:ui-root` 객체를 찾고, 없으면 `Failed to parse DataDrivenUI file. Missing object "%s"` 를 남긴다. 0x14634e980 은 `minecraft:ui-composition` 을 같은 방식으로 읽는다. 두 함수 모두 직접 호출자가 없어(가상 호출) 어떤 팩에서 파일을 읽는지는 따라가지 못했다.
+
+## 남은 것
+
+- NB-929 DDUI 레이아웃을 퍼스트파티 팩에서만 읽는지. 파서의 호출자부터 찾아야 한다. 경로 14개와 조건 함수(Windows 1.26.65.1 기록)를 1.26.70.3 에서 다시 읽지 않았다.
+- NB-920 view scope 가 비교하는 화면 ID 여섯 개의 이름과 0x146433800, 0x146432ee0 의 동작.
+- NB-921 의 0x94ab6e60 이 어떤 버튼 ID 인지.
+- NB-925 에서 modal 이 버튼 매핑과 hover 를 막는지. 찾은 거르기는 scroll view 입력뿐이다. +0x64 값의 뜻.
+- NB-926 사각형 목록을 받는 바깥 코드.
+- NB-927 `event_type` 문자열의 쓰임, 볼륨 0 요청을 소리 엔진이 어떻게 처리하는지.
+- NB-928 `focus_border` 에서 가져가는 정확한 속성 이름.
+
+## 실측 제안
+
+- S1 view scope: 서버 액션 폼 버튼 템플릿의 `button.menu_select` 매핑에 `"scope": "view"` 를 준다. NB-920 대로면 눌러도 폼이 답하지 않고 닫히지 않는다. 같은 버튼에 scope 를 주지 않으면 답한다.
+- S2 입력 글 위치: `common.text_edit_box` 를 쓰는 화면에 라벨 하나를 두고 view 바인딩 `source_control_name` 을 (a) 입력창 컨트롤 이름, (b) 라벨 자식 이름(`$text_edit_text_control` 를 고유 이름으로 바꾼 값)으로 두고 `#item_name` 을 `#text` 로 읽는다. NB-922 대로면 (b) 만 입력 글을 보인다.
+- S3 클릭 소리: 버튼 셋에 `sound_volume: 0`, `sound_name: ""`, `$pressed_button_name: "button.df_noop"` 을 각각 준다. NB-927 대로면 앞 둘은 소리가 없고 셋째는 소리가 난다.

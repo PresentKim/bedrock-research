@@ -122,7 +122,7 @@ RTTI 이름이 거의 지워져 있어서 컴포넌트는 종류마다 하나씩
 - 함수: 0x145eb1660
 - 확신도: 높음. 이벤트 구조체 필드 이름은 쓰임새로 붙였다.
 
-발동한 매핑은 이벤트 종류 1 을 만든다. 담는 것은 대상 해시(`to_button_id`), 원천 해시, 직전 상태, 누름 여부, `handle_deselect`, `handle_select`, 매핑 scope, 그리고 "활성화" 바이트다. 활성화 바이트는 상태가 바뀌었고 이번 입력이 그 매핑 종류의 발동 방향과 같을 때 켜진다. 이벤트는 같은 컨트롤의 다른 컴포넌트(button, toggle, 애니메이션 등)에 차례로 전해지고, 화면 이벤트 큐에도 들어간다. 화면은 큐에서 대상 해시로 엔진 처리기를 찾는다. 컴포넌트 중 하나라도 "소비 안 함" 비트를 돌려주면 보낸 결과는 거짓이다.
+발동한 매핑은 이벤트 종류 1 을 만든다. 담는 것은 대상 해시(`to_button_id`), 원천 해시, 직전 상태, 누름 여부, `handle_deselect`, `handle_select`, 매핑 scope, 그리고 "활성화" 바이트다. 활성화 바이트는 상태가 바뀌었고 이번 입력이 그 매핑 종류의 발동 방향과 같을 때 켜진다. 이벤트는 같은 컨트롤의 다른 컴포넌트(button, toggle, 애니메이션 등)에 차례로 전해지고, 화면 이벤트 큐에도 들어간다. 화면은 큐에서 대상 해시로 엔진 처리기를 찾는다(22 NB-920, NB-921). 컴포넌트 중 하나라도 "소비 안 함" 비트를 돌려주면 보낸 결과는 거짓이다.
 
 애니메이션의 `play_event`는 이 이벤트 종류 1 의 대상 해시와 비교된다(NB-607). 그래서 `to_button_id`(버튼 템플릿의 `$pressed_button_name`)를 엔진이 모르는 ID로 두어도 같은 컨트롤의 애니메이션은 그 ID로 재생된다.
 
@@ -252,7 +252,7 @@ enabled 가 아니면 이벤트를 무시한다. 버튼 이벤트(종류 1)에�
 - 함수: 0x146435c60, 0x146435e60, 0x14643a320, 0x145ebe310
 - 확신도: 중간. 가상 함수 대상은 따라가지 않았다.
 
-입력 컨트롤을 화면에 등록하거나 다시 등록할 때 hover 비트를 지우고 매핑 상태를 모두 2 로 되돌린다. `modal`이 참이면 이때 화면의 가상 함수를 불러 이 컨트롤을 모달로 알린다. 0x14643a320 과 0x145ebe310 은 `modal`과 `gamepad_deflection_mode`가 함께 참인 컨트롤을 찾는다. 모달이 입력을 이 컨트롤 아래로 가두는 구체적인 범위는 확인하지 못했다.
+입력 컨트롤을 화면에 등록하거나 다시 등록할 때 hover 비트를 지우고 매핑 상태를 모두 2 로 되돌린다. `modal`이 참이면 이때 화면 +0x50 객체의 가상 함수를 불러 이 컨트롤을 모달로 알린다. 모달 조상 기록과 `inline_modal` 에 따른 거르기는 22 NB-925 에 있다.
 
 ## NB-822 #hyperlink 허용 목록 (1.26.70.3)
 
@@ -273,12 +273,12 @@ enabled 가 아니면 이벤트를 무시한다. 버튼 이벤트(종류 1)에�
 
 custom 타입의 `renderer` 이름은 일부를 16바이트 단위 비교로 찾는다. 09 NB-411 목록에 없는 이름으로 `debug_screen_renderer`, `progress_bar_renderer`, `name_tag_renderer`, `live_player_renderer`, `splash_text_renderer`, `background_renderer`, `trial_time_renderer`, `live_horse_renderer`, `hud_player_renderer`, `paper_doll_renderer`, `hover_text_renderer`, `inventory_item_renderer`, `progress_indicator_renderer`가 여기서 비교된다. 렌더러 안의 그리기 동작(커서 따라가기, `#hover_text` 읽기)은 보지 않았다.
 
-## NB-824 text_type 은 저장만 확인
+## NB-824 text_type 저장
 
 - 함수: 0x145e45510 (edit_box 분기, 0x145e501f2 부근)
-- 확신도: 높음(저장), 낮음(쓰임).
+- 확신도: 높음.
 
-`text_type`은 `ExtendedASCII` 0, `IdentifierChars` 1, `NumberChars` 2 로 edit 컴포넌트 +0x18 에 저장된다. 다른 문자열은 저장하지 않는다(기본값 유지). edit 컴포넌트 종류 비트를 쓰는 함수 10개와 화면 갱신에서 이 자리를 읽어 글자를 거르는 코드는 찾지 못했다.
+`text_type`은 `ExtendedASCII` 0, `IdentifierChars` 1, `NumberChars` 2 로 edit 컴포넌트 +0x18 에 저장된다. 다른 문자열은 저장하지 않는다(기본값 유지). 이 자리를 읽는 곳은 키보드 요청 하나이고 글자를 거르는 코드는 없다(22 NB-924).
 
 ## NB-825 실행 파일에 없는 이름
 
@@ -290,17 +290,14 @@ custom 타입의 `renderer` 이름은 일부를 16바이트 단위 비교로 찾
 ## NB-826 #property_field 처리 위치
 
 - 함수: 0x145e2c690, 0x145e2c930, 호출 0x1464340c0, 0x146435020
-- 확신도: 중간. 0x145e2c930 안은 읽지 않았다.
+- 확신도: 높음.
 
-화면이 컨트롤을 등록할 때 edit 컴포넌트가 있으면 0x145e2c690 을 부른다. 이 함수는 컨트롤 property bag 의 `#property_field` 값을 읽고, 그 이름과 컨트롤을 0x145e2c930 에 넘긴다. 이름으로 보아 입력한 글을 넣을 property 이름을 정하는 단계지만, 실제로 `#item_name`에 글이 들어가는지는 0x145e2c930 을 읽어야 확인된다.
+화면이 컨트롤을 등록할 때 edit 컴포넌트가 있으면 0x145e2c690 을 부른다. 이 함수는 `text_control` 라벨의 property bag 에서 `#property_field` 값을 읽고 그 키를 구독한다. 구독은 placeholder 표시에만 쓰이고, 입력 글이 들어가는 키는 라벨의 `text` 가 정한다(22 NB-922, NB-923).
 
 ## 남은 것
 
-- `prevent_touch_input` 사각형 목록(NB-810)을 받는 곳. 게임 화면 터치를 막는지 실측으로도 볼 수 있다.
-- `text_type`(NB-824)을 읽는 곳. 터치 키보드 종류 선택에만 쓰일 수 있다.
-- `#property_field`(NB-826)의 0x145e2c930 과 0x145e9a9f0.
-- 모달(NB-821)이 입력을 막는 범위, `inline_modal`과의 차이.
-- `alternate_input_scope` 검사(0x145eb2ed0)와 `scope` 값(view, global)의 실행 중 효과.
+- `prevent_touch_input` 사각형 목록(NB-810)을 받는 곳. 화면 vtable 슬롯까지는 22 NB-926 에 있다. 게임 화면 터치를 막는지 실측으로도 볼 수 있다.
+- 모달(NB-821)이 버튼 매핑과 hover 를 막는지. scroll view 입력의 거르기는 22 NB-925 에 있다.
+- `alternate_input_scope` 검사(0x145eb2ed0, scroll view 컴포넌트를 본다). `scope` 의 화면 쪽 효과는 22 NB-920 에 있다.
 - 라디오 후보를 모으는 범위(0x145e789a0): 화면 전체인지, 같은 루트 아래인지.
-- `sound_volume`, `sounds`(0x145e6e600)의 기본값과 재생 조건.
-- 화면 이벤트 큐에서 대상 해시로 엔진 처리기를 찾는 곳. 엔진이 모르는 ID 가 조용히 버려지는지는 실측(INP-31)으로만 알고 있다.
+- `text_type`(NB-824)의 쓰임, 소리 기본값과 재생 조건, 컨트롤러 처리기 찾기는 22 NB-924, NB-927, NB-921 에 있다.
