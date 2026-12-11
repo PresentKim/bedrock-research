@@ -9,6 +9,52 @@
 - 컨트롤 크기와 위치는 게임 안 컨트롤 트리(`ui_tree`)의 사각형으로 읽는다. 아래 px 값은 GUI px다.
 - 콘텐츠 로그 파일은 약 4 KB 단위로 버퍼에 모였다가 기록된다. 게임을 강제 종료하면 기록되지 않은 줄이 사라지므로, 창을 정상 종료한 뒤 파일을 읽는다.
 
+## 레이아웃, 바인딩, 식, 컬렉션 jui70-ka (2026-12-12)
+
+kit 은 `golden-measure/cases/ka-1.mjs` .. `ka-6.mjs`, 사례별 예상은 같은 이름의 `.expect.md` 다. ka-6 의 단계는 `ka-6.steps.mjs` 다. 판정한 39건 가운데 37건이 코드 예상과 맞았다. 1건(bnd26)은 kit 예상이 틀렸고 결과는 규칙 BND-26 과 같다. 1건(lay20)은 코드 예상대로 나와 규칙 LAY-20 을 고쳤다. lay34 는 예상보다 경고가 많았고 코드로 설명된다. kit 잘못은 없다. ka-5 (8건)는 세 번씩 두 차례 돌렸으나 월드에 들어가지 못해 결과가 없다. extraFiles 의 형식은 월드에 들어간 ka-6 과 같아서, 원인은 사례 내용으로 보고 `ka-5a.mjs` .. `ka-5d.mjs` 로 나눠 다시 잰다.
+
+| 사례 | 코드 예상 (NB) | 결과 | 판정 |
+| --- | --- | --- | --- |
+| ka1 exp05-prec | 연산자 우선순위대로 묶음 (EXP-05, NB-727) | true, true, false | 맞음 |
+| ka1 exp07-contains | `-` 는 문자열에서 부분 문자열을 지움, 포함 검사 관용구 (EXP-07, NB-732, 734) | true, false, false | 맞음 |
+| ka1 exp08-prefix | 접두사 검사 관용구 (EXP-08, NB-735) | true, false, true | 맞음 |
+| ka1 exp30-reparse | 결과 문자열을 다시 숫자로 읽음 (EXP-30, NB-724, 725, 737) | 43, 421, true | 맞음 |
+| ka1 exp33-zero | 0 으로 나누기와 나머지 처리 (EXP-33, NB-734, 737) | 1, 100, 15 | 맞음 |
+| ka1 exp34-eqmix | 종류가 다른 값의 `=` 비교 (EXP-34, NB-732) | false, true, false | 맞음 |
+| ka1 exp35-hashgroup | `#` 이름 묶음 읽기 (EXP-35, NB-726, 727) | HIT, true | 맞음 |
+| ka1 exp36-tokens | 토큰 나누기 (EXP-36, NB-721) | OK, P | 맞음 |
+| ka1 exp37-unary | 단항 연산 (EXP-37, NB-727) | 0, false | 맞음 |
+| ka1 exp39-bits | 비트 연산과 범위 (EXP-39, NB-734, 736, 737, 738) | 1, 0, 1073741823, 빈 값 | 맞음 |
+| ka2 exp40-startswith | 접두사 비교 (EXP-40, NB-733, 734, 737) | true, false, true | 맞음 |
+| ka2 exp41-select | 선택 식 (EXP-41, NB-722, 727, 738) | 7, 5, -1 | 맞음 |
+| ka2 exp47-freeze | 값을 고정해 다시 계산하지 않음 (EXP-47, NB-724, 737) | 12, y, 7 | 맞음 |
+| ka2 exp11-slice | 문자열 자르기 (EXP-11, NB-722, 734, 735) | de, xy, de | 맞음 |
+| ka2 exp14-term | 항 읽기 (EXP-14, NB-734) | false, true | 맞음 |
+| ka2 bnd28-bag | bag 값 우선순위 (BND-28, NB-619) | 3, VAR, OWNPK | 맞음 |
+| ka2 bnd15-propalpha | 속성 바인딩으로 알파 (BND-15, NB-417, 617) | 픽셀 255, 128, 128, 255, 128 | 맞음 |
+| ka2 bnd20-sibling | 형제와 부모 대상 찾기 (BND-20, NB-101, 102, 103) | PAR, SHAL, OWN | 맞음 |
+| ka2 bnd25-scope | 대상 검색 범위 (BND-25, NB-09, 101..109) | ANC, TOP, HID | 맞음 |
+| ka2 bnd36-both | 두 범위를 함께 쓰면 오류, 대상 속성이나 컬렉션 이름이 없으면 로그 (BND-36, NB-09, 101, 144, 145) | SIB, SELF, 나머지 두 줄은 기본 글. 세 로그가 불러올 때와 다시 불러올 때 한 번씩 | 맞음 |
+| ka3 bnd23-cond | 조건 바인딩은 조건이 참일 때만 옮김 (BND-23, NB-09, 142, 144, 149) | 상자 0..2 보임, 3..5 숨음 | 맞음 |
+| ka3 bnd22-unknown | 모르는 `binding_type`, 문자열이 아닌 값, 이름 빠짐 (BND-22, NB-09, 141, 142) | 0..3 보임, view 와 none 숨음. 문자열 기대 로그 2줄, 이름 없음 로그 1줄 | 맞음 |
+| ka3 bnd16-override | override 이름 (BND-16, NB-144) | a 숨음, b, c 보임, 글 false | 맞음 |
+| ka3 bnd17-varname | 바인딩 이름이 변수일 때 (BND-17, NB-143, 239) | a, c 보임, b 숨음. 이름 없음 로그와 속성 없음 로그 | 맞음 |
+| ka3 bnd26-exprbind | kit 예상: 컴포넌트도 원래 값을 받아 상자 보임 (NB-144) | 상자 숨음, `#bt` true, `#hotbar_visible` true | kit 예상 틀림, 규칙 BND-26 과 같음. 경로는 17 문서 남은 것 |
+| ka4 lay16-anchors | 앵커 9종, 모르는 앵커는 기본 위치와 로그 (LAY-16, NB-307) | 모두 예상 위치, 잘못된 앵커 (30, 15) 와 로그 | 맞음 |
+| ka4 lay17-offset | offset 식 (LAY-17, NB-308) | (52, 2), (52, 22), (30, 12), (37, 7) | 맞음 |
+| ka4 lay34-size-expr | 대문자 키워드와 단위 없는 문자열은 0 (LAY-34, 35, 44, NB-301..303) | 폭 0, 0, 0, 100, 10, 85, 50, 30. Dangling 경고가 `"10"` 뿐 아니라 `"Fill"`, `"DEFAULT"` 에도 나옴 | 맞음, 경고는 숫자로 못 읽은 낱말도 남은 숫자로 쳐서 남 (규칙 LAY-34 보탬) |
+| ka4 lay06-minmax | min, max 크기 (LAY-06, NB-309) | 50, 30, 20 | 맞음 |
+| ka4 lay38-stack | stack 크기와 위치 (LAY-38, NB-504, 505, 670) | 가로 50 x 10 (r 0, g 20), 세로 100 x 16 (r (0, 0), g (0, 8)) | 맞음 |
+| ka4 lay40-priority | 숨은 자식은 자리를 차지하지 않음 (LAY-40, NB-669) | 줄 0 g, b, 줄 1 y, c, m, 줄 2 r 만 | 맞음 |
+| ka4 lay69-inherit | 크기 상속 (LAY-69, NB-310, 671) | r 폭 30 | 맞음 |
+| ka4 lay33-alpha-layer | 알파 곱, 자식 layer 가 부모 아래 (LAY-21, 23, 33, NB-417, 611, 964, 966) | (128, 25, 25) 위 흰 자식 255, 빨강이 초록 위 (206 아래 207), layer 300 그려짐, 로그 없음 | 맞음 |
+| ka4 lay22-clip-alpha | 클립과 상속, 크기 식 하한 (LAY-22, 24, NB-613, 671, 965, 966) | 빨강 20 에서 잘림, 초록과 파랑 60 까지, ka4w24_a 폭 42, ka4w24_b 폭 4 | 맞음 |
+| ka4 lay20-items | 절대 layer 로 화면 전체 정렬, 아이템 1 노드가 아이템 2 외곽선 위 (NB-611, 613, 773, 774) | GUI x 31 에 빨강 노드 보임 | 맞음, 규칙 LAY-20 (BA 5장 주장) 고침 |
+| ka6 col14-title | 타이틀 팩토리 셀 (COL-09, 14, NB-122, 124, 336, 762) | AAAA 다음 WIDE 하나만 | 맞음. 셀 이름은 마지막 트리가 `/title clear` 뒤라 보지 못함 |
+| ka6 col25-actionbar | 팩토리 셀 이름은 요청 이름, 붙는 곳은 팩토리 꼴에 따름 (COL-25, 43, 45, NB-05, 06, 13, 760, 761) | 둘 다 `hud_actionbar_text`, 타입 팩토리 셀은 부모 ka6w25, 객체 꼴 셀은 ka6f45 아래. AB1 다음 AB2 | 맞음 |
+| ka6 col16-chat | `max_children_size`, 앞에 넣기 (COL-16, 17, NB-761, 762) | max 3 에서 3칸, mk 빠짐. `"Front"` 은 mk 먼저, `"front"` 은 셀이 mk 앞. 앞에 넣은 셀은 모두 x 928 px 로 stack 위치를 다시 계산하지 않음 | 맞음 |
+| ka6 lay15-sizebind | 크기 바인딩이 바뀌면 다시 레이아웃 (LAY-15, NB-314, 335) | s0, s1 폭 10, s2 폭 60 | 맞음 |
+
 ## 입력, 텍스트, 이미지 jui70-kb (2026-12-12)
 
 kit 은 `golden-measure/cases/kb-1.mjs` .. `kb-5.mjs`, 사례별 예상은 같은 이름의 `.expect.md` 다. 36건 가운데 31건이 맞고, 1건은 예상과 달랐으나 코드를 다시 읽어 설명되며(NB-602 고침), 2건은 kit 잘못이라 다시 잰다, 2건은 판정하지 못했다. kb-4 의 인벤토리 ui_tree 는 일부만 담겨 kb4 컨트롤이 없었고, 그래서 트리에서 위치를 찾던 hover, press 단계가 모두 건너뛰어졌다. 단계는 고정 좌표(패널 원점 GUI (2, 2), x4)로 고쳤다.
