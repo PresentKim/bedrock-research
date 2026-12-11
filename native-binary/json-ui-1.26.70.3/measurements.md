@@ -30,6 +30,72 @@
 
 경고는 월드에 들어갈 때와 `ui_reload` 때 4줄씩 나왔다 (range 1, 2와 file48 1, 2).
 
+## 그리기 순서와 클립 jui70-draw (2026-12-11)
+
+9건 모두 코드 예상과 맞았다. 사례마다 root `layer` 를 달리 주어 사례끼리 묶음이 섞이지 않게 했다.
+
+| 사례 | 구성 (같은 layer, 이 순서) | 결과 | 판정 |
+| --- | --- | --- | --- |
+| lay55-cover | label `AAAA`, 빨강 image 전체, label `CCCC` | 빨강 띠만 보이고 글 둘 다 가려짐 | 맞음. `CCCC` 가 첫 글자 묶음에 합쳐져 빨강 묶음보다 먼저 그려진다 (NB-773, NB-774) |
+| lay55-cover-color | 위와 같고 `CCCC` 노랑 | 빨강 띠만 | 맞음. 글자 묶음 키에 색이 없다 |
+| lay55-layer-up | `CCCC` 만 layer 1 | `CCCC` 보임, `AAAA` 가려짐 | 맞음 |
+| lay55-early-bg | `AAAA` 앞에 같은 텍스처, 같은 색 4 x 4 빨강 | `AAAA`, `CCCC` 둘 다 보임 | 맞음. 큰 빨강이 앞서 만든 빨강 묶음에 합쳐진다 |
+| nb611-layer-sum | 패널 layer 10 안 빨강 0, 패널 5 안 초록 4 또는 6 | 왼쪽 빨강 위, 오른쪽 초록 위 | 맞음. layer 는 부모 값에 누적된다 (NB-611) |
+| nb773-same-key | 같은 자리 빨강, 초록, 빨강 | 초록이 위 | 맞음. 마지막 빨강이 첫 빨강 묶음에 합쳐진다 |
+| clip-nest | 40 x 40 클립 안 20 x 20 클립, 안쪽을 바깥 밖으로 걸침 | 겹친 8 x 8 만 칠해짐 | 맞음. 조상 클립과 교차한다 (NB-965) |
+| clip-offset | 40 x 40 클립, `clip_offset [10, 0]` | 보이는 폭 20 (왼쪽, 오른쪽 모두 10 씩 안으로) | 맞음 (NB-965) |
+| label-color-anim | label 에 color 애니메이션 | 흰색 그대로 | 맞음. label 에는 쓸 곳이 없어 바로 끝난다 (NB-609) |
+
+## 픽셀 반올림과 우선순위 jui70-pix (2026-12-11)
+
+10건 모두 화면 픽셀 단위까지 코드 예상과 맞았다. 화면 px 는 GUI x 4 이다.
+
+| 사례 | 구성 | 코드 예상 (화면 열) | 결과 |
+| --- | --- | --- | --- |
+| p2-negative-x | 10 x 4, GUI x -0.3 | 0..38 | 0..38 (NB-661: 왼쪽 위는 버림, 크기는 올림) |
+| p1-frac-edges A | offset 10.3, 폭 33.3 | 49..182 | 49..182 |
+| p1-frac-edges D | offset 10.9, 폭 33.2 | 51..183 | 51..183 |
+| s6-frac-left | offset 0.3, 20.5, 40.7, 61.5 | 9..48, 90..129, 170..209, 254..293 | 같음 |
+| p3-clip-right | 클립 offset 10.3, 폭 33.3 | 49..181 | 49..181 (NB-662: 클립은 위치와 크기 모두 버림) |
+| lay03-pct-xy | `25%x`, `50%y`, `25%X`, `25%` | 40 x 10, 6 x 12, 40 x 10, 40 x 5 | 같음 (NB-302) |
+| p9-priority | use_priority, 합 150 > 100 | 초록, 노랑만 | 같음 (NB-669) |
+| p10-show-hidden | 넘칠 때와 넘치지 않을 때 | 넘치면 show_when_controls_are_hidden 자식 보임, 아니면 숨김 | 같음 (NB-669) |
+| p12-orient-none | orientation none, 자식 셋 | 첫 자식만 | 같음 (NB-670) |
+| p13-size-bind | `#size_binding_x` 0.5, Y `100% - 20px` | 50 x 30 | 같음. Y 의 px 항이 사라진다 (NB-771) |
+| p14-anchored | use_anchored_offset, right_middle, 0.1 | 오른쪽에서 10 안쪽 | 같음 (NB-772) |
+
+## grid jui70-grid (2026-12-11)
+
+5건 모두 맞았다.
+
+| 사례 | 결과 | 판정 |
+| --- | --- | --- |
+| p4-grid-step | 셀 x 2, 27, 52, 77. size 없는 템플릿은 25 폭으로 이어짐 | 맞음 (NB-666) |
+| p5-grid-default | size 없는 grid 80 폭, `100%c + 10px` 도 80 | 맞음 (NB-667) |
+| p6-grid-rescale | 첫 열 x 7, 행 y 0 과 20 | 맞음. 15 문서 제안의 행 0, 10 이 아니라 NB-666 식의 0, 20 (NB-668) |
+| p7-grid-fill-dir | fill_direction vertical 인데 셋 모두 같은 행 (x 232, 272, 312) | 맞음. 템플릿 셀은 행 먼저 (NB-665) |
+| p8-grid-template-pos | 템플릿의 grid_position 무시 | 맞음 (NB-665) |
+
+## 애니메이션 jui70-anim (2026-12-11)
+
+판정할 수 있는 7건 중 6건이 맞았다. 스크린숏 한 장이라 flip_book 반복 여부는 판정하지 않았다.
+
+| 사례 | 결과 | 판정 |
+| --- | --- | --- |
+| ani26-next | looping, resettable 모두 false 인 쪽만 next 로 넘어가 사라짐 | 맞음 (ANI-26, NB-610) |
+| ani19-scale | scale_from_starting_alpha true 는 회색 (0.5), false 는 흰색 | 맞음 (ANI-19, NB-609) |
+| ani19-ignored | `activated: false`, `start_event` 둘 다 무시되어 재생되고 사라짐 | 맞음. 다만 로그에 `Unknown properties found in def[...]` 와 `- Unknown property [activated]` 경고가 나온다 (아래) |
+| ani-destroy | 형제 이름은 아무것도 지우지 않고, 부모 이름은 부모째 지움 | 맞음 (NB-606) |
+| ani-next-event | next 가 있는 애니메이션은 end_event 를 내지 않음 (빨강 보임) | 맞음 |
+| ani-next-event | next 로 넘어간 둘째 애니메이션의 end_event 로 사라져야 할 초록이 보임 | 다름. 둘째 애니메이션이 end_event 를 내지 않았거나 이벤트가 닿지 않았다 |
+| ani-easing-name | 세 상자가 같은 x, 같은 y 에 겹쳐 맨 위 청록만 보임 | 맞음. 모르는 easing 은 linear 이고, offset 애니메이션은 정적 offset 을 통째로 대체한다 (NB-602, NB-604) |
+| propagate-alpha | 바깥 true 안 false: 0.5, 둘 다 false: 1, 둘 다 true: 0.25 | NB-964 읽기와 맞음. propagate_alpha 는 자기 alpha 를 넘길지만 정하고 조상 값은 잇는다 |
+
+```
+Unknown properties found in def[fade_activated] from namespace[jui70_animdef]
+- Unknown property [activated]
+```
+
 ## 레이아웃 해결기 r2 (2026-12-11)
 
 `11-layout-solver.md` 의 실측 제안으로 만든 팩. 모두 가로 또는 세로 stack_panel, panel 안의 단색 image 다. 값은 GUI px.
