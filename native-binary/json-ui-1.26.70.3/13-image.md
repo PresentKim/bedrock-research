@@ -363,6 +363,68 @@ image의 texture를 읽을 때 정의에 `uv` 또는 `uv_size` 키가 있으면(
 
 `texture:<n>` 키를 쓰는 쪽은 팩 병합(03 문서 NB-212)이다.
 
+## NB-895 정의 JSON 의 `#item_id_aux` 다시 쓰기
+- 함수: 0x140dd6a10 (키 하나 방문), 0x140d9ca60 (정의 저장소 vtable 0x15030b950 의 +0x70 칸), 0x140d9c7d0 (JSON 재귀 방문), 0x1431b9140 (옛 숫자 ID 이름 찾기)
+- 확신도: 높음 (조건과 결과 값), 중간 (언제 불리는지는 가상 호출이라 호출하는 쪽을 찾지 못했고 실측에 기댄다)
+
+- 0x140d9ca60 은 저장소의 모든 namespace 의 모든 정의 JSON 을 0x140d9c7d0 으로 끝까지 훑으며, 객체의 키와 값마다 0x140dd6a10 을 부른다. `panel`, `image` 등 타입과 상관없이 정의 JSON 전체가 대상이다.
+- 키가 정확히 `#item_id_aux` 이고 값이 JSON 정수일 때만 일한다. 실수, 문자열이면 아무 일도 없다.
+- 같은 객체의 `#item_name` 이 길이 1 이상인 문자열이면 그 이름으로 아이템(개수 1)을 만들고 `#item_id_aux` 를 그 아이템이 내는 값(지금 숫자 ID 와 데이터 값)으로 바꾼다. 원래 값은 쓰지 않는다. 이름을 못 찾으면 0 이 된다.
+- `#item_name` 이 없거나 빈 문자열이면 값을 부호 있는 정수로 0x1010000(257 x 65536)과 비교한다. 작으면(음수 포함) 그대로 둔다.
+- 0x1010000 이상이면 위 16비트를 옛 숫자 ID 로 보고 이름 표(0x1431b9140)에서 찾는다. 없으면 그대로 둔다. 있으면 아래 16비트가 0 일 때 그 이름을, 아니면 `이름:데이터` 형식(`{}:{}`)을 같은 객체의 `#item_name` 에 쓰고, 그 이름으로 위와 같이 값을 다시 만든다.
+- 이 단계는 JSON 원문만 본다. `"#item_name": "$n"` 은 변수를 풀지 않고 `$n` 이라는 이름을 찾으므로 0 이 된다. 바인딩으로 넣는 값은 이 단계 뒤에 생기므로 바뀌지 않는다.
+- 같은 vtable 의 +0x8, +0x10 칸(0x140d98530, 0x140d9ad80)만 `_ui_defs` 읽기(0x140d98fe0)를 부른다. 다시 쓰기는 그와 다른 칸이다.
+
+## NB-896 inventory_item_renderer 의 `#item_id_aux` 풀기와 반짝임
+- 함수: 0x14a523230
+- 확신도: 높음
+
+- property bag 이 바뀌었을 때 `#item_id_aux`(JSON 정수일 때만, 아니면 -1), `#charged_item`(기본 0), `#item_custom_color`(기본 -1), `#disabled_filter_visible`(bool), `#item_pickup_time`, `#show_item_pickup`(기본 true)를 읽어 둔다.
+- 숫자 ID 는 값을 16비트 오른쪽으로 민 값(부호 유지), 데이터 값은 `값 & 0x7fff` 다. -1 이면 아이템이 없다. 숫자 ID 는 지금 월드의 아이템 레지스트리에서 찾고(0x1431b93e0), 없으면 그리지 않는다. 그래서 같은 숫자가 무엇을 그리는지는 그 월드의 숫자 ID 배정에 달려 있다.
+- 비트 15(0x8000)는 데이터 값에 들어가지 않고 반짝임 표시로 쓰인다. 값이 -1 이 아니고 이 비트가 켜져 있으면 반짝임을 켜고, 꺼져 있으면 아이템 자신의 반짝임 판정을 쓴다. 반짝임이면 그리기 방식 6, 아니면 13 이다. 이 분기는 블록과 아이템을 나누지 않는다.
+- `#charged_item` 이 0 보다 크면 위 비트(8비트 오른쪽 민 값)를 숫자 ID, 아래 8비트를 데이터 값으로 보고 장전된 아이템을 따로 만든다.
+
+## NB-897 progress_bar_renderer
+- 함수: 0x14a538bb0
+- 확신도: 높음 (키, 보이기 조건, 색 계산), 중간 (그림자 크기)
+
+모든 값은 그리기 때마다 그 컨트롤의 property bag JSON 에서 직접 읽는다. 바인딩이 쓰는 곳과 같은 객체이므로 `property_bag` 에 적은 정적 값도 똑같이 쓰인다.
+
+| 키 | 읽는 종류 | 없을 때 |
+| --- | --- | --- |
+| `is_storage_bar` | bool | false |
+| `is_durability` | bool | false |
+| `#progress_bar_visible` | bool | false |
+| `#touch_progress_bar_visible` | bool | false |
+| `#progress_bar_total_amount` | 수 | 0 |
+| `#progress_bar_current_amount` | 수 | 0 |
+| `drop_shadow` | bool | false |
+| `round_value` | bool | false |
+
+- 보이기: 기본은 `#progress_bar_visible` 이다. `is_storage_bar` 가 거짓이고 (`is_durability` 가 참이거나 입력 방식이 터치)이면 `#touch_progress_bar_visible` 을 대신 본다. 고른 키가 bool true 가 아니면 그리지 않는다. 그래서 `is_durability` 막대는 마우스 입력에서도 `#touch_progress_bar_visible` 이 있어야 보인다.
+- 비율 r 은 current / total 이고 1 을 넘으면 1 이다.
+- 바탕과 채움 색은 렌더러 객체의 값이다. `is_durability` 면 바탕을 검정(0, 0, 0)으로 두고, 채움 색을 색상 r / 3, 채도와 명도 1 의 HSV 에서 만든다. r 0 은 빨강, r 1 은 초록이고 r 0.37 은 주황(빨강 1, 초록 약 0.74), 0.9 는 초록 쪽이다.
+- `round_value` 는 채움 길이를 정수 단위로 맞춘다. `is_storage_bar` 는 채움 길이를 바탕 폭 안으로 제한하고, 가득 찼을 때 렌더러의 다른 색(플래그가 켜진 경우)을 쓴다.
+- `drop_shadow` 면 컨트롤보다 가로 세로 1 단위 큰 검정 사각형을 먼저 그리고, 바탕과 채움은 오른쪽과 아래를 1 화면 픽셀 줄여 그린다.
+
+## NB-898 actor_portrait_renderer 의 property bag
+- 함수: 0x145e7a8c0, 0x145e7a6f0 (scale, rotate, translate 세 값 읽기)
+- 확신도: 높음 (키와 종류), 중간 (각도 증가량의 단위)
+
+- `actor_id` 는 JSON 정수일 때만 64비트 정수로 읽고, 아니면 0 이다. 그 ID 의 엔티티를 지금 레벨에서 찾고, 없으면 그 그리기를 끝낸다. 식 문자열(`"(0 + $subtitle_text)"`)은 정수가 아니므로 0 이 되어 아무것도 그리지 않는다.
+- `use_live_animation` 은 bool, `skin` 은 문자열을 JSON 으로 다시 읽어 `variant`, `mark_variant` 정수를 꺼낸다.
+- `rotate_mode` 가 정확히 `auto`(대소문자 구분)이면 그리기 때마다 렌더러 객체 안의 각도에 프레임 시간에 상수를 곱한 값을 더한다. 아니면 각도를 0 으로 둔다. 각도는 렌더러 객체에 있으므로 컨트롤을 새로 만들면 처음 각도로 돌아간다.
+- property bag 은 그리기마다 다시 읽는다. 화면 코드가 그 키를 다시 써 넣으면 팩이 적은 값은 남지 않는다(NPC 화면이 그렇게 하는지는 보지 않았다).
+
+## NB-899 profile_image_renderer 의 `#profile_image_options`
+- 함수: 0x14a5376b0 (갱신), 0x1429bd6f0 (옵션 읽기), 0x1429bd0e0 (옵션 객체), 0x1429bdc10 (이전 옵션과 비교)
+- 확신도: 높음 (키), 낮음 (종류 번호의 뜻)
+
+- property bag 의 `#profile_image_options` 문자열을 jsoncpp 로 JSON 으로 읽는다. 읽기에 실패하면 옵션이 없다.
+- `type` 을 부호 없는 정수로 읽고 10 이상이면 옵션이 없다. `userId`, `url`, `profileHash` 를 문자열로 읽는다.
+- 이전 옵션과 같으면 다시 요청하지 않는다. 다를 때만 새 옵션을 저장하고 그림을 요청한다.
+- `type` 7 이 `url` 의 그림을 받는 종류라는 것은 실측이고, 종류별 요청 분기는 따라가지 않았다.
+
 ## 남은 것
 
 - textures/ui/White의 uv_size가 정말 (0, 0)으로 풀리는지와 그 원인(NB-581).
@@ -374,6 +436,11 @@ image의 texture를 읽을 때 정의에 `uv` 또는 `uv_size` 키가 있으면(
 - 렌더 컨텍스트 그리기 함수가 위치와 크기를 화면 픽셀에 맞추는 규칙(measurements.md fraction-pos는 바깥쪽으로 넓혀 칠한 것으로 보임).
 - image_cycler, label_cycler: 이 문서에서 다시 보지 않았다. image_cycler는 09 문서 NB-415의 `images` 항목과 image 속성(IMG 파서)을 함께 받는다는 것까지만 안다.
 - uv, flip_book, aseprite_flip_book 애니메이션이 uv를 바꾸는 방식.
+- NB-895 를 부르는 쪽. 저장소 vtable 의 +0x70 칸으로만 불리고 호출 지점은 가상 호출이라 찾지 못했다. 월드에 들어갈 때 한 번이라는 것은 1.26.65.1 실측이다.
+- 흑백(grayscale) PNG 가 반투명하게 그려지는 실측(ANI-34): PNG 풀기와 텍스처 형식 변환은 UI 코드 밖이라 보지 않았다.
+- 그리드 안 `next` 애니메이션 가속(ANI-18): 이번에도 원인 코드를 찾지 못했다.
+- `#armor_trim_material`(ANI-44): 0x1414e9e60 이 아이템 그리기 정보에 저장된 문자열을 그대로 이 키에 넣는 것까지 봤다. 그 문자열을 아이템 데이터에서 꺼내는 곳과 등록 표 대조 여부는 보지 않았다.
+- NPC 화면이 초상 칸의 property bag 키를 다시 쓰는지(ANI-42).
 
 ## 실측 제안
 
@@ -429,3 +496,20 @@ I-12 gradient. custom gradient_renderer 100x20, color1 [1, 0, 0, 1], color2 [0, 
 
 I-13 없는 텍스처. `textures/ui/jui_does_not_exist` image 40x40 둘: 기본, `"allow_debug_missing_texture": false`.
 - 코드(NB-578): 첫째는 대체 텍스처가 보이고 둘째는 아무것도 그리지 않는 것으로 읽힌다(확신도 낮음).
+
+NB-896, NB-897 확인용 키트(`golden-measure/cases` 형식, 마우스 입력에서 잰다):
+
+```js
+import { root, TL } from './lib/jui70.mjs';
+
+const bar = (bag, extra = {}) => ({ type: 'custom', renderer: 'progress_bar_renderer', size: [60, 4], ...TL, property_bag: { '#progress_bar_total_amount': 100, '#progress_bar_current_amount': 37, ...bag }, ...extra });
+const item = (v, extra = {}) => ({ type: 'custom', renderer: 'inventory_item_renderer', size: [16, 16], ...TL, property_bag: { '#item_id_aux': v }, ...extra });
+
+export const cases = [
+  { id: 'c-pbar-durability-vis', root: root(10, { a: bar({ '#progress_bar_visible': true, is_durability: true }), b: bar({ '#progress_bar_visible': true, '#touch_progress_bar_visible': true, is_durability: true }, { offset: [70, 0] }), c: bar({ '#progress_bar_visible': true }, { offset: [140, 0] }) }) },
+  { id: 'c-item-glint-bit', root: root(20, { a: item(65536), b: item(65536 + 32768, { offset: [30, 0] }) }) },
+];
+```
+
+- c-pbar-durability-vis, 코드(NB-897): a 는 그리지 않는다(`is_durability` 는 터치 키를 본다). b 는 검정 바탕에 주황 채움 37%. c 는 렌더러 기본 바탕과 채움 색.
+- c-item-glint-bit, 코드(NB-896): a 와 b 는 같은 숫자 ID 1 이고 데이터 값 0 이다. b 만 반짝임이 켜진다. 블록이 3D 로 그려질 때 반짝임이 보이는지가 ANI-23 의 남은 질문이다. 0x1010000 보다 작은 값이라 NB-895 다시 쓰기에 걸리지 않는다.

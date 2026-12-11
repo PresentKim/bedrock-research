@@ -122,7 +122,7 @@
 
 ## NB-890 debug 속성
 - 함수: 0x145e68c20 (읽기), 0x145e57650 (호출, 모든 컨트롤 공통 속성)
-- 확신도: 높음 (값 표), 중간 (20% 불투명도는 이 함수 밖이라 1.26.65 실측에 기댄다)
+- 확신도: 높음 (값 표, 그리기 설정은 NB-903)
 
 - 모든 컨트롤에서 `debug` 를 문자열로 읽는다(기본 빈 문자열, 문자열이 아니면 09 NB 의 `expected a string.` 경고). 빈 문자열이면 아무것도 만들지 않는다.
 - 비어 있지 않으면 길이로 나눠 비교하고 색(R, G, B)을 정한다. 대소문자를 구분하는 정확 일치다.
@@ -140,7 +140,7 @@
 | 그 밖 | | (1, 0, 0) |
 
 - `grey`, `orange`, `#ff00ff` 는 빨강이다. 일반 색 속성 파서(0x140db2140, `color` 등)는 `grey`, `orange` 를 받지만 `debug` 는 그 파서를 쓰지 않는다.
-- 색을 담은 컴포넌트를 컨트롤에 붙인다. 채우는 불투명도는 이 함수에 없다.
+- 디버그 컴포넌트를 컨트롤에 붙이고, 같은 함수 안에서 그 색으로 image 컴포넌트를 설정한다(NB-903).
 
 ## NB-891 UI 정의 로더는 버전 필드를 읽지 않는다
 - 함수: 0x140d98fe0, 0x140de6e80, 0x140dbb070 (UI 정의 로더 범위)
@@ -166,7 +166,7 @@
 
 - 이 함수는 로그 폴더의 파일 이름이 정확히 10 글자 `ContentLog` 로 시작하는지 보고, 나머지를 날짜 형식으로 풀어 content log 파일 목록에 넣는다. 설정의 로그 파일 지우기(ContentLogFileDeleteProgressHandler)와 이어진다.
 - 그래서 content log 파일 이름은 `ContentLog` 와 날짜로 이루어진다. 실제 파일 `%APPDATA%\Minecraft Bedrock\logs\ContentLog*.txt` 와 맞는다.
-- 파일 쓰기 버퍼 크기(약 4 KB), 첫 줄 전에는 파일이 없는 것, 강제 종료 때 쓰지 않은 줄이 사라지는 것은 실측(measurements.md)이고 코드로는 확인하지 못했다.
+- 파일을 만들고 쓰는 쪽은 NB-900 이다.
 
 ## NB-894 상속만 받은 배열에 대한 modifications
 - 함수: 0x140dbb070, 0x140db7e80, 0x140de1ff0 (03 NB-204)
@@ -179,12 +179,79 @@
   - `where` 를 쓰는 같은 연산은 오류 없이 아무 일도 하지 않는다(NB-884).
 - 정의가 배열을 직접 가지면 그 배열 안에서 정상으로 동작한다. 상속받을 배열이 원래 없는 정의(바탕에도 없음)에 insert 하는 것도 가리는 것이 없으므로 문제없다.
 
+## NB-900 content log 파일 만들기와 쓰기
+- 함수: 0x1411b0d10 (로그 설정, 파일 이름 바탕 만들기), 0x1425c3af0 (파일 싱크 생성), 0x1425c4c70 (한 줄 쓰기), 0x1425c5760 (싱크의 flush 칸), 0x140d3b840 (파일 열기)
+- 확신도: 높음 (이름, 늦은 열기, 줄마다 flush 없음), 중간 (약 4 KB 는 C 런타임 기본 버퍼 크기로 추론)
+
+- 로그 설정 때 `_time64` 시각을 글로 바꿔 `ContentLog` 뒤에 붙인 경로 바탕을 만든다. 싱크는 이 바탕을 `%` 를 두 번 써서 보관하고, `std::ofstream` 을 열지 않은 채로 만든다.
+- 줄을 쓸 때 싱크의 최소 수준 사용 플래그가 켜져 있고 줄 수준이 최소보다 낮으면 버린다.
+- 스트림의 파일이 아직 없으면 그때 경로를 `바탕 + "_" + 번호 + ".txt"` 로 만들어 쓰기로 연다. 번호는 열 때마다 1 을 먼저 더한 값이라 첫 파일은 `_1.txt` 다. 그래서 첫 줄이 오기 전에는 파일이 없고, 디스크의 이름은 `ContentLog2026-12-07_13-43-10_1.txt` 꼴이다.
+- 줄은 지역 시각(`%T`, 시:분:초)과 메시지를 붙여 `ostream::write` 로 쓴다. 쓰기 함수 안에 flush 호출이 없다. flush 는 싱크의 별도 가상 칸(0x1425c5760)뿐이고 그 칸을 부르는 곳은 가상 호출이라 찾지 못했다.
+- 그래서 쓴 줄은 스트림 버퍼에 남았다가 버퍼가 찰 때 파일로 간다. MSVC `filebuf` 는 C 런타임 `FILE` 의 버퍼를 쓰고 그 기본 크기가 4096 바이트이므로 실측의 약 4 KB 단위 기록과 맞는다. 강제 종료하면 버퍼에 남은 줄은 사라진다.
+
+## NB-901 `button.reload_ui_definitions`
+- 함수: 0x1413c7da0 (입력 단추 이름 등록), 0x140f1ea00 (단추 처리기 등록), 0x141412e00 (처리기 본문), 0x1420df2a0 (다시 읽기 동작)
+- 확신도: 높음 (등록과 호출 순서), 낮음 (무엇을 다시 읽는지)
+
+- 0x1413c7da0 은 설정 화면이 아니라 입력 단추 이름 표를 등록하는 함수다(`button.screenshot`, `button.new_ui_debug`, `button.pick_debug_object` 등과 같은 곳). `button.reload_ui_definitions` 에 처리기 객체(vtable 0x150333090)를 단다.
+- 처리기는 0x1420df2a0 을 부른다. 이 함수는 클라이언트 객체의 가상 칸 +0x1c8 이 돌려주는 객체에서 칸 +0x60 을 인자 없이 부르고, 같은 객체의 칸 +0x68 이 돌려주는 공유 객체의 칸 +0x28 을 부른 뒤, 다른 객체의 트리 맵 하나를 비운다.
+- 이 실행 파일에는 RTTI 이름이 없어 그 객체의 종류를 정하지 못했다. UI 정의 저장소(vtable 0x15030b950)의 +0x60 칸은 함수 객체를 받는 정의 방문 함수(0x140d9b1b0)라 인자 없는 이 호출과 맞지 않는다. `_ui_defs` 를 읽는 함수(0x140d98fe0)를 부르는 곳은 저장소의 +0x8, +0x10 칸 두 곳뿐이다.
+- `#item_id_aux` 다시 쓰기(13 NB-895)는 저장소의 다른 칸(+0x70)이다. 월드 안 UI 리로드 뒤 다시 쓰기가 일어나지 않았다는 1.26.65.1 실측은 이 분리와 어긋나지 않지만, 리로드가 +0x8 이나 +0x10 을 부르는지는 확인하지 못했다.
+
+## NB-902 팩별 오류 기록과 월드 입장 메시지
+- 함수: 0x140de85a0, 0x140de9910 (오류 콜백), 0x140de86b0 (팩별 기록 찾기), 0x14765e8e0 (입장 메시지), 0x142eb7320 (오류 있음 판정)
+- 확신도: 높음 (각 함수의 동작), 낮음 (UI 팩 오류가 입장 메시지 판정에 들어가는지)
+
+- 두 콜백은 오류 객체의 팩 정보(+0x28 부터)로 팩별 기록을 찾거나 만들고, 팩 정보를 기록에 복사한 뒤 오류 객체를 기록의 목록에 붙인다. 0x140de85a0 은 +0x98 목록, 0x140de9910 은 다른 목록에 붙인다. content log 로 가는 호출은 없다.
+- `%multiplayer.packErrors`(바닐라 `en_US.lang`: `At least one of your resource or behavior packs failed to load.`)와 `.realms` 판은 `multiplayer.player.joined` 와 같은 함수 0x14765e8e0 에서 채팅 메시지로 만든다. 조건 하나는 0x142eb7320 이 팩별 기록 가운데 오류 목록(+0x78, +0x80)이 비어 있지 않은 것을 찾는 것이다.
+- 콜백이 붙이는 목록의 오프셋(+0x98)과 판정이 보는 오프셋(+0x78)이 같은 구조의 같은 목록인지 맞추지 못했다. 그래서 `modifications` 오류가 이 메시지를 띄우는지는 정하지 못했다.
+
+## NB-903 `debug` 그리기 설정
+- 함수: 0x145e68c20, 0x145e1e980 (image 컴포넌트 생성), 0x145e22a30 (texture 설정)
+- 확신도: 높음 (값), 중간 (+0x60 을 컨트롤 alpha 로 본 것)
+
+`debug` 값이 비어 있지 않으면 NB-890 의 색을 정한 뒤 같은 함수가 다음을 한다.
+
+- 컨트롤에 image 컴포넌트가 없으면 새로 만들고, 있으면 그 컴포넌트를 그대로 쓴다.
+- texture 를 `textures/ui/White` 로, uv 를 (0, 0), uv_size 를 (1, 1), color 를 (R, G, B, 1) 로, nineslice_size 를 네 방향 모두 1 로 두고 nineslice 비트(13 NB-560 의 +0x1e0 비트 1)를 켠다.
+- 컨트롤의 +0x60 값을 0.2 로 쓴다. 이것이 20% 불투명도다.
+- 그래서 image 컨트롤에 `debug` 를 주면 원래 texture 와 color 가 디버그 값으로 바뀐다. `debug` 를 읽은 뒤에 `alpha` 나 image 속성을 읽는 순서인지에 따라 결과가 달라질 수 있는데, 그 순서는 확인하지 않았다.
+
 ## 남은 것
 
-- 사본 처리 뒤 오류 콜백(0x140de85a0, 0x140de9910)이 넣는 팩별 기록이 팩 오류 화면, content log 의 다른 영역, 파일 중 어디에 보이는지.
-- 코드 1(invalidChildNames) 검사를 건너뛰는 팩 플래그의 뜻과, 중복 이름 판정의 범위(0x140dbaba0).
-- 같은 플래그가 켜진 사본은 최상위 멤버 병합 반복을 처음부터 끝내는 것으로 읽힌다(0x140dbb070 의 멤버 반복 조건). 어떤 팩이 해당하는지 모른다.
-- content log 파일을 만들고 쓰는 함수와 버퍼 크기. 실측의 약 4 KB 단위 기록을 코드로 확인하지 못했다.
-- 설정 화면 구성 함수 0x1413c7da0 에 `button.reload_ui_definitions` 단추가 있다. 누를 때 무엇을 다시 읽는지(모든 `ui/` 파일 결합과 정의 저장소를 처음부터 다시 하는지)는 따라가지 못했다.
-- 20% 불투명도로 채우는 `debug` 그리기 코드.
-- NB-880 의 깊이 키 정렬 방향은 트리 삽입 비교로만 읽었다. 경로 키와 최상위 정의가 같은 배열을 함께 고치는 구성으로 실측하면 확인된다.
+- 팩별 오류 기록이 입장 메시지 말고 팩 설정 화면 등 다른 곳에도 보이는지, 그리고 NB-902 의 두 오프셋 관계.
+- 코드 1(invalidChildNames) 검사를 건너뛰는 조건은 사본 처리 중 팩 객체의 +0x248 바이트 비트 0 이다(다른 포인터가 있을 때만). 그 비트의 뜻과 어떤 팩이 해당하는지, 중복 이름 판정의 범위(0x140dbaba0)는 모른다.
+- 같은 플래그가 켜진 사본은 최상위 멤버 병합 반복을 처음부터 끝내는 것으로 읽힌다(0x140dbb070 의 멤버 반복 조건).
+- `button.reload_ui_definitions` 가 다시 읽는 대상(NB-901). 가상 칸 +0x1c8 의 객체 종류를 정해야 한다.
+- content log 싱크의 flush 칸을 부르는 곳과 시점(NB-900).
+- `debug` 와 `alpha` 를 함께 준 컨트롤에서 어느 쪽이 이기는지, 라벨 컨트롤의 글자도 0.2 로 그려지는지(NB-903).
+- NB-880 의 깊이 키 정렬 방향은 트리 삽입 비교로만 읽었다. 아래 실측 c-nb880-depth 로 확인한다.
+
+## 실측 제안
+
+`golden-measure/cases` 키트 형식이다.
+
+```js
+import { box, lbl, panel, root } from './lib/jui70.mjs';
+
+export const extraFiles = {
+  'ui/perf_turtle.json': {
+    namespace: 'perf_turtle',
+    perf_turtle_panel: { modifications: [{ array_name: 'controls', operation: 'insert_back', value: [{ jui70_shallow: box('g', [40, 8]) }] }] },
+    'perf_turtle_panel/stack_panel': { modifications: [{ array_name: 'controls', operation: 'insert_front', value: [{ jui70_deep: box('r', [40, 8]) }] }] },
+  },
+  'ui/_global_variables.json': { '$test_infrastructure_disabled': false, '$jui70_gv_loaded': true },
+};
+
+export const cases = [
+  { id: 'c-debug-fill', root: root(20, { p: panel([60, 20], [], { debug: 'green' }), i: box('r', [40, 20], { debug: 'blue', offset: [70, 0] }), l: lbl('debug', { debug: 'white', size: [60, 10], offset: [120, 0] }) }) },
+  { id: 'c-debug-alpha', root: root(20, { a: box('r', [40, 20], { debug: 'green', alpha: 1 }) }) },
+  { id: 'c-nb880-depth', root: root(80, { 'm@perf_turtle.perf_turtle_panel': { ignored: false, bindings: [], size: [220, 80], max_size: [220, 80] } }) },
+  { id: 'c-file29-globals', root: root(10, { a: box('g', [20, 8], { ignored: '$test_infrastructure_disabled' }), b: box('b', [20, 8], { ignored: '(not $jui70_gv_loaded)', offset: [30, 0] }) }) },
+];
+```
+
+- c-debug-fill, 코드(NB-903): p 는 초록 20%, i 는 빨강 대신 파랑 20%(texture 와 color 가 바뀜), l 은 흰색 20% 바탕. l 의 글자가 같이 흐려지는지 본다.
+- c-debug-alpha: 초록이 0.2 로 흐리면 `debug` 가 `alpha` 뒤에 적용되고, 진하면 `alpha` 가 뒤에 적용된다. jsoncpp 는 키를 사전순으로 두므로 JSON 에 적는 순서는 결과에 영향이 없다.
+- c-nb880-depth, 코드(NB-880): 깊은 경로 키 연산이 먼저 적용되므로 `stack_panel` 안의 빨강과 `perf_turtle_panel` 의 초록이 둘 다 보인다. 얕은 연산이 먼저면 바깥 배열을 다시 만든 뒤라 빨강 쪽 연산이 옛 노드에 적용되어 빨강이 사라질 것으로 본다.
+- c-file29-globals, 코드(16 NB-904)와 1.26.65 실측: b 가 보이면 팩 전역 변수 파일이 읽힌 것이다. a 가 숨으면 엔진 값(true)이 이기고, 보이면 팩 값이 이긴다. 팩 값이 이기면 바닐라 `perf_turtle` 패널의 `ignored` 도 함께 풀린다.
