@@ -105,7 +105,7 @@ Unknown properties found in def[fade_activated] from namespace[jui70_animdef]
 | nb931-width3 | `A`, size [3, 10] | 그리지 않음 (폭 < 공백 4) | 그리지 않음 | 맞음 (NB-931) |
 | nb931-height7 | `A`, size [20, 7] | 그리지 않음 (높이 < 8) | 그리지 않음 | 맞음 |
 | nb931-height8 | `A`, size [20, 8] | 보임 | 보임 | 맞음 |
-| nb934-ellipsis-4 | `AAAA AAAA`, size [30, 10] | `AAA...` | `AAAA...` | 다름. 둘째 줄이 넘쳐 줄임표가 붙었지만, 첫 줄 끝 글자를 지우지 않았다 (24 + 6 = 30 이 들어간다) |
+| nb934-ellipsis-4 | `AAAA AAAA`, size [30, 10] | `AAA...` | `AAAA...` | 처음 예상과 다름, 다시 읽어 설명함. 처음 지우는 바이트는 줄 끝 `\n` 이고, 글자는 `...` 가 폭을 넘을 때만 지운다. 24 + 6 = 30 이 들어가 글자를 지우지 않는다 (NB-934) |
 | nb934-ellipsis-5 | `AAAAA AAAAA`, size [30, 10] | `AAAA...` | `AAAA...` | 맞음 (NB-934) |
 | nb935-alias-missing | font_type `NoSuchFont` | 기본 글꼴 24 x 10 | 기본 글꼴 `AAAA` | 맞음 (NB-935) |
 | nb935-minecraftseven | font_type `MinecraftSeven` | 기본 글꼴로 그림 | 기본 글꼴 `AAAA` | 맞음. 예전 실측(TXT-03)의 "아무것도 그리지 않음"은 1.26.70.3 에서 나오지 않았다 |
