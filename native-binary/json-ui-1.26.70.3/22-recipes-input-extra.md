@@ -217,6 +217,7 @@
 - 0x145ec7560 은 UI 쪽 엔티티 렌더 함수로, 엔티티 종류 0x13f 일 때 이 쿼리를 직접 계산해 결과를 자기 +0xf8 바이트에 둔다.
 - 그래서 렌더 컨트롤러 조건이나 지오메트리 선택에 `query.is_in_ui` 를 쓰면 월드에서는 0, UI 렌더러가 그 엔티티를 그리는 동안에는 1 이다. 비트는 그리기 한 번이 끝나면 꺼지므로 같은 엔티티의 월드 그리기에는 남지 않는다.
 - `query.camera_rotation` 은 같은 등록 함수에 있고, 인자가 하나가 아니면 0x140f66a60 이 `query.camera_rotation requires a single argument ...` 를 쓴다. HUD 렌더러 안에서 이 값이 무엇이 되는지는 읽지 않았다.
+- 실측(jui70-kc3-6): 플레이어 엔티티에 `query.is_in_ui` 조건 컨트롤러(자홍 상자)와 `!query.is_in_ui && !variable.is_first_person` 조건 컨트롤러(시안 상자)를 더하자 일시 정지 화면의 `paper_doll_renderer` 인형 위에 시안 상자가 그려졌다. 그래서 `paper_doll_renderer` 는 엔티티 render controller 를 돌리지만 비트 0x5a 를 켜는 일곱 함수 가운데 하나가 아니다. `live_player_renderer` 는 재지 않았다.
 
 ## NB-453 채팅 줄 글은 요청 JSON 의 `#text` 로 가고, `#chat_text` 이름은 실행 파일에 없다
 - 함수: 0x14677c550 (채팅 줄 요청), 0x1477077b0 (요청 JSON 채우기), 0x14646f2d0 (이름으로 팩토리 찾기, NB-762), 0x145ea76e0 (FactoryComponent::create, NB-761)
@@ -250,7 +251,7 @@
 - NB-955 터치 입력이 화면 스택 순회를 쓰는지. 모바일에서 `always_accepts_input` HUD 버튼이 터치되지 않은 실측(INP-16)은 설명하지 못했다.
 - INP-46: 버리기 버튼이나 그 조상의 `#visible` 이 바인딩으로 정해질 때 창 전체 `#hover_text` 가 비는 것과, 버리기마다 창이 약 120 ms 그려지지 않는 것. 버리기 동작(NB-951)은 요청 뒤 컨트롤러의 기록 칸(+0x1208 등)을 비울 뿐이고, 화면을 숨기거나 칸 이름을 지우는 코드는 찾지 못했다.
 - NB-959 `pack://` 요청을 푸는 함수와, 그 길이 신뢰하지 않는 서버 팩을 쓰는지(ALT-12 실측).
-- NB-452 비트 0x5a 를 켜는 0x1479f70e0 의 정체, 그리고 `live_player_renderer`, `paper_doll_renderer` 가 위 함수 가운데 어느 것인지. HUD 렌더러 안의 `query.camera_rotation` 값.
+- NB-452 비트 0x5a 를 켜는 0x1479f70e0 의 정체, 그리고 `live_player_renderer` 가 위 함수 가운데 어느 것인지(`paper_doll_renderer` 는 실측으로 아님). HUD 렌더러 안의 `query.camera_rotation` 값.
 - NB-453 요청의 `#text` 가 만든 채팅 항목에 닿는 길과, 1.26.70.3 바닐라 `chat_label` 이 무엇을 바인딩하는지. 바인딩 값이 속성 묶음에 없을 때 view 식이 `#visible` 을 쓰는지.
 - PAT-01, PAT-14 의 서버 폼 부분과 PAT-13 의 hover 겹침은 HUD kit 로 잴 수 없다(서버 폼 요청이 없고, HUD 는 입력을 받지 않는다).
 

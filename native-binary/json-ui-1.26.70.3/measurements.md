@@ -173,7 +173,7 @@ kit 은 `golden-measure/cases/kc-1.mjs` .. `kc-8.mjs`, 사례별 예상은 같�
 
 ## 파일, modifications, 서버 폼, HUD 채널 jui70-kc3 (2026-12-12)
 
-kit 은 `golden-measure/cases/kc3-1.mjs` .. `kc3-5.mjs`, 사례별 예상은 같은 이름의 `.expect.md`, 단계는 `.steps.mjs` 다. kc3-2, kc3-3 은 행동 팩(`@minecraft/server` 2.0.0, `@minecraft/server-ui` 2.0.0)이 `/scriptevent` 로 폼, 파티클, 타이틀을 띄운다. kc3-4 는 행동 팩 대화 파일과 `/summon npc`, `/dialogue open` 을 쓰고 끝에 `/kill @e[type=npc]` 로 NPC 를 지운다. 네 kit 모두 첫 실행에 재었고 창은 1920 x 1057 (GUI 480 x 265) 이었다. 24건 가운데 20건이 맞고, 2건은 예상과 달랐으나 코드로 설명되어 규칙을 고쳤으며(FILE-51, MOD-18), 1건은 예상과 다르고 코드로 설명하지 못했고(HOST-36), 1건은 판정하지 못했다(ALT-17). kc3-5 는 kc3-4 의 DBG-16 과 ALT-17 을 다시 잰 것으로, 건수에는 넣지 않았다.
+kit 은 `golden-measure/cases/kc3-1.mjs` .. `kc3-6.mjs`, 사례별 예상은 같은 이름의 `.expect.md`, 단계는 `.steps.mjs` 다. kc3-2, kc3-3 은 행동 팩(`@minecraft/server` 2.0.0, `@minecraft/server-ui` 2.0.0)이 `/scriptevent` 로 폼, 파티클, 타이틀을 띄운다. kc3-4 는 행동 팩 대화 파일과 `/summon npc`, `/dialogue open` 을 쓰고 끝에 `/kill @e[type=npc]` 로 NPC 를 지운다. 네 kit 모두 첫 실행에 재었고 창은 1920 x 1057 (GUI 480 x 265) 이었다. 24건 가운데 20건이 맞고, 2건은 예상과 달랐으나 코드로 설명되어 규칙을 고쳤으며(FILE-51, MOD-18), 1건은 예상과 다르고 코드로 설명하지 못했고(HOST-36), 1건은 kc3-4 에서 판정하지 못했다(ALT-17). kc3-5, kc3-6 은 kc3-4 의 DBG-16 과 ALT-17 을 다시 잰 것으로, 건수에는 넣지 않았다. ALT-17 은 kc3-6 에서 예상과 다르게 판정되었다(일시 정지 인형에서 `query.is_in_ui` 는 0).
 
 | 사례 | 코드 예상 (NB) | 결과 | 판정 |
 | --- | --- | --- | --- |
@@ -201,6 +201,8 @@ kit 은 `golden-measure/cases/kc3-1.mjs` .. `kc3-5.mjs`, 사례별 예상은 같
 | kc3-4 paper doll (ALT-17) | `query.is_in_ui` 조건 render controller 는 UI 인형에서만 그려짐 (NB-452) | 일시 정지 인형도, 3인칭 월드 플레이어도 자홍 아님. 덮어쓴 `player.entity.json`(기본 `vanilla` 팩에서 꺼낸 파일)이 쓰여 `vanilla_1.26.70` 컨트롤러가 찾는 변수가 없다는 persona Molang 오류가 많이 남음 | 판정 못 함. 조건 없는 대조 render controller 가 없어 조건과 그리기 경로를 가르지 못함 |
 | kc3-5 oreui (DBG-16 다시 재기) | 같음 (NB-938) | `ore_eval`: `NO_MARKER`, body 요소 6개, script `/hbui/gameplay-5841fbbe876fcf39a680.js`, 배경 비어 있음 | 맞음. 열린 문서는 설치본 바닐라 문서 |
 | kc3-5 paper doll (ALT-17 다시 재기) | `vanilla_1.26.70` 판 `player.entity.json` 에 자홍 `query.is_in_ui`, 대조 시안 `!query.is_in_ui && !variable.is_first_person` (NB-452) | 3인칭 월드 플레이어가 시안이 아님(대조 실패), 일시 정지 인형도 칠해지지 않음. 이 실행 시각 이후 content log 에 Molang 오류도 render controller 오류도 없음 | 판정 못 함. 같은 지오메트리에 overlay 만 다른 컨트롤러는 월드에서도 보이지 않았다. 별도 지오메트리가 필요 |
+| kc3-6 world (ALT-17 대조) | 머리 위 상자 지오메트리를 그리는 컨트롤러 둘: 자홍 텍스처 `query.is_in_ui`, 시안 텍스처 `!query.is_in_ui && !variable.is_first_person`. 월드 3인칭은 시안, 1인칭은 상자 없음 (NB-452) | 3인칭 뒤, 앞 모두 머리 위 시안 상자, 1인칭은 상자 없음, 자홍 없음 | 맞음. 대조가 동작함 |
+| kc3-6 pause doll (ALT-17) | 일시 정지 인형(`paper_doll_renderer`) 머리 위에 자홍 상자 (NB-452) | 인형 머리 위에 시안 상자, 자홍 없음. 이 실행 시각 이후 content log 의 `[Json]` 오류 두 줄은 HUD 화면 것이고 Molang 이나 render controller 오류는 없음 | 예상과 다름. 인형은 엔티티 render controller 를 돌리지만 `query.is_in_ui` 는 0 이다. NB-452 가 비트를 켜는 함수와 렌더러의 짝을 정하지 못한 부분이라 코드와 어긋나지는 않는다. ALT-17 과 NB-452 를 고침. `live_player_renderer`(인벤토리) 는 재지 않음 |
 | kc3-4 npc dialogtext (HOST-21) | `#dialogtext` 로 내 패널만 보임, `scene_tag` 와 `text` 가 달라도 됨 (NB-851) | `kc3_plain` 은 바닐라만, `kc3_scene` (글 `KC3DLG main`) 은 내 자홍 패널. 운영자라 교사 화면이 열렸고 그 위에 내 패널 | 맞음 |
 | kc3-4 npc buttons (HOST-22) | 버튼 이름으로 모양, 누르면 `button.student_button` 으로 명령 실행 (NB-851) | 셀 순서 TabB 시안, TabA 노랑(파일 순서), `kc3_pressB` 클릭 뒤 화면 닫힘, 채팅 `kc3btn B`. 정리 뒤 `NPC 사망` | 맞음 |
 
