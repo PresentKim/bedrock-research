@@ -96,6 +96,23 @@ Unknown properties found in def[fade_activated] from namespace[jui70_animdef]
 - Unknown property [activated]
 ```
 
+## 빈 곳 규칙 확인 jui70-k2 (2026-12-12)
+
+노트 15, 16, 18, 20 의 실측 제안을 한 kit 로 모았다. 10건 중 7건이 코드 예상과 맞았다.
+
+| 사례 | 코드 예상 | 결과 | 판정 |
+| --- | --- | --- | --- |
+| lay51-cycle | `unsolvable` 줄, c1 과 c2 가 풀리지 않음 | `JSON UI unsolvable layout rule set for controls: 'row', 'c1', 'c2'`, c1 과 c2 폭 0 | 맞음 (NB-949) |
+| lay51-panel | 두 열 높이 10, panel 높이 10 | 같음 | 맞음 |
+| lay54-empty | 자식 없는 `100%c + 8px` panel 높이 8 | ui_tree 에서 `unpositioned` | 다름 |
+| lay54-two | 높이 28 | 28 | 맞음 |
+| t-dhash | `##abc` 는 빈 글, bag 의 `##abc` 는 `ok`, `§r#abc` 는 `#abc` | `##abc`, `##abc`, `#abc` | 다름. `##` 로 시작하는 글은 bag 키로 읽히지 않고 그대로 그려졌다 |
+| c-colidx-image | 초록 둘 다 보임, `ci_out` 만 경고 | 초록 둘 다 보임. 경고 줄은 콘텐츠 로그에 없음. `ci_pan` 은 `unpositioned` | 반쯤 맞음. 경고 줄이 없다 |
+| c-bag-plain | bag 의 size, offset, alpha 무시 | 20 x 8, (0, 0), 불투명 | 맞음 (NB-915) |
+| c-bag-target-names | 같음 | 같음 | 맞음 |
+| c-bag-view-alpha | alpha 0.2 | 하늘색 위 (140, 213, 213), 0.2 섞임과 같다 | 맞음 |
+| c-static-slider | 화면이 열리고 assert 없음 | 초록이 보이고 assert 줄 없음 | 맞음 (NB-916) |
+
 ## lang 키 글의 번역 jui70-t3d (2026-12-11)
 
 `12-text.md` 의 kit T3d. 게임 언어는 바꾸지 않고 한국어(ko_KR)로 쟀다. ko_KR 에서 `gui.done` 은 `완료` 다. 4건 모두 코드 예상과 맞았다.
