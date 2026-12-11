@@ -11,7 +11,9 @@
 
 ## 레이아웃, 바인딩, 식, 컬렉션 jui70-ka (2026-12-12)
 
-kit 은 `golden-measure/cases/ka-1.mjs` .. `ka-6.mjs`, 사례별 예상은 같은 이름의 `.expect.md` 다. ka-6 의 단계는 `ka-6.steps.mjs` 다. 판정한 39건 가운데 37건이 코드 예상과 맞았다. 1건(bnd26)은 kit 예상이 틀렸고 결과는 규칙 BND-26 과 같다. 1건(lay20)은 코드 예상대로 나와 규칙 LAY-20 을 고쳤다. lay34 는 예상보다 경고가 많았고 코드로 설명된다. kit 잘못은 없다. ka-5 (8건)는 세 번씩 두 차례 돌렸으나 월드에 들어가지 못해 결과가 없다. extraFiles 의 형식은 월드에 들어간 ka-6 과 같아서, 원인은 사례 내용으로 보고 `ka-5a.mjs` .. `ka-5d.mjs` 로 나눠 다시 잰다.
+kit 은 `golden-measure/cases/ka-1.mjs` .. `ka-6.mjs`, 사례별 예상은 같은 이름의 `.expect.md` 다. ka-6 의 단계는 `ka-6.steps.mjs` 다. 판정한 39건 가운데 37건이 코드 예상과 맞았다. 1건(bnd26)은 kit 예상이 틀렸고 결과는 규칙 BND-26 과 같다. 1건(lay20)은 코드 예상대로 나와 규칙 LAY-20 을 고쳤다. lay34 는 예상보다 경고가 많았고 코드로 설명된다.
+
+ka-5 (8건)는 월드에 들어가지 못해 `ka-5a.mjs` .. `ka-5d.mjs` 로 나눠 다시 쟀다. a, b, c 는 월드에 들어갔고(창 1920x1057, GUI 480x265), d (`lay32-vertical` 하나)만 매번 월드 진입 중 게임이 끝나 Ore UI 플레이 화면으로 돌아왔다. Windows 응용 프로그램 이벤트 로그에 Minecraft.Windows.exe 1.26.70.3 의 예외 0xc0000094 (정수 0 나누기), 오프셋 0xe72a4a 가 ka-5 실행마다 남았다(7 회). 그 위치는 셀 위치 항의 vertical 분기 `idiv` 다(15 문서 NB-665). col28 은 split 때 길이 소스 `ka5len` 이 다른 사례(col30)에 남아 이름을 찾지 못했다. kit 잘못이라 col28 에 자기 bag `ka5len28` 을 주고 `ka-5b.mjs` 를 다시 잰다. ka-5 의 7건 가운데 col28 을 뺀 6건이 맞았고, col42 의 문자열 `factory_variables` 경고 1줄은 예상에 없었다.
 
 | 사례 | 코드 예상 (NB) | 결과 | 판정 |
 | --- | --- | --- | --- |
@@ -54,6 +56,14 @@ kit 은 `golden-measure/cases/ka-1.mjs` .. `ka-6.mjs`, 사례별 예상은 같�
 | ka6 col25-actionbar | 팩토리 셀 이름은 요청 이름, 붙는 곳은 팩토리 꼴에 따름 (COL-25, 43, 45, NB-05, 06, 13, 760, 761) | 둘 다 `hud_actionbar_text`, 타입 팩토리 셀은 부모 ka6w25, 객체 꼴 셀은 ka6f45 아래. AB1 다음 AB2 | 맞음 |
 | ka6 col16-chat | `max_children_size`, 앞에 넣기 (COL-16, 17, NB-761, 762) | max 3 에서 3칸, mk 빠짐. `"Front"` 은 mk 먼저, `"front"` 은 셀이 mk 앞. 앞에 넣은 셀은 모두 x 928 px 로 stack 위치를 다시 계산하지 않음 | 맞음 |
 | ka6 lay15-sizebind | 크기 바인딩이 바뀌면 다시 레이아웃 (LAY-15, NB-314, 335) | s0, s1 폭 10, s2 폭 60 | 맞음 |
+| ka5a col06-slots | 고정 인덱스, 없으면 -1, `ignoreCollectionItem` 이면 0 과 모르는 속성 경고 (COL-06, 44, NB-766, 767, 768, 906) | R2, R-1, R0. r2 에 `Unknown property [collection_index]` 1건 | 맞음 |
+| ka5a col32-expr-index | `collection_index` 식은 `$` 와 상수식을 풀고 정수만 저장 (COL-32, NB-720, 737, 906, 940) | R21, R-1, R7 | 맞음 |
+| ka5a col33-grid-index | grid 칸 번호가 `#collection_index`, 클립 홀더에는 아랫줄만 (COL-33, NB-733, 767, 768) | n1 n2 n3 n4, 아래는 n3 n4 만 보임 (2 x 2 grid 가 y 56 px 에서 시작) | 맞음 |
+| ka5a col30-sizes | `#collection_number_size`, `#grid_number_size` 를 씀, `#collection_total_items` 는 없음 (COL-30, NB-764, 769) | 셀 2, R2. 셀 3, R3. total_items 줄은 빈 글(폭 0) | 맞음. 예상한 `R` 도 나오지 않아 `#t` 가 쓰이지 않은 것으로 보인다(코드 확인 안 함) |
+| ka5b col28-name-vs-ids | `control_name` 이 있으면 `control_ids` 를 보지 않음 (COL-28, NB-760, 761, 764) | 세 호스트 모두 셀 0. `JSON UI control name could not be resolved: 'ka5len'` 3줄. ka5f28a 에 `Unknown property [control_ids]` | kit 잘못(길이 소스가 다른 사례에 있음). 고쳐서 다시 잼 |
+| ka5b lay25-grid | `grid_dimension_binding`, horizontal rescaling (LAY-25, NB-320, 322, 323, 668) | 셀 3, R3. 셀 5 (3 열 2 행), R5 | 맞음 |
+| ka5c col42-factory-logs | 빈 이름, 문자열이 아닌 항목, 모르는 type 은 로그, 나머지는 조용함 (COL-08, 41, 42, 45, LAY-02, NB-401, 760) | 빈 이름 오류, `[1]` 항목 오류, `scroll_box` type 오류와 그 컨트롤의 `anchor_from`, `anchor_to`, `size` 모르는 속성 경고. `type: factory` 직접, `factory` 문자열은 로그 없음. 문자열 `"$ka5fv"` 는 `Expected variable not found in ancestor tree: '$ka5fv'` 경고 | 맞음. 문자열 `factory_variables` 의 경고는 예상에 없었고 규칙 COL-41 에 적음 |
+| ka5d lay32-vertical | 크래시 없음, 셀 5 (LAY-32, NB-668) | 세 번 모두 월드 진입 중 프로세스 종료, 예외 0xc0000094 at +0xe72a4a, 콘텐츠 로그 없음 | 예상 틀림. NB-665 vertical 분기의 열 수에 하한이 없어 0 나누기. 규칙 LAY-32 고침 |
 
 ## 입력, 텍스트, 이미지 jui70-kb (2026-12-12)
 
