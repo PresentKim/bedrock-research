@@ -203,6 +203,32 @@ kit 은 `golden-measure/cases/kd-1.mjs` .. `kd-4.mjs`, 사례별 예상은 같�
 | kd-dbg34-type | label `text` 12 는 `expected a string.`, `property_bag []` 는 `expected an object.` | 둘 다 나옴, 라벨 폭 0 | 맞음 |
 | kd-dbg34-silent | `clips_children "true"` 는 경고 없이 기본값 거짓 | 문자열 쪽 40 폭(자르지 않음), bool 쪽 20 폭, 로그 없음 | 맞음 |
 
+## 레이아웃 해석, 폼, 팩토리 jui70-ka3 (2026-12-12)
+
+kit 은 `golden-measure/cases/ka3-1.mjs` .. `ka3-3.mjs`, 사례별 예상은 같은 이름의 `.expect.md` 다. GUI 480x265, 클라이언트 1920x1057 (배율 4). 19건 가운데 15건이 맞고, 3건은 일부만 판정했고, 1건은 예상과 달랐다. ka3-1 은 같은 UI 로그 7줄이 로드마다(두 번) 나왔고, ka3-2 와 ka3-3 은 unsolvable 줄이 로드마다 1줄씩이었다.
+
+| 사례 | 코드 예상 (NB) | 결과 | 판정 |
+| --- | --- | --- | --- |
+| ka3-lay27-nineslice | `keep_ratio` 기본값이어도 nineslice 가 늘려 그리고, 배너와 progress bar 모두 1 GUI 테두리 (NB-563, 566, 572) | 세 판 모두 40x20 에 얇은 테두리, 안은 흰색 | 맞음 |
+| ka3-lay28-tiled | `tiled: true` 만 9 px 간격 반복, false 와 숫자 1 은 한 장 늘림 (NB-570) | true 는 하트 줄 반복, false 와 1 은 20x20 하트 한 장 | 맞음 |
+| ka3-lay77-cull | 클립 밖으로 민 부모는 안 그려지고 클립 안 자식은 그려짐, 부모가 `clips_children` 이면 자식도 없음 (NB-965, 967) | 왼쪽 초록만 보임, 빨강 없음. 오른쪽 아무것도 없음 | 맞음 |
+| ka3-lay81-scalar | `size` 20, `"50%"` 스칼라는 default(40x6), `[null,4]` 40, `"100PX"` 100, `"50%s"` 20 (NB-301, 302) | 40x6, 40x6, 40x4, 100x4, 20x4, 로그 없음 | 맞음 |
+| ka3-lay82-dangling | 토큰 나누기가 공백 토큰을 내고 `+` 는 숫자 대기를 끄지 않음. a `"10px 20"` 10, b `"10 px"` 10, c `"50% + 10"` 20, d `"10px "` 10, e `"50%+10px"` 30, 경고는 a, c, d (NB-303) | 10, 10, 20, 10, 30. `Dangling number` 3줄이 ka3d_a, ka3d_c, ka3d_d 경로로 | 맞음. 옛 LAY-82 글(`"50% + 10"` 은 경고 없음)과 다르다. LAY-82 를 고쳤다 |
+| ka3-lay84-boolstr | `inherit_max_sibling_width "true"` 는 거짓이라 10 폭, bool 은 30 (NB-313) | 10, 30, 로그 없음 | 맞음 |
+| ka3-lay87-invisible | `#ka3c2_invisible` 은 자식 bag, `#ka3sp_first_hidden_child_index` 는 스택 bag 에 씀. 라벨 `true`, `1`, `-` (NB-669) | s0 스택 40 폭에 `#ka3c2` 숨음. 세 라벨은 빈 글, 빈 글, `-`. s1 스택 80 폭에 `#ka3c2` 보임, 라벨 그대로 | 일부. 두 키가 써지고 `#` 이름이면 바인딩으로 읽힌다(bag 기본값 `-` 가 빈 글로 바뀜). bool 과 int 가 라벨 글로 빈 글이 되어 값과 다시 보인 뒤의 값은 판정하지 못했다 |
+| ka3-exp58-hash | 따옴표 없는 `#` 1줄, 닫히지 않은 문자열 1줄, `('a' + '#')` 는 `a#` (NB-236, 237) | 같음. 닫히지 않은 문자열 뒤에 `Invalid expression.`, `Must define a source property name in the binding!` 이 이어짐 | 맞음 |
+| ka3-bnd43-prefix | prefix `p` 의 `collection_details` 는 `#p_collection_name`, `#p_collection_index` 를 씀, prefix 없이 `#collection_index` 를 읽는 칸은 빈 값 (NB-146, 768) | 위 grid `ka3g0 ka3g1 ka3g2`, 아래 grid `-` 셋 | 맞음 |
+| ka3-lay79-scroll | `jump_to_bottom_on_update` 켠 쪽은 끝, 끈 쪽은 위. `#scrolled_to_end` 는 true, false (NB-779) | 켠 쪽 ka3j4 아래 끝이 뷰 아래 끝(128), 끈 쪽 ka3k0 이 뷰 위(48). 두 라벨 모두 빈 글 | 일부. 위치는 맞다. bool 이 라벨 글로 빈 글이 되어 `#scrolled_to_end` 값은 판정하지 못했다 |
+| ka3-lay83-dep | 순환 `100%c`/`100%` 와 그 값에 기대는 자식, 자기 `100%y`/`100%x` 가 한 줄에 (NB-312) | `'ka3cy_p', 'ka3cy_c', 'ka3cy_g', 'ka3cy_s'` 1줄, `, ...` 없음. 순환 컨트롤 폭 0, ok 상자 10 | 맞음 |
+| ka3-lay83-many | 6개 자식이 기대는 순환은 앞 5개와 `, ...` (NB-312) | `'ka3m_p', 'ka3m_c0' .. 'ka3m_c3', ...` | 맞음 |
+| ka3-lay76-nested | 가장 가까운 클립(60 폭)만 보므로 바깥 클립(20 폭) 밖 x 42 를 눌러도 토글, 가장 가까운 클립이 20 폭인 쪽은 안 눌림 (NB-614) | 위 토글 켜지고 ka3r1 초록 보임, 아래 토글과 ka3r2 그대로 | 맞음 |
+| ka3-lay85-follow | `follows_cursor` 는 가운데가 커서, `inside_parent` 는 커서 + 10 과 뒤집기, 문자열 `"true"` 는 고정 (NB-512, 313) | 네 커서 위치 모두 magenta, cyan, yellow 가 선언 위치 그대로 | 예상과 다름. 일반 image 에는 커서 이벤트가 오지 않는 것으로 보이나 코드로 확인하지 못했다(11 문서 남은 것). LAY-85 는 고치지 않았다 |
+| ka3-exp47-itemid | 정수 65536 과 `(#s - 0)`, `"0065536"`, `(('x65536' - 'x') - 0)` 는 돌, 글 `"65536"`, 실수, 그냥 `#s` 는 빈 칸 (NB-725, 734, 737, 896) | x 8 돌, 88 빈 칸, 168 빈 칸, 248 돌. 328 부터는 바닐라 인벤토리 창에 가려 보이지 않음 | 일부. 보인 4건은 맞다 |
+| ka3-col19-rows | label, button, divider, button 은 네 행, 두 버튼은 selection 0 과 1 (NB-776, 944) | 행 label, button, divider, button. f1 `{"selection":0,"canceled":false}`, f2 `{"selection":1,"canceled":false}` | 맞음 |
+| ka3-pat01-second | `main_screen_content` 에 넣은 두 번째 `server_form_factory` 도 같은 요청으로 컨트롤을 만듦 (NB-762, 840) | `ka3pat_host` 아래 `popup_dialog` (magenta 160x40 client px), 바닐라 `popup_dialog` 도 따로 생김 | 맞음. 만든 컨트롤 이름은 `popup_dialog` 였다 |
+| ka3-pat09-hidden | `max_children_size` 2 는 선언해 둔 숨은 자식도 세어 먼저 지움 (NB-761, 762) | `ka3mk` 없음, `chat_grid_item` 2개 | 맞음 |
+| ka3-lay83-self | 위 lay83-dep 과 같은 줄에 나옴 | `ka3cy_s` 폭 0x0, ok2 10 | 맞음 |
+
 ## 식과 % 토큰 jui70-exp (2026-12-11)
 
 코드에서 계산한 예상과 비교했다. 게임 언어는 ko_KR 이다. 13건 모두 코드로 설명된다 (range 2 는 처음 예상이 NB-737 을 빠뜨렸다).

@@ -259,3 +259,4 @@ S11. 팩 사이 같은 경로 병합
 - 해결 실패 규칙의 최종 값(08 NB-312).
 - layout +0x178 비트 0x10 을 끄는 경로(0x145eb3fe0)의 조건. 이 비트가 꺼진 fill 형제는 몫 계산에서 빠진다.
 - draggable 시작 조건에 쓰는 컨트롤 +0x18 비트 0x02 의 의미.
+- NB-512 의 이벤트 3 이 어떤 컨트롤에 오는지. jui70-ka3-2 에서 인벤토리 화면 패널 안의 일반 image 에 준 `follows_cursor`, `follows_cursor_inside_parent` 는 커서를 네 곳으로 옮겨도 선언 위치에 그대로 있었다. 바닐라의 `follows_cursor` 는 모두 `always_handle_pointer` 를 켠 button(과 그 자식)에만 있다(ui_common.json `inventory_selected_icon_button`, `gamepad_cursor_button`). 입력 이벤트가 버튼 같은 입력 컴포넌트에만 전달되는지 코드로 확인하지 않았다.

@@ -148,6 +148,8 @@ Dynamic grid dimension(16): 항목 수 N = rescaling 이 horizontal, vertical �
 
 정렬 함수는 `priority` 를 정수(+0x174)로 읽는다. `_invisible` 값을 false 로 되돌리는 코드는 이 평가에 없다.
 
+키를 쓰는 곳(0x140e70fe0 안, 쓰기 함수 0x140e70e50 은 bool, 0x140e70f10 은 int): `<자식 이름>_invisible` 은 숨긴 자식 자기의 property bag 에, `<패널 이름>_first_hidden_child_index` 는 스택 패널 자기의 bag 에 쓴다. 키는 컨트롤 이름 그대로에서 만들므로 이름이 `#` 로 시작하면 키도 `#` 로 시작하고, view 바인딩의 `source_control_name` 으로 그 컨트롤을 가리켜 읽을 수 있다. 두 쓰기 함수는 값이 바뀔 때만 리스너에 알린다. 실측(jui70-ka3-1): `#ka3sp` 스택이 넘쳐 `#ka3c2` 를 숨기자 `#ka3c2_invisible`, `#ka3sp_first_hidden_child_index` 를 읽는 라벨이 bag 기본값 `-` 에서 빈 글로 바뀌었다. 숨긴 적 없는 `#ka3c1_invisible` 는 `-` 로 남았다. 라벨 텍스트로 bool 과 int 는 빈 글로 보여 값 자체(true, 1)와 다시 보인 뒤의 값은 읽지 못했다.
+
 ## NB-670 stack_panel 속성 파싱: orientation 기본값 vertical
 - 함수: 0x145e45510 (0x145e4da46 부터), 0x140db4c20 (열거 파서), 0x140e79600 (스택 패널 자기 Width, Height 분기, 0x140e74f60 호출 두 곳)
 - 확신도: 높음
