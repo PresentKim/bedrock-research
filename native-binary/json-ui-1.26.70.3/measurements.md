@@ -173,7 +173,7 @@ kit 은 `golden-measure/cases/kc-1.mjs` .. `kc-8.mjs`, 사례별 예상은 같�
 
 ## 파일, modifications, 서버 폼, HUD 채널 jui70-kc3 (2026-12-12)
 
-kit 은 `golden-measure/cases/kc3-1.mjs` .. `kc3-3.mjs`, 사례별 예상은 같은 이름의 `.expect.md`, 단계는 `.steps.mjs` 다. kc3-2, kc3-3 은 행동 팩(`@minecraft/server` 2.0.0, `@minecraft/server-ui` 2.0.0)이 `/scriptevent` 로 폼, 파티클, 타이틀을 띄운다. 세 kit 모두 첫 실행에 재었고 창은 1920 x 1057 (GUI 480 x 265) 이었다. 19건 가운데 16건이 맞고, 2건은 예상과 달랐으나 코드로 설명되어 규칙을 고쳤으며(FILE-51, MOD-18), 1건은 예상과 다르고 코드로 설명하지 못했다(HOST-36).
+kit 은 `golden-measure/cases/kc3-1.mjs` .. `kc3-4.mjs`, 사례별 예상은 같은 이름의 `.expect.md`, 단계는 `.steps.mjs` 다. kc3-2, kc3-3 은 행동 팩(`@minecraft/server` 2.0.0, `@minecraft/server-ui` 2.0.0)이 `/scriptevent` 로 폼, 파티클, 타이틀을 띄운다. kc3-4 는 행동 팩 대화 파일과 `/summon npc`, `/dialogue open` 을 쓰고 끝에 `/kill @e[type=npc]` 로 NPC 를 지운다. 네 kit 모두 첫 실행에 재었고 창은 1920 x 1057 (GUI 480 x 265) 이었다. 24건 가운데 20건이 맞고, 2건은 예상과 달랐으나 코드로 설명되어 규칙을 고쳤으며(FILE-51, MOD-18), 1건은 예상과 다르고 코드로 설명하지 못했고(HOST-36), 1건은 판정하지 못했다(ALT-17).
 
 | 사례 | 코드 예상 (NB) | 결과 | 판정 |
 | --- | --- | --- | --- |
@@ -196,6 +196,11 @@ kit 은 `golden-measure/cases/kc3-1.mjs` .. `kc3-3.mjs`, 사례별 예상은 같
 | kc3-host31-subcont | 같은 이름 팩토리에 자막 컨테이너 요청, `top_right` 와 50 (NB-419, 761, 762) | 내 자식 `subtitle_container`, `top_right` 둘, 시안 y +200 px (50 GUI), 바닐라 `subtitle_container` (1344,199) px | 맞음 |
 | kc3-host36 pause | 일시 정지의 기본 `render_game_behind` 와 HUD `render_only_when_topmost: false` 로 HUD 가 일시 정지 아래에 그려짐 (NB-960, 961, 408) | `pause_screen`, 주황 표시 보임(JSON UI 로 열림). 자홍과 HUD 없음, 오른쪽에 게임 월드는 보임 | 예상과 다름, 코드로 설명 못 함. 규칙 HOST-36 에 실측을 적음 |
 | kc3-host36 inventory | 인벤토리 `render_game_behind: false` 면 HUD 가 첫 순회 밖 (NB-961) | `inventory_screen`, 자홍 없음. 게임 월드도 보이지 않고 단색 배경 | 맞음. 월드가 사라진 것은 기록 (바닐라 인벤토리는 월드가 보인다, run-kb-4) |
+| kc3-4 ddui (ALT-16) | 사용자 팩의 `ddui/root`, `ddui/composition`, `ddui/styling` 은 읽지 않으므로 DataDrivenUI 오류 없음 (NB-939) | 빈 객체 파일 셋과 `minecraft:custom_form` root 파일을 두었으나 이 실행의 content log 에 DataDrivenUI 줄 없음 | 맞음 (로그가 없다는 것만) |
+| kc3-4 oreui (DBG-16) | 내장 표시 없는 팩의 `gui/dist/hbui/gameplay.html` 은 열리지 않음 (NB-938) | `ore_tree` 의 `ui://./hbui/gameplay.html` 요소 0개, KC3 노드 없음. `ore_eval` 은 kit 잘못(`document.scripts` 가 없음)으로 오류 | 맞음 (요소 트리만) |
+| kc3-4 paper doll (ALT-17) | `query.is_in_ui` 조건 render controller 는 UI 인형에서만 그려짐 (NB-452) | 일시 정지 인형도, 3인칭 월드 플레이어도 자홍 아님. 덮어쓴 `player.entity.json`(기본 `vanilla` 팩에서 꺼낸 파일)이 쓰여 `vanilla_1.26.70` 컨트롤러가 찾는 변수가 없다는 persona Molang 오류가 많이 남음 | 판정 못 함. 조건 없는 대조 render controller 가 없어 조건과 그리기 경로를 가르지 못함 |
+| kc3-4 npc dialogtext (HOST-21) | `#dialogtext` 로 내 패널만 보임, `scene_tag` 와 `text` 가 달라도 됨 (NB-851) | `kc3_plain` 은 바닐라만, `kc3_scene` (글 `KC3DLG main`) 은 내 자홍 패널. 운영자라 교사 화면이 열렸고 그 위에 내 패널 | 맞음 |
+| kc3-4 npc buttons (HOST-22) | 버튼 이름으로 모양, 누르면 `button.student_button` 으로 명령 실행 (NB-851) | 셀 순서 TabB 시안, TabA 노랑(파일 순서), `kc3_pressB` 클릭 뒤 화면 닫힘, 채팅 `kc3btn B`. 정리 뒤 `NPC 사망` | 맞음 |
 
 ## 레시피와 디버그 jui70-kd (2026-12-12)
 
