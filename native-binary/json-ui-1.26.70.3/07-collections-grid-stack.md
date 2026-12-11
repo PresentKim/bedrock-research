@@ -1,0 +1,195 @@
+# 07. 컬렉션, 그리드, 스택 패널
+
+Windows 1.26.70.3 클라이언트(Minecraft.Windows.exe)의 컬렉션(collection), 그리드(grid), 팩토리 자식 수, 스택 패널(stack_panel) 동작을 정리한다. 모두 정적 분석 결과이며 실측하지 않았다. 레이아웃 용어(규칙, 항, 크기 식 모드)는 08-layout.md 를 따른다.
+
+## NB-320 grid 속성 파싱
+- 함수: 0x145e69f10 (grid 파서), 0x140db4430 (정수 쌍), 0x140db4c20 (열거)
+- 확신도: 높음, 각 속성의 읽는 함수와 기본값을 확인했다.
+
+| 속성 | 형태 | 기본값 | 처리 |
+|---|---|---|---|
+| `grid_dimensions` | `[x, y]` 정수 배열 | `[0, 0]` | 배열이 아니면 (0, 0). 원소가 없으면 그 축은 0. |
+| `maximum_grid_items` | 정수 | 0 | 숫자가 아니면 0. |
+| `grid_dimension_binding` | 문자열 | 빈 문자열 | 바인딩 대상 이름으로 저장 (NB-323). |
+| `collection_name` | 문자열 | 빈 문자열 | grid 컴포넌트 안에도 따로 저장한다. |
+| `grid_rescaling_type` | `horizontal`, `vertical`, `none` | `none` | NB-321. |
+| `grid_fill_direction` | `horizontal`, `vertical`, `none` | `none` | NB-321. |
+| `grid_item_template` | 컨트롤 참조 | 없음 | NB-324. |
+
+`grid_dimension_binding` 이 `#` 으로 시작해야 하는지 검사하는 코드는 보이지 않았다. 문자열을 그대로 저장하고, 바인딩 적용 단계에서 대상 이름과 비교한다.
+
+## NB-321 grid_rescaling_type, grid_fill_direction 값
+- 함수: 0x140db4c20
+- 확신도: 높음, 문자열 표와 오류 처리를 확인했다.
+
+| 문자열 | 내부 값 |
+|---|---|
+| `horizontal` | 0 |
+| `vertical` | 1 |
+| `none` | 2 |
+
+- 대소문자를 구분하는 정확한 일치.
+- 표에 없는 문자열은 로그 없이 기본값(`none`)이 된다.
+- null 이 아닌 비문자열은 `JSON UI parse failure - expected a string.` 를 남기고 기본값.
+- 같은 파서가 다른 곳(예: orientation 계열)에서도 쓰이는지는 확인하지 않았다.
+
+## NB-322 그리드 셀 수와 셀 생성, 삭제
+- 함수: 0x145ead020 (그리드 셀 갱신), 0x14641a1e0 (호출자), 0x140dd3090 (속성 백 정수 읽기)
+- 확신도: 높음 (개수 결정과 변경 시에만 갱신), 중간 (보이는 범위 인자의 출처).
+
+셀 개수 결정:
+1. `grid_rescaling_type` 이 `horizontal` 또는 `vertical` 이면 `maximum_grid_items`.
+2. `none` 이면 `grid_dimensions` 의 x 곱하기 y.
+3. 컨트롤 속성 백에 `#grid_number_size` 정수가 있으면 그 값으로 덮어쓴다.
+
+`collection_length` 라는 문자열은 바이너리에 없다. 그리드 셀 개수는 위 세 가지로만 정해진다. `#grid_number_size` 는 같은 이름의 정수를 컨트롤 속성 백(바인딩 결과가 들어가는 곳으로 보임, 추론)에서 읽는다.
+
+생성과 삭제:
+- 호출자가 넘기는 시작, 끝 인덱스(보이는 범위로 보임)를 [0, 개수] 로 자른다.
+- 저장해 둔 이전 범위와 같으면 아무것도 하지 않는다. 즉 매 프레임 호출되어도 범위가 바뀔 때만 셀을 만든다.
+- 셀이 더 필요하면 재사용 풀에서 꺼내고, 풀이 비면 grid_item_template 을 복제해서 만든다.
+- 남는 셀은 삭제하지 않고 재사용 풀로 옮긴다.
+- 각 셀의 grid item 컴포넌트에 인덱스를 넣고, 새 범위와 x 곱하기 y 값을 저장한다.
+
+셀 이름 규칙과 셀 바인딩은 이 문서 범위가 아니다.
+
+## NB-323 grid_dimension_binding 과 #maximum_grid_items 바인딩
+- 함수: 0x145e9fd70 (바인딩 값 적용), 0x145ea3ad0
+- 확신도: 높음 (값 비교 후 갱신), 낮음 (특수 플래그 의미).
+
+- 바인딩 대상 이름이 그 그리드의 `grid_dimension_binding` 문자열과 같으면 값을 `[x, y]` 로 읽는다. 이전 차원과 다를 때만 저장하고, 그리드 크기 규칙(XGridDimension, YGridDimension)과 Width, Height 규칙을 다시 계산하도록 표시한다.
+- `#maximum_grid_items` 대상은 정수를 읽어 이전 값과 다를 때만 `maximum_grid_items` 를 바꾸고 같은 규칙들을 표시한다.
+- 특수 경우: 컨트롤 플래그(+0x18 의 0x10)가 꺼져 있고 grid 컴포넌트의 특정 플래그(정의 객체에서 복사한 바이트)가 켜져 있으면 차원 값을 (0, 0) 으로 취급한다. 두 플래그의 의미는 확인하지 못했다.
+
+결론: 그리드 재구성은 바인딩 값이 실제로 바뀐 경우에만 일어난다.
+
+## NB-324 grid_item_template 은 선언된 자식을 지운다
+- 함수: 0x145e69f10, 0x145e44de0 (컨트롤 참조 해석), 0x145e42490
+- 확신도: 높음, 분기를 확인했다.
+
+`grid_item_template` 이 컨트롤로 해석되면 그리드에 `controls` 로 선언되어 있던 자식들을 비우고 템플릿만 저장한다. 템플릿이 있는 그리드에 일반 자식을 함께 선언해도 남지 않는다. 템플릿을 해석하지 못하면 선언된 자식은 그대로 둔다.
+
+템플릿 그리드에서는 크기 식의 `%c` 항이 무시된다(08 문서 NB-304).
+
+## NB-325 grid_position
+- 함수: 0x145e57650 (공통 속성 파싱), 0x140db4430
+- 확신도: 중간, 저장 위치는 확인했고 레이아웃에서 쓰는 방식은 해석하지 않았다.
+
+`grid_position` 은 `[x, y]` 정수 쌍으로 읽어 grid item 컴포넌트에 저장한다. 배열이 아니면 (0, 0). grid item 컴포넌트가 있는 컨트롤에는 XGridPosition, YGridPosition 레이아웃 규칙이 생긴다(08 문서 NB-311). 템플릿으로 만든 셀은 NB-322 에서 인덱스를 받는다. 직접 선언한 자식의 `grid_position` 과 셀 인덱스가 어떻게 합쳐지는지는 남은 것.
+
+## NB-326 collection_name 과 컬렉션 컴포넌트
+- 함수: 0x145e5f4f0 (컬렉션 컴포넌트 파싱), 0x145e45510 (호출자, 컨트롤 생성 분기)
+- 확신도: 중간, 파싱은 높음. 어떤 컨트롤 종류가 이 파서를 부르는지는 호출 함수가 디컴파일되지 않아 확인하지 못했다.
+
+이 파서는 컬렉션 컴포넌트를 만들고 `collection_name` 문자열을 저장한다. 컴포넌트에는 자식 수(정수), 이름, 팩토리 변수용 문자열 목록이 들어간다. grid 파서도 `collection_name` 을 자기 컴포넌트에 따로 저장한다(NB-320).
+
+컬렉션 이름 자체가 바인딩 해석에 어떻게 쓰이는지(`collection_details` 등)는 이 문서 범위가 아니다.
+
+## NB-327 #collection_length 바인딩
+- 함수: 0x145e9fd70 (해시 0xd2db8f87 분기), 0x140dd2180, 0x140dd2410
+- 확신도: 높음 (분기 존재와 갱신 조건), 중간 (값 형태 해석).
+
+`collection_length` 라는 맨 문자열은 없지만 바인딩 대상 이름 `#collection_length` 는 대상 이름 해시 분기로 존재한다. 이 대상은 컬렉션 컴포넌트가 있는 컨트롤에 적용된다.
+
+- 바인딩 값에서 문자열 목록을 만든다. 목록이 빈 문자열 하나뿐이면 개수는 같은 값에서 읽은 정수, 그렇지 않으면 목록 길이가 개수다.
+- 목록이 저장된 목록과 다르면 개수와 목록을 바꾸고 목록 갱신 처리(0x140dd2180)를 한다.
+- 목록은 같고 개수만 다르면 개수만 바꾼다.
+- 그 다음 자식 수 맞추기(NB-328)를 부른다.
+
+값 형태(숫자 하나 또는 문자열 배열)가 어떤 바인딩에서 오는지는 확인하지 않았다. 숫자를 주면 개수, 문자열 배열을 주면 각 항목이 자식 하나의 팩토리 변수가 되는 구조로 보인다(추론, NB-328).
+
+## NB-328 컬렉션 자식 수 맞추기
+- 함수: 0x140dd2410, 0x145ea9180 (자식 제거), 0x145ea76e0 (팩토리 생성), 0x145ea3f10, 0x145ea4200 (바인딩 갱신)
+- 확신도: 높음, 개수 출처와 생성/제거 분기를 확인했다.
+
+1. 목표 개수 = 컬렉션 컴포넌트의 개수. 속성 백에 `#collection_number_size` 정수가 있으면 그 값으로 덮어쓴다.
+2. 현재 자식이 더 많으면 남는 자식을 제거한다.
+3. 더 적으면 팩토리로 새 자식을 만든다. 만들 때 팩토리 변수 `name` 과 `control_id` 를 목록 항목에서 넘긴다. 새 자식의 collection_index 는 마지막 기존 자식의 인덱스 다음 값부터 이어진다.
+4. 마지막으로 모든 자식의 바인딩을 다시 갱신한다.
+
+이 함수는 `#collection_length` 값이 바뀌었을 때 호출된다(NB-327). 매 프레임 자식을 다시 만드는 경로는 보이지 않았다.
+
+## NB-329 collection_index
+- 함수: 0x145e57650
+- 확신도: 중간, 생성 조건을 읽었으나 부모 참조 필드가 부모인지는 구조 추정이다.
+
+- `ignoreCollectionItem` 이 true 가 아니고, 부모 컨트롤(으로 보이는 참조)에 컬렉션 컴포넌트가 있고 그 컬렉션 이름이 비어 있지 않을 때만 collection index 컴포넌트를 만든다.
+- 초기값은 -1. `collection_index` 가 숫자이고 -1 이 아니면 그 값을 넣는다.
+- 그래서 `collection_name` 이 없는 부모 아래의 `collection_index` 는 저장되지 않는다.
+- 팩토리로 만든 자식은 NB-328 에서 인덱스를 받는다.
+
+자식 컨트롤로 인덱스가 더 깊이 전파되는지(손자 컨트롤이 조상의 인덱스를 쓰는지)는 바인딩 해석 쪽이라 확인하지 않았다.
+
+## NB-330 factory 의 max_children_size 와 insert_location
+- 함수: 0x145e65960 (factory 파싱)
+- 확신도: 높음 (파싱), 낮음 (런타임 효과).
+
+| 속성 | 형태 | 기본값 | 처리 |
+|---|---|---|---|
+| `max_children_size` | 정수 | 0 | 숫자가 아니면 0. |
+| `insert_location` | 문자열 | `back` | 정확히 `front` 일 때만 앞쪽(값 0), 그 밖의 모든 문자열과 없음은 뒤쪽(값 1). |
+
+`insert_location` 은 대소문자를 구분하고, 알 수 없는 값에 대한 로그가 없다. `"Front"` 는 back 으로 처리된다.
+
+`max_children_size` 가 0일 때 무제한인지, 넘칠 때 오래된 자식을 지우는지는 팩토리 실행 쪽을 해석하지 않아 확인하지 못했다.
+
+factory 파싱 중 오류 메시지:
+- `JSON UI parse failure: The factory name should not be empty!`: factory 의 `name` 이 빈 문자열일 때.
+- `JSON UI parse failure: factory_variables should all be strings of json variables created higher up the tree.`: `factory_variables` 항목이 문자열이 아닐 때.
+
+## NB-331 stack_panel 의 자식 배치
+- 함수: 0x140e79600 (stack panel 분기), 0x140e70fe0 (평가)
+- 확신도: 높음 (fill 규칙과 오프셋 항), 중간 (orientation 값 0/1 대응은 분기 모양에서 추론).
+
+orientation 내부 값 0 은 가로(Width 방향으로 쌓음), 1 은 세로로 처리된다. 문자열과 기본값은 남은 것 참고.
+
+쌓는 축 크기:
+- 쌓는 축 크기가 `fill` 인 자식: Width(또는 Height) = 부모 크기 - (fill 이 아닌 다른 형제들의 같은 축 크기 합). 최소 0 으로 클램프되고, 자식의 `max_size` 가 그 축에서 유효하면 상한으로 쓴다.
+- fill 자식이 여러 개면 남은 공간을 나누지 않는다. 각 fill 자식이 같은 남은 공간 전체를 받는다. 그래서 fill 자식 둘은 서로 겹치거나 부모를 넘친다.
+- fill 이 아닌 자식은 일반 규칙(08 문서)을 쓴다. 그래서 쌓는 축의 `"100%"` 는 남은 공간이 아니라 부모 전체 크기다.
+
+쌓는 축 위치:
+- 두 번째 자식부터 위치는 바로 앞 형제의 위치와 크기에 따라 정해진다(Stack panel item offset 항).
+- `use_child_anchors` 가 false 이면 자식 컨트롤에 저장된 위치 값(컨트롤 +0x40, +0x44)이 0이 아닐 때 0으로 되돌린다(0x145e40a00). 이 경우 자식의 `offset` 항이 붙는지는 확인하지 않았다.
+- 교차 축 위치는 아래 NB-332.
+
+## NB-332 stack_panel 의 use_child_anchors
+- 함수: 0x140e79600, 0x140e76800
+- 확신도: 중간, 항 생성 호출은 확인했으나 앵커 항의 기준 규칙(부모, 자기)을 축별로 끝까지 대조하지 않았다.
+
+`use_child_anchors` 가 true 이면 자식의 `anchor_from`, `anchor_to` 로 앵커 항을 추가한다. 교차 축은 부모 크기 기준, 쌓는 축은 자기 크기 기준으로 계수를 붙인다. false 이면 앵커 항이 없어 자식은 교차 축의 시작(왼쪽 또는 위)에 붙는다(추론).
+
+## NB-333 stack panel 에서 숨은 자식
+- 함수: 0x140e70fe0 (항 종류 20 평가)
+- 확신도: 낮음, 문자열 `_first_hidden_child_index` 와 항 종류 이름 `Stack Panel Visibility` 만 확인했다.
+
+StackPanelVisibility 슬롯과 항이 있고, 평가 함수가 자식 목록과 `_first_hidden_child_index` 문자열을 쓴다. 보이지 않는 자식이 쌓는 위치에서 빠지는지, 크기 0으로 계산되는지는 해석하지 않았다. `ignored` 컨트롤은 정의 로드 단계에서 빠지는 것으로 보이며 다른 작업자 영역이다.
+
+## NB-334 collection_panel 과 grid_page_indicator
+- 함수: 0x140dacee0 (컨트롤 종류 이름표), 0x140dad8c0, 0x140dad940
+- 확신도: 높음 (이름과 종류 번호), 낮음 (동작).
+
+종류 이름표에서 `collection_panel` 은 종류 번호 2, `grid_page_indicator` 는 종류 번호 22 다. 두 함수는 이름-번호 쌍을 만드는 일만 한다. 컨트롤 생성 분기 함수 0x145e45510 이 디컴파일 시간 제한을 넘겨, 이 종류들에 어떤 컴포넌트(컬렉션, 그리드 등)가 붙는지 확인하지 못했다.
+
+## NB-335 재구성 시점 정리
+- 함수: 0x145e9fd70, 0x145ead020, 0x140dd2410
+- 확신도: 높음, 세 경로 모두 이전 값과 비교한 뒤에만 갱신한다.
+
+| 대상 | 재구성 조건 |
+|---|---|
+| 그리드 차원 | `grid_dimension_binding` 값이 이전과 다를 때 |
+| 그리드 최대 개수 | `#maximum_grid_items` 값이 이전과 다를 때 |
+| 그리드 셀 | 보이는 범위나 개수가 이전과 다를 때. 개수는 `#grid_number_size` 로 덮어쓸 수 있다. |
+| 컬렉션 자식 | `#collection_length` 목록 또는 개수가 바뀔 때. 개수는 `#collection_number_size` 로 덮어쓸 수 있다. |
+| 크기 | `#size_binding_*` 값이 이전 size 와 다를 때 (08 문서 NB-314) |
+
+## 남은 것
+- stack_panel `orientation` 문자열 표와 기본값, `use_priority`: 파싱이 0x145e45510 안에 있는데 이 함수가 디컴파일되지 않았다.
+- 어떤 컨트롤 종류가 컬렉션 컴포넌트, grid 컴포넌트를 만드는지(collection_panel, grid, grid_page_indicator 대응).
+- grid_page_indicator 동작.
+- 그리드 셀 위치 규칙과 `grid_fill_direction` 의 실제 배치 순서.
+- 직접 선언한 자식의 `grid_position` 과 셀 인덱스의 관계.
+- `max_children_size` 의 런타임 효과.
+- 숨은 자식 처리(NB-333).
+- `#grid_number_size`, `#collection_number_size` 를 쓰는 바인딩이 어디서 오는지.
+- grid 컴포넌트에 정의 객체에서 복사되는 바이트(NB-323 특수 경우)의 의미.
