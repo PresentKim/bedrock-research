@@ -9,6 +9,57 @@
 - 컨트롤 크기와 위치는 게임 안 컨트롤 트리(`ui_tree`)의 사각형으로 읽는다. 아래 px 값은 GUI px다.
 - 콘텐츠 로그 파일은 약 4 KB 단위로 버퍼에 모였다가 기록된다. 게임을 강제 종료하면 기록되지 않은 줄이 사라지므로, 창을 정상 종료한 뒤 파일을 읽는다.
 
+## 파일, modifications, 화면 호스트 jui70-kc (2026-12-12)
+
+kit 은 `golden-measure/cases/kc-1.mjs` .. `kc-8.mjs`, 사례별 예상은 같은 이름의 `.expect.md` 다. 40건 가운데 33건이 맞고, 1건은 처음 예상과 달랐으나 코드로 설명되며, 4건은 kit 잘못으로 판정하지 못했고, 2건은 기록만 하는 사례다. kc-5 부터 kc-8 은 게임을 다시 켜지 않고 이어 재어 content log 파일이 kc-4 와 같고, 새 `[UI]` 줄은 없었다. 모든 실행에서 월드에 들어갈 때 채팅에 `At least one of your resource or behavior packs failed to load.` 가 나왔다(사본 오류가 없는 kc-1, kc-3 포함).
+
+1.26.70.3 ui.brarchive 에는 `perf_turtle` 파일이 없다. 그래서 `ui/perf_turtle.json` 을 쓴 세 사례는 바닐라 사본이 아니라 새 첫 파일이 되었고, 그 `modifications` 는 연산으로 모이지 않고 일반 멤버로 남아 `Unknown property [modifications]` 를 냈다(NB-880 의 첫 사본 갈래와 같다). 세 kit 은 1.26.70.3 에 있는 `toast_screen` 정의로 고쳤다.
+
+| 사례 | 코드 예상 (NB) | 결과 | 판정 |
+| --- | --- | --- | --- |
+| kc-file09-default | 넘긴 값이 없으면 `$t|default` 로 `DEF`, 넘기면 `PASS` (NB-230, 231, 904) | `DEF`, `PASS` | 맞음 |
+| kc-file33-fixed | 바깥 값 `OUT` 이 쓰이고, null 은 건너뛰어 `DEF` (NB-230, 904) | `OUT`, `DEF` | 맞음 |
+| kc-file11-exprvar | `('a' + 'b')` 는 `ab`, 같은 정의의 `$n` 을 쓴 `('x' + $n)` 은 `xkc` (NB-232, 236) | `ab`, `x`. `Expected variable not found in ancestor tree: '$n'` 이 그 정의 키에서 남 | 처음 예상과 다름, 코드로 설명됨. 정의의 `$` 속성은 지역 변수 객체를 범위 스택에 올리기 전에 부모 쪽 범위에서 풀리므로(NB-208 의 2 단계와 4 단계, NB-232) 같은 정의에 함께 적은 `$n` 은 보이지 않고 null 이 된다 |
+| kc-file13-variables | 조건을 통과한 뒤 항목이 이김, 객체 하나도 됨, 거짓은 적용 안 함 (NB-233) | `R2`, `OBJ`, `NONE` | 맞음 |
+| kc-file14-ctlvar | `$slot` 에 넘긴 controls 만 생김 (NB-209, 693) | 초록 하나, 넘기지 않은 쪽은 자식 없음 | 맞음 |
+| kc-file36-keyvar | 정의 키 안 `$` 가 풀려 이름 `kk`, `nn` (NB-234) | `kk`, `nn` | 맞음 |
+| kc-file35-ignored | `true`, `1`, `-1` 만 숨김. 문자열, 실수, 배열, 객체, null, 못 찾은 변수는 보임 (NB-209, 260) | i0..i2 없음, i3..i9 있음, `'$kc_unset'` 경고 1줄 | 맞음 |
+| kc-file43-ownvars | 자기 `variables` 의 `$hide` 는 자기 `ignored` 에 닿지 않음, 배열의 객체 아닌 항목은 건너뜀 (NB-208, 233, 260) | 초록 보임과 `'$hide'` 경고. 둘째 상자는 `NONE` | 판정 못 함: kit 의 두 객체 항목에 `requires` 가 없어 NB-233 의 null 조건(적용 안 함)에 걸렸다. 그래서 초록이 보인 것도 ignored 순서와 상관없이 설명된다. kc-1.mjs 에 `requires: true` 를 넣었고 다시 재야 한다 |
+| kc-file38-null | 덮는 쪽 `color: null` 은 바탕 값을 지우지 않고 기본값 쪽으로 감 (NB-204, 209) | 흰색, 빨강 | 맞음 |
+| kc-file37-bag | `property_bag` 은 객체 병합되어 `#b` 는 남음 (NB-204, 209, 212) | `B`, 빈 글, 빈 글 | 맞음 |
+| kc-file01-unreg | 등록하지 않은 파일의 정의는 없음, `Type not specified` (NB-201, 202, 206) | 초록 없음, 파랑 있음, `Type not specified ... control: u` 한 줄 | 맞음. 예상 문서에 적은 `UI control reference not found` 줄은 없었는데, namespace `kc2u` 자체가 맵에 없어 조용히 null 을 돌려주는 NB-206 그대로다 |
+| kc-file02-ext | `.r4ui` 확장자도 등록하면 읽힘 (NB-699) | 초록 | 맞음 |
+| kc-file03-comment | BOM 과 주석이 있는 파일이 읽힘 (NB-690) | 초록, 로그 없음 | 맞음 |
+| kc-file04-globals | 등록하지 않은 `_global_variables.json` 이 읽힘 (NB-241, 904) | `GLOBAL`, 파랑 보임. 팩이 `false` 로 준 `$test_infrastructure_disabled` 로 숨긴 초록은 숨음 | 맞음. 엔진 값이 팩 값을 이긴다(1.26.65 실측과 같음) |
+| kc-file05-nsomit | `namespace` 없는 사본의 새 정의가 바닐라 namespace 로 찾아짐 (NB-202, 210) | 초록 | 맞음 |
+| kc-file06-ns | 최상위 상속은 파일 namespace, controls 원소의 상속은 바탕 namespace (NB-203, 204, 692) | 초록, 빨강 | 맞음 |
+| kc-file32-dot | 키 `kc.dot` 은 이름 `dot`, `@.green` 은 같은 파일 (NB-203) | 트리 이름 `dot`, 둘 다 초록 | 맞음 |
+| kc-file20-path | 경로 키 병합과 깊은 연산 먼저 (NB-211, 880) | 인스턴스 `m` 이 `Type not specified`, 경로 키 정의에 `Unknown property [modifications]` 등 | 판정 못 함: `perf_turtle` 이 1.26.70.3 에 없음. kc-2.mjs 를 `toast_screen.splitscreen_join_popup` 으로 고쳤고 다시 재야 한다 |
+| kc-file40-escape | 키와 값의 `\u` 이스케이프가 풀림, 서로게이트 쌍은 한 글자 (NB-690, 541) | 초록, `ABCA0 ` 뒤 대체 글자 하나와 `|` | 맞음 |
+| kc-file23-bag | bag 값의 `$v` 와 식이 풀림 (NB-619) | `BAGVAR`, `ab` | 맞음 |
+| kc-debug-fill | `debug` 색 0.2 로 칠함 (NB-890, 903) | panel 초록, 빨강 image 가 파랑으로, label 은 흰 바탕과 글자 모두 흐림 | 기록 (코드와 어긋나지 않음) |
+| kc-debug-alpha | `debug` 와 `alpha: 1` 의 적용 순서 (NB-903, 코드로 못 정함) | 초록이 흐림 | 기록. `debug` 가 `alpha` 뒤에 적용된다 |
+| kc-mod10-slot | `$` 로 받은 controls 자리에 넘긴 것만 생김 (NB-231, 260) | 첫째는 회색만, 둘째는 회색과 초록 x 25 | 맞음 |
+| kc-host34-section | `§` 는 다음 글자와 함께 그리지 않음, 포함 검사는 바이트 그대로 (NB-528, 734) | 첫 라벨 폭 0, `OK`, 초록 보임, 빨강 숨음 | 맞음 |
+| kc-host35-exact | 문자열 `=` 는 정확히 같을 때만 참 (NB-732) | 초록 보임, 빨강 숨음 | 맞음 |
+| kc-host32-nosize | `size` 없는 패널은 부모 크기 (NB-305) | 래퍼 880 x 80 px 로 부모와 같고 초록이 오른쪽 아래 GUI (432,74) | 맞음 |
+| kc-mod07-and | `where` 로 원래 바인딩을 지우고 넣은 바인딩만 남음 (NB-884, 885, 887) | 인스턴스 `m` 이 `Type not specified` | 판정 못 함: `perf_turtle` 이 1.26.70.3 에 없음. kc-4.mjs 를 `toast_screen.toast_progress_bar` 로 고쳤고 다시 재야 한다 |
+| kc-mod08-hide | 바탕에 없는 `bindings` 에 insert_back 하면 새 배열이 생김 (NB-881, 885, 894) | 초록 없음, 파랑 있음, `Unknown property [renderer]` | 맞음 |
+| kc-mod17-orig | 같은 연산 배열에서 앞서 넣은 원소는 뒤 연산이 못 찾음 (NB-880, 882) | 회색 없음, 초록 x 25 | 맞음 |
+| kc-mod24-target | `control_name` 이 있으면 `target_control` 이 쓰임 (NB-883, 886) | 순서 B, C, A | 맞음 |
+| kc-mod19-base | 같은 이름의 다른 `@` 바탕은 바이트 순서가 뒤인 키가 이김 (NB-889, 202, 205) | x 0 은 xbox 아이콘(빨강 없음), x 60 은 초록 | 맞음 |
+| kc-host14-title | 같은 이름 팩토리마다 요청, exclusive 로 하나만 남음 (NB-850, 762, 761) | `AAAA` 뒤 자식 하나 `AAAA`, `BBBB` 뒤 하나 `BBBB` | 맞음. 만든 컨트롤 이름은 내 키 `kt` 가 아니라 요청 이름 `hud_title_text` 다(NB-761 의 이름 덮기) |
+| kc-host28-title | `ignored` 와 `requires` 에서 `$title_text` 판정 (NB-850, 260, 233) | `AAAA` 뒤 초록과 `NO`, `BBBB` 뒤 초록 없음과 `MATCH` | 맞음 |
+| kc-host28-actionbar | `$actionbar_text` 는 값 전체로는 풀리고 식 안에서는 문자열과 같지 않음 (NB-697, 235) | `CCCC`, `NO` | 맞음 |
+| kc-host29-chat | 채팅 팩토리 요청마다 내 목록에도 하나씩 (NB-762) | 채팅 3줄 직후 내 목록 4개, 바닐라 `chat_grid_item` 4개 | 맞음. 이름은 `chat_grid_item` |
+| kc-host42-sidebar | HUD 안에서 `#objective_sidebar_name`, `#hud_title_text_string` 을 읽음, 접두와 포함 검사 (NB-849, 735, 734) | `KCSIDE`, `BBBB`, 초록과 파랑 보임, 빨강 숨음 | 맞음 |
+| 바탕 레이어와 F1 | `$screen_bg_content` 레이어는 F1 에 남고, 세 전역 바인딩을 단 쪽만 숨음 (NB-849, 612) | F1 전 둘 다, F1 뒤 키트와 자홍 사라짐, 하늘색 남음 | 맞음 |
+| kc-host25-over | 아래 화면의 `force_render_below` 와 HUD 의 `screen_draws_last` 로 HUD 가 인벤토리 위에 그려짐 (NB-960) | 화면 `inventory_screen`, 자홍이 인벤토리 판을 덮음 | 맞음 |
+| kc-packerror-join | 사본 오류 8 로 사본이 버려지고 `[UI]` 줄 없음 (NB-881, 888, 909) | 초록 보임, 새 `[UI]` 줄 없음, 입장 문장 나옴 | 판정 못 함: 사본이 아니라 새 첫 파일이 되어 연산이 모이지 않았고, 입장 문장은 다른 kit 에서도 나와 원인을 가를 수 없다. kc-7.mjs 를 `toast_screen` 사본과 버려짐 확인용 정의로 고쳤다 |
+| kc-mod16-notabs | 탭 컨트롤을 모두 빼도 인벤토리가 열리고 로그 없음 (NB-418, 212) | 두 번 열림, 탭 줄 비고 탭 자식 없음, 새 로그 없음, 아이템 목록은 보임 | 맞음 |
+
+다시 잴 kit: kc-1 (kc-file43-ownvars 둘째 상자), kc-2 (kc-file20-path), kc-4 (kc-mod07-and), kc-7 (kc-packerror-join).
+
 ## 레시피와 디버그 jui70-kd (2026-12-12)
 
 kit 은 `golden-measure/cases/kd-1.mjs` .. `kd-4.mjs`, 사례별 예상은 같은 이름의 `.expect.md` 다. 25건 가운데 23건이 맞고, 1건은 처음 예상과 달라 일부만 설명했고, 1건은 kit 잘못으로 판정하지 못했다. kd-1 과 kd-2 는 UI 로그 줄이 없었다.

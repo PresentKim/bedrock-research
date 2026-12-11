@@ -281,10 +281,10 @@ DBG-25 가 든 바닐라 값 넷을 기존 규칙에 그대로 넣은 결과다.
 import { box, lbl, panel, root } from './lib/jui70.mjs';
 
 export const extraFiles = {
-  'ui/perf_turtle.json': {
-    namespace: 'perf_turtle',
-    perf_turtle_panel: { modifications: [{ array_name: 'controls', operation: 'insert_back', value: [{ jui70_shallow: box('g', [40, 8]) }] }] },
-    'perf_turtle_panel/stack_panel': { modifications: [{ array_name: 'controls', operation: 'insert_front', value: [{ jui70_deep: box('r', [40, 8]) }] }] },
+  'ui/toast_screen.json': {
+    namespace: 'toast_screen',
+    splitscreen_join_popup: { modifications: [{ array_name: 'controls', operation: 'insert_back', value: [{ jui70_shallow: box('b', [20, 8]) }] }] },
+    'splitscreen_join_popup/join_prompt_text_panel': { size: [60, 8], modifications: [{ array_name: 'controls', operation: 'insert_front', value: [{ jui70_deep: box('r', [20, 8]) }] }] },
   },
   'ui/_global_variables.json': { '$test_infrastructure_disabled': false, '$jui70_gv_loaded': true },
 };
@@ -292,15 +292,15 @@ export const extraFiles = {
 export const cases = [
   { id: 'c-debug-fill', root: root(20, { p: panel([60, 20], [], { debug: 'green' }), i: box('r', [40, 20], { debug: 'blue', offset: [70, 0] }), l: lbl('debug', { debug: 'white', size: [60, 10], offset: [120, 0] }) }) },
   { id: 'c-debug-alpha', root: root(20, { a: box('r', [40, 20], { debug: 'green', alpha: 1 }) }) },
-  { id: 'c-nb880-depth', root: root(80, { 'm@perf_turtle.perf_turtle_panel': { ignored: false, bindings: [], size: [220, 80], max_size: [220, 80] } }) },
+  { id: 'c-nb880-depth', root: root(10, { 'm@toast_screen.splitscreen_join_popup': { size: ['100%c', 8], offset: [0, 0], anchor_from: 'top_left', anchor_to: 'top_left', '$player_join_text': 'J' } }) },
   { id: 'c-file29-globals', root: root(10, { a: box('g', [20, 8], { ignored: '$test_infrastructure_disabled' }), b: box('b', [20, 8], { ignored: '(not $jui70_gv_loaded)', offset: [30, 0] }) }) },
 ];
 ```
 
-- c-debug-fill, 코드(NB-903): p 는 초록 20%, i 는 빨강 대신 파랑 20%(texture 와 color 가 바뀜), l 은 흰색 20% 바탕. l 의 글자가 같이 흐려지는지 본다.
-- c-debug-alpha: 초록이 0.2 로 흐리면 `debug` 가 `alpha` 뒤에 적용되고, 진하면 `alpha` 가 뒤에 적용된다. jsoncpp 는 키를 사전순으로 두므로 JSON 에 적는 순서는 결과에 영향이 없다.
-- c-nb880-depth, 코드(NB-880): 깊은 경로 키 연산이 먼저 적용되므로 `stack_panel` 안의 빨강과 `perf_turtle_panel` 의 초록이 둘 다 보인다. 얕은 연산이 먼저면 바깥 배열을 다시 만든 뒤라 빨강 쪽 연산이 옛 노드에 적용되어 빨강이 사라질 것으로 본다.
-- c-file29-globals, 코드(16 NB-904)와 1.26.65 실측: b 가 보이면 팩 전역 변수 파일이 읽힌 것이다. a 가 숨으면 엔진 값(true)이 이기고, 보이면 팩 값이 이긴다. 팩 값이 이기면 바닐라 `perf_turtle` 패널의 `ignored` 도 함께 풀린다.
+- c-debug-fill, 코드(NB-903): p 는 초록 20%, i 는 빨강 대신 파랑 20%(texture 와 color 가 바뀜), l 은 흰색 20% 바탕. 실측 jui70-kc-3: 그대로이고 l 의 글자도 함께 흐려진다.
+- c-debug-alpha: 초록이 0.2 로 흐리면 `debug` 가 `alpha` 뒤에 적용되고, 진하면 `alpha` 가 뒤에 적용된다. jsoncpp 는 키를 사전순으로 두므로 JSON 에 적는 순서는 결과에 영향이 없다. 실측 jui70-kc-3: 흐리다. `debug` 가 뒤에 적용된다.
+- c-nb880-depth, 코드(NB-880): 깊은 경로 키 연산이 먼저 적용되므로 `join_prompt_text_panel` 안의 빨강과 `splitscreen_join_popup` 끝의 파랑이 둘 다 보인다. 얕은 연산이 먼저면 바깥 배열을 다시 만든 뒤라 빨강 쪽 연산이 옛 노드에 적용되어 빨강이 사라질 것으로 본다. 대상은 두 번째 사본이어야 한다. 1.26.70.3 에 없는 파일(예: `perf_turtle`)을 쓰면 첫 파일이 되어 `modifications` 가 연산으로 모이지 않는다(실측 jui70-kc-2 첫 실행).
+- c-file29-globals, 코드(16 NB-904)와 1.26.65 실측: b 가 보이면 팩 전역 변수 파일이 읽힌 것이다. a 가 숨으면 엔진 값(true)이 이기고, 보이면 팩 값이 이긴다. 실측 jui70-kc-2: b 보임, a 숨음. 엔진 값이 이긴다.
 
 팩 오류 알림 확인용(NB-909). 다른 사례의 화면을 가리지 않도록 이 키트만 따로 돌린다.
 
@@ -308,14 +308,14 @@ export const cases = [
 import { box, root } from './lib/jui70.mjs';
 
 export const extraFiles = {
-  'ui/perf_turtle.json': { namespace: 'perf_turtle', perf_turtle_panel: { modifications: [{ array_name: 'controls' }] } },
+  'ui/toast_screen.json': { namespace: 'toast_screen', toast_progress_bar: { modifications: [{ array_name: 'controls' }] }, kc7_probe: box('r', [20, 8]) },
 };
 
 export const cases = [
-  { id: 'c-packerror-join', root: root(10, { a: box('g', [20, 8]) }) },
+  { id: 'c-packerror-join', root: root(10, { a: box('g', [20, 8]), 'p@toast_screen.kc7_probe': { offset: [30, 0] } }) },
 ];
 ```
 
-- c-packerror-join: `operation` 이 없는 연산은 코드 8 로 그 사본을 버린다(NB-881, NB-888). 월드에 들어갈 때 채팅에 `At least one of your resource or behavior packs failed to load.` 가 나오면 UI 팩 오류가 판정에 들어가는 것이고, 나오지 않으면 NB-909 의 다른 목록이라는 읽기와 맞는다. 화면이 열릴 때 뜨는 팩 오류 알림 창(i8-clip 을 가린 것)은 이것과 따로 적는다.
+- c-packerror-join: `operation` 이 없는 연산은 코드 8 로 그 사본을 버린다(NB-881, NB-888). 버려지면 같은 사본의 `kc7_probe` 도 없어 x 30 에 빨강이 없다. 2026-12-12 실행에서는 사본 오류가 없는 kit 에서도 입장 문장이 나왔으므로, 그 원인을 없앤 월드에서만 아래 판정이 된다. 월드에 들어갈 때 채팅에 `At least one of your resource or behavior packs failed to load.` 가 나오면 UI 팩 오류가 판정에 들어가는 것이고, 나오지 않으면 NB-909 의 다른 목록이라는 읽기와 맞는다. 화면이 열릴 때 뜨는 팩 오류 알림 창(i8-clip 을 가린 것)은 이것과 따로 적는다.
 
 디버깅 규칙의 kit 은 `golden-measure/cases/kd-3.mjs`(DBG-08, 09, 15, 24, 25, 30, 32) 와 `kd-4.mjs`(DBG-34 의 로그 문구) 다. 사례별 코드 예상은 같은 이름의 `.expect.md` 에 있다. kd-dbg30-literals 는 `1e-2` 가 `-` 에서 끊기는지(17 NB-721), kd-dbg25-vanilla 는 NB-451 의 표를 가른다.
