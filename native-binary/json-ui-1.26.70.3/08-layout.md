@@ -111,7 +111,7 @@ Windows 1.26.70.3 클라이언트(Minecraft.Windows.exe)에서 JSON UI 레이아
 - 함수: 0x140e79600 (규칙 생성 분기), 0x140e7f860, 0x140e74f60
 - 확신도: 중간, stack panel 분기는 높음. 일반 부모에서 0이 된다는 것은 변환 함수에 모드 확인이 없다는 정적 관찰에서 나온 결론이며 실측하지 않았다.
 
-- stack panel 의 쌓는 축에서 `fill`: NB-331 (07 문서) 참고. 부모 크기에서 fill 이 아닌 형제 크기를 뺀 값이다.
+- stack panel 의 쌓는 축에서 `fill`: NB-331 (07 문서), NB-502 (11 문서) 참고. 부모 크기에서 보이는 fill 아닌 형제 크기를 뺀 값을 보이는 fill 자식 수로 나눈 값이다.
 - 그 밖의 위치(일반 부모, stack panel 의 교차 축)에서 `fill`: 크기 식에 항이 없고, 일반 생성기는 fill 모드를 따로 다루지 않는다. 그래서 Width 또는 Height 규칙이 항 없는 합(0)이 되고, min_size 가 있으면 그 값으로 올라간다.
 - `offset`에 `fill`을 쓰면 오프셋 항이 붙지 않는다(오프셋은 모드 1일 때만 붙음, NB-308).
 
@@ -148,6 +148,9 @@ Windows 1.26.70.3 클라이언트(Minecraft.Windows.exe)에서 JSON UI 레이아
 1. `anchor_from` 계수 곱하기 부모 Width (Anchor to 종류, 계수 +)
 2. `anchor_to` 계수 곱하기 자기 Width, 음수 (Anchor from 종류, 계수 -)
 3. `offset` 의 X 식 항들. `offset` 모드가 1(숫자나 유효한 문자열 식)일 때만 붙는다.
+4. 자기 XOffsetDelta 규칙 값(Offset delta 항, 계수 +1). 드래그, 커서 추적이 바꾸는 값이다(11 문서 NB-508, NB-510~512).
+
+위치는 부모 기준 상대값이고 해결기는 반올림하지 않는다(11 문서 NB-509). stack_panel 자식에는 3, 4 가 붙지 않는다(11 문서 NB-504).
 
 계수가 0인 항은 만들지 않는다(예: `top_left` 는 앵커 항이 없음). 즉 자식의 기준점(`anchor_to`)을 부모의 기준점(`anchor_from`)에 맞추고 offset 만큼 옮긴다. offset 도 크기 식이므로 `"50%"`, `"10px"`, `"100%x"` 같은 표기를 모두 쓸 수 있고, `N%` 는 offset 의 축에 맞는 부모 크기 비율이다.
 
@@ -186,7 +189,7 @@ Windows 1.26.70.3 클라이언트(Minecraft.Windows.exe)에서 JSON UI 레이아
 - 부모가 stack_panel: 07 문서 NB-331, NB-332.
 - 그 밖: 일반 생성기 0x140e7f860 (NB-305, NB-308, NB-309).
 
-추가 관찰(중간): 일반 생성기는 Width/Height 규칙을 만든 뒤, 컨트롤 플래그(컨트롤 +0x18 의 비트 0x04 와 0x08)가 둘 다 켜져 있지 않으면 그 규칙을 현재 저장 값으로 즉시 "해결됨" 처리한다. 이 두 비트의 의미는 확인하지 못했다.
+추가 관찰(중간): 일반 생성기는 Width/Height 규칙을 만든 뒤, 컨트롤 플래그(컨트롤 +0x18 의 비트 0x04 와 0x08)가 둘 다 켜져 있지 않으면 그 규칙을 현재 저장 값으로 즉시 "해결됨" 처리한다. 두 비트는 보임 상태다. 0x04 는 `visible`, 0x08 은 stack panel 우선순위 숨김이 끄는 비트이고, 둘 다 켜져야 보인다(11 문서 NB-507, NB-513). 즉 숨은 컨트롤의 크기는 숨기 전 값으로 고정된다.
 
 ## NB-312 해결기와 unsolvable 메시지
 - 함수: 0x140e81830 (해결 루프), 0x140e805d0 (해결 가능 판정), 0x140e6fe70 (구동)
@@ -215,7 +218,10 @@ Windows 1.26.70.3 클라이언트(Minecraft.Windows.exe)에서 JSON UI 레이아
 
 - bool 속성(contained, follows_cursor, follows_cursor_inside_parent, inherit_max_sibling_*)은 JSON bool 이 아니면 false 다. 문자열 `"true"` 는 false 로 읽힌다.
 - `priority` 는 정수.
-- `contained` 가 레이아웃 해결 단계에서 쓰이는 것은 이번에 읽은 규칙 생성기에서 찾지 못했다. 드래그나 커서 추적 쪽에서 쓰일 가능성이 있으나 확인하지 않았다.
+- `contained` 는 레이아웃 규칙을 바꾸지 않고 드래그 때 오프셋 변화량을 [0, 부모 크기 - 자기 크기] 로 자른다(11 문서 NB-510).
+- `draggable` 값: not_draggable 0, horizontal 1, vertical 2, both 3, 기본 not_draggable(11 문서 NB-511).
+- `follows_cursor`, `follows_cursor_inside_parent` 의 위치 식: 11 문서 NB-512.
+- `priority_rule` 값: default 0, show_when_controls_are_hidden 1. stack panel 넘침 숨김에 쓰인다(11 문서 NB-513).
 
 ## NB-314 크기, 오프셋 바인딩 대상
 - 함수: 0x145e9fd70 (바인딩 값 적용, 대상 이름 FNV-1a 해시 분기)

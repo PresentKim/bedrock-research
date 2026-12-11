@@ -137,33 +137,35 @@ factory 파싱 중 오류 메시지:
 - `JSON UI parse failure: The factory name should not be empty!`: factory 의 `name` 이 빈 문자열일 때.
 - `JSON UI parse failure: factory_variables should all be strings of json variables created higher up the tree.`: `factory_variables` 항목이 문자열이 아닐 때.
 
-## NB-331 stack_panel 의 자식 배치
-- 함수: 0x140e79600 (stack panel 분기), 0x140e70fe0 (평가)
-- 확신도: 높음 (fill 규칙과 오프셋 항), 중간 (orientation 값 0/1 대응은 분기 모양에서 추론).
+## NB-331 stack_panel 의 자식 배치: fill 은 남은 공간을 같은 몫으로 나눈다
+- 함수: 0x140e79600 (stack panel 분기), 0x140e70fe0 (평가), 0x140e70c40 (fill 몫)
+- 확신도: 높음 (fill 규칙, 몫, 위치 항, 실측 50/50 과 일치), 중간 (orientation 값 0/1 대응은 분기 모양에서 추론).
 
 orientation 내부 값 0 은 가로(Width 방향으로 쌓음), 1 은 세로로 처리된다. 문자열과 기본값은 남은 것 참고.
 
 쌓는 축 크기:
-- 쌓는 축 크기가 `fill` 인 자식: Width(또는 Height) = 부모 크기 - (fill 이 아닌 다른 형제들의 같은 축 크기 합). 최소 0 으로 클램프되고, 자식의 `max_size` 가 그 축에서 유효하면 상한으로 쓴다.
-- fill 자식이 여러 개면 남은 공간을 나누지 않는다. 각 fill 자식이 같은 남은 공간 전체를 받는다. 그래서 fill 자식 둘은 서로 겹치거나 부모를 넘친다.
-- fill 이 아닌 자식은 일반 규칙(08 문서)을 쓴다. 그래서 쌓는 축의 `"100%"` 는 남은 공간이 아니라 부모 전체 크기다.
+- 쌓는 축 크기가 `fill` 인 자식: (부모 크기 - 보이는 fill 아닌 형제들의 같은 축 크기 합) / 보이는 fill 자식 수. 반올림 없음. 최소 0 으로 클램프되고(자기 `min_size` 는 쓰지 않음), `max_size` 상한은 축과 상관없이 max_size X 모드가 유효할 때만 붙는다(11 문서 NB-502, NB-503).
+- 실측(1.26.70.3): 120 px 가로 스택에 20 px, fill, fill 이면 fill 둘이 각 50.
+- 이전 판은 "각 fill 자식이 남은 공간 전체를 받는다"고 적었다. 항 계수 1.0 만 보고, 평가 때 곱해지는 몫 1/(fill 수)(0x140e70c40)를 놓친 잘못된 읽기였다.
+- fill 이 아닌 자식은 일반 규칙(08 문서)을 쓴다. 그래서 쌓는 축의 `"100%"` 는 남은 공간이 아니라 부모 전체 크기다(실측 120 px 로 확인).
 
 쌓는 축 위치:
-- 두 번째 자식부터 위치는 바로 앞 형제의 위치와 크기에 따라 정해진다(Stack panel item offset 항).
-- `use_child_anchors` 가 false 이면 자식 컨트롤에 저장된 위치 값(컨트롤 +0x40, +0x44)이 0이 아닐 때 0으로 되돌린다(0x145e40a00). 이 경우 자식의 `offset` 항이 붙는지는 확인하지 않았다.
+- 두 번째 자식부터 위치 = 앞 형제 위치 + 앞 형제 크기(Stack panel item offset 항). 앞 형제가 숨어 있으면 크기 몫은 0.
+- 스택 자식의 위치 규칙에는 `offset` 항과 오프셋 변화량 항이 붙지 않는다(11 문서 NB-504).
+- `use_child_anchors` 가 false 이면 자식 컨트롤에 저장된 위치 값(컨트롤 +0x40, +0x44)이 0이 아닐 때 0으로 되돌린다(0x145e40a00).
 - 교차 축 위치는 아래 NB-332.
 
 ## NB-332 stack_panel 의 use_child_anchors
 - 함수: 0x140e79600, 0x140e76800
-- 확신도: 중간, 항 생성 호출은 확인했으나 앵커 항의 기준 규칙(부모, 자기)을 축별로 끝까지 대조하지 않았다.
+- 확신도: 높음, 두 앵커 항 호출의 대상 컨트롤과 계수를 축별로 대조했다.
 
-`use_child_anchors` 가 true 이면 자식의 `anchor_from`, `anchor_to` 로 앵커 항을 추가한다. 교차 축은 부모 크기 기준, 쌓는 축은 자기 크기 기준으로 계수를 붙인다. false 이면 앵커 항이 없어 자식은 교차 축의 시작(왼쪽 또는 위)에 붙는다(추론).
+`use_child_anchors` 가 true 이면 축마다 앵커 항 두 개를 붙인다. 교차 축: anchor_from 계수 곱하기 부모 크기, 빼기 anchor_to 계수 곱하기 자기 크기. 쌓는 축: 두 항 모두 자기 크기 기준이라 (from 계수 - to 계수) 곱하기 자기 크기만큼 밀리고, 이 이동은 뒤 형제 위치에도 이어진다. false 이면 앵커 항이 없어 자식은 교차 축의 시작(왼쪽 또는 위)에 붙는다. 자세한 것은 11 문서 NB-505.
 
 ## NB-333 stack panel 에서 숨은 자식
-- 함수: 0x140e70fe0 (항 종류 20 평가)
-- 확신도: 낮음, 문자열 `_first_hidden_child_index` 와 항 종류 이름 `Stack Panel Visibility` 만 확인했다.
+- 함수: 0x140e70fe0 (항 종류 11, 12, 13, 20 평가), 0x140e70c40
+- 확신도: 중간, 평가 분기를 읽었고 실측은 없다.
 
-StackPanelVisibility 슬롯과 항이 있고, 평가 함수가 자식 목록과 `_first_hidden_child_index` 문자열을 쓴다. 보이지 않는 자식이 쌓는 위치에서 빠지는지, 크기 0으로 계산되는지는 해석하지 않았다. `ignored` 컨트롤은 정의 로드 단계에서 빠지는 것으로 보이며 다른 작업자 영역이다.
+보이지 않는 자식(컨트롤 +0x18 의 보임 비트 0x04, 0x08 이 모두 켜져 있지 않음)은 쌓는 위치 계산에서 크기 0 으로 다뤄져 자리를 차지하지 않고, fill 몫 계산에서도 빠진다(11 문서 NB-502, NB-504, NB-507). 항 종류 20(Stack Panel Visibility)은 `priority`, `priority_rule` 로 넘치는 자식을 숨기는 규칙이다(11 문서 NB-513). `ignored` 컨트롤은 정의 로드 단계에서 빠지는 것으로 보이며 다른 작업자 영역이다.
 
 ## NB-334 collection_panel 과 grid_page_indicator
 - 함수: 0x140dacee0 (컨트롤 종류 이름표), 0x140dad8c0, 0x140dad940

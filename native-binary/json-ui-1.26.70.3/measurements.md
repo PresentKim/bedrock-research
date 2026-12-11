@@ -9,6 +9,24 @@
 - 컨트롤 크기와 위치는 게임 안 컨트롤 트리(`ui_tree`)의 사각형으로 읽는다. 아래 px 값은 GUI px다.
 - 콘텐츠 로그 파일은 약 4 KB 단위로 버퍼에 모였다가 기록된다. 게임을 강제 종료하면 기록되지 않은 줄이 사라지므로, 창을 정상 종료한 뒤 파일을 읽는다.
 
+## 레이아웃 해결기 r2 (2026-12-11)
+
+`11-layout-solver.md` 의 실측 제안으로 만든 팩. 모두 가로 또는 세로 stack_panel, panel 안의 단색 image 다. 값은 GUI px.
+
+| 사례 | 구성 | 결과 | 판정 |
+| --- | --- | --- | --- |
+| fill-three-odd | 가로 stack 121 안에 20, fill, fill, fill | fill 셋 모두 약 33.7 (화면 135 px씩, 위치 88, 223, 357) | 남은 101을 셋이 소수로 나눈다 (NB-331, NB-502) |
+| hidden-child | 120 안에 숨은 20, 30, fill | 30짜리가 0에서 시작, fill 90 | 숨은 자식은 자리와 fill 몫 계산에서 0 (NB-504, NB-507) |
+| stack-offset | 20, offset [10,3] 인 30, 20 | offset 자식이 20, 0 에 놓이고 다음 자식은 50 | 스택 자식의 offset 은 무시된다 (NB-504) |
+| cross-fill | 가로 stack 높이 12 안의 높이 fill, min_size [30,5] 인 높이 fill | 높이 0, 그리고 5 | 교차 축 fill 은 0, min_size 까지만 커진다 (NB-506) |
+| panel-fill | 일반 panel 안의 폭 fill, min_size [40,6] 인 폭 fill | 폭 0, 그리고 40 | 일반 부모 아래 fill 은 0 (NB-506) |
+| vfill-max-default | 세로 stack 40 안에 5, max_size ["default",10] 인 fill, 5 | fill 높이 30 | max_size X 가 default 면 세로 fill 높이 상한이 붙지 않는다 (NB-503) |
+| vfill-max-number | 같은 구성, max_size [100,10] | fill 높이 10 | X 가 숫자면 Y 상한 10 이 붙는다 (NB-503) |
+| child-anchors | use_child_anchors 가로 stack 120x16 안 20x6 셋: center/center, right_middle/left_middle, bottom_left | (0,5), (40,5), (60,10) | 쌓는 축은 (from - to) x 자기 크기만큼 밀리고 교차 축은 앵커 식 (NB-505) |
+| anchor-offset-expr | panel 120x20 안 20x6, bottom_right, offset ["-10px","50% - 12px"] | (90, 12) | 위치 = 앵커 + offset, % 는 부모 기준 (NB-508) |
+| hidden-in-c | 폭 "100%c" 가로 stack 안 20, 숨은 30, 20 | stack 폭 40 | %c 합에 숨은 자식은 들어가지 않는다 |
+| fraction-pos | offset 10.3, 폭 33.3 (화면 41.2 부터 133.2 px) | 화면 픽셀 969 부터 1102 까지 칠해진다 | 왼쪽 969.2 는 969, 오른쪽 1102.4 는 1103 으로 바깥쪽으로 넓혀 그린 것으로 보인다. 화면 배율 4에서 한 경우라 규칙으로 확정하지 않는다 |
+
 ## golden kit 1차 (2026-12-11)
 
 mcbe-json-ui-tester `feat/phase2` 커밋 26920c9의 `test/golden` 12개 사례.
