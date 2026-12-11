@@ -67,7 +67,7 @@ ka-5 (8건)는 월드에 들어가지 못해 `ka-5a.mjs` .. `ka-5d.mjs` 로 나�
 
 ## 입력, 텍스트, 이미지 jui70-kb (2026-12-12)
 
-kit 은 `golden-measure/cases/kb-1.mjs` .. `kb-5.mjs`, 사례별 예상은 같은 이름의 `.expect.md` 다. 36건 가운데 31건이 맞고, 1건은 예상과 달랐으나 코드를 다시 읽어 설명되며(NB-602 고침), 2건은 kit 잘못이라 다시 잰다, 2건은 판정하지 못했다. kb-4 의 인벤토리 ui_tree 는 일부만 담겨 kb4 컨트롤이 없었고, 그래서 트리에서 위치를 찾던 hover, press 단계가 모두 건너뛰어졌다. 단계는 고정 좌표(패널 원점 GUI (2, 2), x4)로 고쳤다.
+kit 은 `golden-measure/cases/kb-1.mjs` .. `kb-5.mjs`, 사례별 예상은 같은 이름의 `.expect.md` 다. 48건 가운데 44건이 맞고, 1건은 예상과 달랐으나 코드를 다시 읽어 설명되며(NB-602 고침), 3건은 판정하지 못했다. kb-4 의 인벤토리 ui_tree 는 일부만 담겨 kb4 컨트롤이 없으므로, hover, press 단계는 고정 좌표(패널 원점 GUI (2, 2), x4)로 잰다. kb-2, kb-4 다시 재기는 창이 1920 x 1057 (GUI 480 x 265)이었고, 패널이 왼쪽 위에 붙어 있어 좌표는 그대로 맞았다.
 
 | 사례 | 코드 예상 (NB) | 결과 | 판정 |
 | --- | --- | --- | --- |
@@ -78,7 +78,7 @@ kit 은 `golden-measure/cases/kb-1.mjs` .. `kb-5.mjs`, 사례별 예상은 같�
 | kb1-fonttype-binding | `#font_type` 바인딩은 알려진 별칭만 바꾸고 모르는 이름은 기본 글꼴 (NB-935) | MinecraftTen 23 x 11.75, NoSuchFont 24 x 10 | 맞음 |
 | kb1-localize-expr | view 식으로 만든 키도 현지화 (NB-546) | localize 켬 14 x 10 (번역문), 끔 40 x 10 (키 글자) | 맞음 |
 | kb1-missing-key | 없는 키는 키 글자를 그대로 찍음 (NB-546) | 둘 다 70 x 10 | 맞음 |
-| kb1-hotbar | 개수 1 은 빈 글, 5 와 2 는 한 자리, 64 는 두 자리 (NB-551) | hotbar 에 개수 글이 하나도 그려지지 않고 트리에 item_count 컨트롤이 없음 | 판정 못 함 |
+| kb1-hotbar | 개수 1 은 빈 글, 5 와 2 는 한 자리, 64 는 두 자리 (NB-551) | HUD hotbar 에 개수 글이 하나도 그려지지 않고 트리에 item_count 컨트롤이 없음. 같은 칸을 kb-4 인벤토리 화면 hotbar 에서 보면 1개 칸은 빈 글, 나머지는 `5`, `64`, `2` | HUD 는 판정 못 함 |
 | kb2-clip-zero | `clip_ratio` 0 은 자르기를 건너뛰어 keep_ratio 정사각, 0.01 은 자르기 분기에 들어가 내림 0 이라 전체, 0.5 는 반 (NB-566, 568, 571) | 0 은 가운데 정사각형, 0.01 은 막대 전체, 0.5 는 왼쪽 반 | 맞음 |
 | kb2-hex-color | 색 이름 표만 읽고 `#rrggbb` 는 흰색, 로그 없음 (NB-406) | `#ff3333` 흰색, 배열 (255, 51, 51), 이름 `red` (255, 0, 0) | 맞음 |
 | kb2-tiled-names | `"xy"`, `"yx"` 는 두 축 반복, 대문자 `"XY"` 는 반복 안 함 (NB-570) | xy, yx 반복, XY 는 20 x 20 하트 하나가 가운데 | 맞음 |
@@ -87,7 +87,7 @@ kit 은 `golden-measure/cases/kb-1.mjs` .. `kb-5.mjs`, 사례별 예상은 같�
 | kb2-texture-binding | `#texture` 경로를 그대로 찾고, 대문자 경로는 없는 텍스처 (NB-561, 577) | ok 하트, 대문자 경로 자홍 체커, p1024 빈칸, p1023 체커 | 맞음 |
 | kb2-gray-tint | 틴트를 먼저 곱한 뒤 흑백 (NB-575, 986) | 회색 126 | 맞음 |
 | kb2-gradient-defaults | 기본 흰색, 세로는 위가 color1, `horizontal` 은 왼쪽이 color1 (NB-579) | c1 빨강에서 흰색, 지정 없음 흰색, 가로 흰색에서 (78, 128, 255) | 맞음 |
-| kb2-glint | aux 에 32768 을 더하면 반짝임 (NB-895, 896) | 아무것도 그려지지 않음, 로그 `Invalid aux value in item ID "minecraft:iron_helmet:32768"` | kit 잘못. 상수 id 가 NB-895 다시 쓰기에 걸렸다. view 바인딩으로 고쳐 다시 잰다 |
+| kb2-glint | aux 에 32768 을 더하면 반짝임 (NB-895, 896) | 첫 실행: 상수 id 가 NB-895 다시 쓰기에 걸려 `Invalid aux value in item ID "minecraft:iron_helmet:32768"` 이 남고 아무것도 안 그려짐. 다시 재기: `#item_name` 을 가진 숨은 패널의 값을 view 바인딩으로 넘기자 두 renderer 모두 아무것도 그리지 않고 로그도 없음 | 판정 못 함. 바인딩으로 받은 값이 JSON 정수가 아니어서 NB-896 이 -1 로 읽는지, 숨은 패널 bag 이 다시 쓰이지 않았는지 코드로 나누지 못했다. kit 은 0x1010000 보다 작은 정수(65536, 98304)를 renderer bag 에 바로 두도록 고쳐 다시 잰다 |
 | kb2-flip-orientation | `flip_book` 은 가로 시트면 x 로, 세로면 y 로 넘김 (NB-601, 610) | 가로 0번 프레임, 세로는 18 x 3.33 칸을 늘이지 않고 keep_ratio 로 약 12 x 2.2 GUI 에 그림 | 맞음. 칸 크기는 예상대로이고, 늘어난 그림을 적은 예상 문구가 이미지 기본 keep_ratio 를 빠뜨렸다 |
 | kb3-unknown-type | 모르는 `anim_type` 은 애니메이션 객체를 만들지 않음, 대문자도 모름 (NB-601) | `fade`, `Alpha` 는 흰 상자 그대로, `alpha` 는 사라짐. 로그 `Unknown property [duration]` 등 | 맞음 |
 | kb3-clip-anim | clip 애니메이션이 `clip_ratio` 를 바꿈 (NB-571, 609) | 왼쪽 반만 흰색(20 GUI), 애니메이션 없는 쪽 전체 | 맞음 |
@@ -103,9 +103,21 @@ kit 은 `golden-measure/cases/kb-1.mjs` .. `kb-5.mjs`, 사례별 예상은 같�
 | kb4-wheel-props | 휠 속성은 모두 아는 속성 (NB-410) | `Unknown property` 로그 없음 | 맞음 |
 | kb4-mapping-fields | 매핑 항목의 12 키는 모두 아는 키 (NB-801, 802) | `Unknown property` 로그 없음 | 맞음 |
 | kb4-hover-state-var | `$hover_state`, `$pressed_state` 는 조상에 없으면 경고 (NB-825) | 해당 상자만 `Expected variable not found in ancestor tree: '$hover_state'`, `'$pressed_state'` | 맞음 |
-| kb4-press-type | `mapping_type: "Pressed"` 는 모르는 값 (NB-802) | `Unrecognized mapping type String: Pressed` (kb4_t_type) | 맞음 (로그만) |
-| kb4-open | 잠긴 버튼은 `locked_control` (NB-811) | 잠긴 버튼만 빨강 | 맞음 |
-| kb4-hover, press, edit | hover, press, 편집 상자 입력 (NB-800 .. 937) | 모든 단계가 `missing` 으로 건너뜀 | kit 잘못. 고정 좌표로 고쳐 다시 잰다 |
+| kb4-open | 잠긴 버튼은 `locked_control`, 나머지는 default (NB-811) | 잠긴 버튼만 빨강, 나머지 회색. `kb4_follow` 는 숨어 있고 파랑 `kb4_after` 가 stack 맨 위 | 맞음 |
+| kb4-hover-btn | hover 면 `hover_control` 만 (NB-811) | 노랑 | 맞음 |
+| kb4-hover-locked | 잠긴 버튼은 hover 를 보지 않음 (NB-811) | 빨강 그대로 | 맞음 |
+| kb4-hover-nomap | `button_mappings: []` 여도 hover 는 `hover_enabled` 만 봄 (NB-809) | 노랑 | 맞음 |
+| kb4-hover-nohover | `hover_enabled: false` 면 hover 없음 (NB-800, 809) | 회색 그대로 | 맞음 |
+| kb4-hover-tip | `hover_text_renderer` 는 `#hover_text` 를 현지화하지 않음 (NB-823, 937) | 커서 옆에 `gui.done` 그대로 | 맞음 |
+| kb4-hover-bare | 정의 없는 `unchecked_hover_control` 이 골라져 아무것도 안 보임 (NB-816) | 회색 칸이 사라짐 | 맞음 |
+| kb4-press-full | 누른 뒤 `checked_hover`, `#toggle_state` 를 읽는 형제가 보이고 stack 이 아래를 밈 (NB-817) | 시안, 초록 `kb4_follow` 가 생기고 파랑이 그 아래로 내려감 | 맞음 |
+| kb4-press-type | `mapping_type: "Pressed"` 는 모르는 값이라 오류를 남기고 pressed 로 처리 (NB-802) | `Unrecognized mapping type String: Pressed` (kb4_t_type), 토글이 시안으로 뒤집힘 | 맞음 |
+| kb4-press-gaze | `gamepad_and_not_gaze` 는 조건 없음 (NB-802, 825) | 시안으로 뒤집힘 | 맞음 |
+| kb4-press-pad | `gamepad` 조건은 마우스에서 통과 못 함 (NB-805) | 노랑 그대로 | 맞음 |
+| kb4-press-listen-plain | `consume_hover_events` 패널 아래에서 `always_listen_to_input` 토글만 눌림 (NB-804, 806, 809) | listen 초록, plain 회색 | 맞음 |
+| kb4-away | 커서를 치우면 full, type, gaze 초록, pad 회색, bare 회색 (NB-816, 817) | 그대로. 다만 커서를 (960, 40) 에 둔 이 장에서 `kb4_link_bad` 가 노랑이었고, 다음 link-bad 장에서는 회색이었다. press-plain 장에서는 입력창 테두리가 흰색이었다. 원인은 정하지 않았다 | 맞음 (토글), 노랑은 기록만 |
+| kb4-link-bad | 목록에 없는 `#hyperlink` 는 열리지 않음 (NB-822) | 누른 뒤 `inventory_screen` 그대로 | 맞음 |
+| kb4-edit-typed | 입력 글은 `text_control` 라벨 bag 에만 들어감 (NB-922) | 라벨을 읽은 쪽 `abc`, 입력창을 읽은 쪽 `-` | 맞음 |
 | kb5-menu-cancel | Esc(`button.menu_cancel`)는 처리기가 없어 인벤토리가 열린 채, 인벤토리 키는 닫음 (NB-351) | 연 뒤 `inventory_screen`, Esc 뒤 `inventory_screen`, 인벤토리 키 뒤 `hud_screen` | 맞음 |
 
 ## 파일, modifications, 화면 호스트 jui70-kc (2026-12-12)
