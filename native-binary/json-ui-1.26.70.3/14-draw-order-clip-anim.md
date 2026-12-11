@@ -185,7 +185,7 @@ t는 NB-605에서 [0,1]로 잘린 값이 들어온다. 따라서 back, elastic�
 | flip_book | 이미지 `uv`와 `uv_size` 한 축 | NB-610 |
 | aseprite_flip_book | 이미지 `uv` | NB-610 |
 | offset, size | 레이아웃 식 | NB-604 |
-| wait | 없음 | 시간만 흐른다. 가상 함수 `0x145e36650`(부르는 시점은 확인하지 못함)이 컨트롤 property_bag의 `wait_duration_scaler`(수, 없으면 1.0)를 duration에 곱한다. 다른 타입은 이 키를 보지 않는다 |
+| wait | 없음 | 시간만 흐른다. 가상 함수 `0x145e36650`이 컨트롤 property_bag의 `wait_duration_scaler`(수, 없으면 1.0)를 duration에 곱한다. 이 함수는 여러 애니메이션 vtable의 슬롯 4(예: 0x1504f8790, 0x1504f87d0)에 있고, 타입 바이트(+0x8)가 wait일 때만 곱하므로 다른 타입은 이 키를 보지 않는다. 슬롯 4를 부르는 곳은 찾지 못했다. 실측(jui70-kb3 kb31-wait-scaler)에서 정의의 property_bag에 1000이나 0.001을 준 wait는 원래 길이대로 끝났다 |
 
 color, clip, uv, flip_book은 이미지 컴포넌트가 없는 컨트롤(label 등)에 붙으면 아무것도 쓰지 않고 바로 "끝"이 된다. 이미지 속성(`color`, `uv`, `clip_ratio` 등)에 `@anim` 참조를 쓰면 초기값을 그 애니메이션의 `from`에서 읽는다(flip_book은 `fps` 키를 묻는다).
 
