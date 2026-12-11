@@ -104,7 +104,7 @@ Unknown properties found in def[fade_activated] from namespace[jui70_animdef]
 | --- | --- | --- | --- |
 | lay51-cycle | `unsolvable` 줄, c1 과 c2 가 풀리지 않음 | `JSON UI unsolvable layout rule set for controls: 'row', 'c1', 'c2'`, c1 과 c2 폭 0 | 맞음 (NB-949) |
 | lay51-panel | 두 열 높이 10, panel 높이 10 | 같음 | 맞음 |
-| lay54-empty | 자식 없는 `100%c + 8px` panel 높이 8 | ui_tree 에서 `unpositioned`. 다음 칸은 높이 40 px(GUI 10, 바깥 panel)만큼 내려 놓였다 | 판정 못 함. 그리는 자손이 없는 panel 은 절대 위치 캐시 비트(+0x18 bit 0x01)가 켜진 채 남아 ui_tree 가 `unpositioned` 로 적는다(NB-660). image 로 바꾼 `lay54-empty-img` 로 다시 잰다 |
+| lay54-empty | 자식 없는 `100%c + 8px` panel 높이 8 | ui_tree 에서 `unpositioned`. 다음 칸은 높이 40 px(GUI 10, 바깥 panel)만큼 내려 놓였다 | 판정 못 함. 그리는 자손이 없는 panel 은 절대 위치 캐시 비트(+0x18 bit 0x01)가 켜진 채 남아 ui_tree 가 `unpositioned` 로 적는다(NB-660). image 로 바꾼 `lay54-empty-img` (jui70-k3) 는 100 x 8 로 코드 예상과 맞았다 (NB-304, NB-671) |
 | lay54-two | 높이 28 | 28 | 맞음 |
 | t-dhash | `##abc` 는 빈 글, bag 의 `##abc` 는 `ok`, `§r#abc` 는 `#abc` | `##abc`, `##abc`, `#abc` | 처음 예상과 다름, 다시 읽어 설명함. 그릴 글은 0x145e25950 이 만들고, `##` 로 시작하면 bag 을 보지 않고 글 전체를 그대로 쓴다 (NB-942) |
 | c-colidx-image | 초록 둘 다 보임, `ci_out` 만 경고 | 초록 둘 다 보임. 원본 콘텐츠 로그에 `Unknown properties found in def[ci_out]` 과 `- Unknown property [collection_index]` 가 있다. `ci_pan` 은 `unpositioned` | 맞음 (NB-906). 경고는 여러 줄 항목이라 측정 도구가 첫 줄만 모았던 것이다. `ci_pan` 은 lay54-empty 와 같은 이유 |
