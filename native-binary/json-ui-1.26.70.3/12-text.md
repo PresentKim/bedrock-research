@@ -31,7 +31,7 @@ label 컴포넌트는 0x300 바이트다. 파서가 쓰는 자리는 다음과 �
 - `smooth`: smooth 글꼴 슬롯
 - `unicode`: UnicodeFont (font/glyph_ 페이지만)
 - `default` 또는 빈 문자열: DefaultFont
-- 그 밖의 이름: font_metadata.json 의 글꼴 이름과 별칭(`MinecraftTen`, `SmoothFontLatin`, `SmoothFontWithHangulFallback`, `SmoothWithEmoticons`, `MinecraftTenEmoticon`, `SmoothSmall` 등)에서 찾는다. 못 찾으면 `Could not find font alias {}` 를 남기고 기본 글꼴을 쓴다.
+- 그 밖의 이름: font_metadata.json 의 글꼴 이름과 별칭(`MinecraftTen`, `SmoothFontLatin`, `SmoothFontWithHangulFallback`, `SmoothWithEmoticons`, `MinecraftTenEmoticon`, `SmoothSmall` 등)에서 찾는다. 못 찾으면 `Could not find font alias {}` 를 남기고 기본 글꼴을 쓴다(NB-935).
 
 label 파서는 `font_type` 이 해석되지 않으면 화면의 기본 글꼴, 그것도 없으면 전역 기본 글꼴을 쓴다. `backup_font_type` 은 있을 때만 +0xc0 에 넣고 +0x2fc bit7 을 켠다.
 
@@ -199,16 +199,16 @@ layout 의 크기 모드가 기본(0)인 축은 32767 을 최대값으로 쓴다
 
 실측은 hide_hyphen false 와 true 모두 `AAA` `AAA` `AA`, 20x30 이었다. 이 결과는 스위치가 꺼진 경우의 결과와 같다. 코드에서 스위치를 끄는 조건은 언어 코드 네 개뿐이므로, 측정한 클라이언트의 언어가 한국어(`ko_KR`)였다면 그대로 설명된다. 언어 설정은 확인하지 않았다(실측 제안 참고).
 
-`hide_hyphen` 은 label 플래그 bit4 로 측정 옵션(+2 바이트)에 들어가지만, 이 옵션을 읽는 측정기 구현을 찾지 못해 효과는 정하지 못했다. 하이픈 판정 함수는 이 값을 받지 않는다.
+`hide_hyphen` 은 label 플래그 bit4 로 측정 옵션에 들어간다. 하이픈 판정 함수는 이 값을 받지 않고, 측정기가 판정 전에 본다(NB-933).
 
 ## NB-536 줄 높이와 line_padding
 
 - 함수: 0x1425508e0, 0x1425535c0, 줄 높이 0x142537e50 (Font 슬롯 7), 글꼴 배율 0x142537de0 (Font 슬롯 9)
-- 확신도: 높음(줄 높이 식과 실측 일치), 중간(line_padding 을 더하는 코드 위치)
+- 확신도: 높음(줄 높이 식과 실측 일치, line_padding 은 NB-932)
 
 줄 높이는 Font 슬롯 7 이 돌려주며 값은 (글꼴 배율) x 10 이다. 글꼴 배율은 슬롯 9 가 돌려주는 글꼴 객체 +0x218 값이고 0 이하이면 1.0 이다. 기본 글꼴은 1.0 이라 줄 높이 10 이다. 측정 높이는 줄 수 x 10 x 글자 배율이다.
 
-그리기 쪽은 줄마다 줄 높이 + 줄 간격 인자를 더하고 첫 줄을 그 인자의 절반만큼 내린다. 측정 함수(0x1425508e0)에는 줄 간격을 더하는 곳이 없지만, 실측에서 line_padding 은 측정 높이에 줄마다 더해진다: `A` 6x10, `A\nA` 6x20, `A\nA` 에 line_padding 4 는 6x28 = (10 + 4) x 2. 따라서 측정기(NB-540)가 줄 수 x line_padding 을 더한다고 본다. 마지막 줄에도 더해지는지는 28 이 (10+4)x2 이므로 그렇다. 더하는 코드는 측정기 구현을 찾지 못해 직접 보지 못했다.
+그리기 쪽은 줄마다 줄 높이 + 줄 간격 인자를 더하고 첫 줄을 그 인자의 절반만큼 내린다. 측정 함수(0x1425508e0)에는 줄 간격을 더하는 곳이 없지만, 실측에서 line_padding 은 측정 높이에 줄마다 더해진다: `A` 6x10, `A\nA` 6x20, `A\nA` 에 line_padding 4 는 6x28 = (10 + 4) x 2. 측정기가 줄 간격에 line_padding 을 넣어 줄마다 더한다(NB-932).
 
 ## NB-537 가운데 정렬 그리기 경로
 
@@ -220,11 +220,11 @@ layout 의 크기 모드가 기본(0)인 축은 32767 을 최대값으로 쓴다
 ## NB-538 줄임표 알림
 
 - 함수: 0x145e25950, 0x145e299e0
-- 확신도: 중간. 이벤트 이름과 대상은 읽었고 줄임표를 넣는 위치는 읽지 못했다.
+- 확신도: 중간. 이벤트 이름과 대상을 읽었다.
 
 측정이 줄임표를 썼다고 알려 주면 label 은 `#using_ellipses` 를 내보내고 `notify_on_ellipses` 에 적힌 이름의 컨트롤(`notify_ellipses_sibling` 이 켜지면 형제 쪽)에 알린다. 측정 결과의 줄별 정보는 컴포넌트 +0x2a0 에 남는다.
 
-label 파서(0x145e6f7f0)가 읽는 이름은 `text`, `text_tts`, `color`, `locked_color`, `locked_alpha`, `font_size`, `font_scale_factor`, `font_type`, `backup_font_type`, `line_padding`, `text_alignment`, `shadow`, `localize`, `hide_hyphen`, `enable_profanity_filter`, `notify_on_ellipses`, `notify_ellipses_sibling` 뿐이다. 최대 줄 수나 줄임표를 켜는 JSON 속성은 없다. 측정에 넘기는 최대 높이는 y 크기가 기본이 아닐 때의 컨트롤 높이(NB-532)이므로, 줄 수 제한은 컨트롤 높이에서 나온다고 본다. 줄임표 글자와 넣는 자리는 측정기 구현을 찾지 못해 읽지 못했다.
+label 파서(0x145e6f7f0)가 읽는 이름은 `text`, `text_tts`, `color`, `locked_color`, `locked_alpha`, `font_size`, `font_scale_factor`, `font_type`, `backup_font_type`, `line_padding`, `text_alignment`, `shadow`, `localize`, `hide_hyphen`, `enable_profanity_filter`, `notify_on_ellipses`, `notify_ellipses_sibling` 뿐이다. 최대 줄 수나 줄임표를 켜는 JSON 속성은 없다. 측정에 넘기는 최대 높이는 y 크기가 기본이 아닐 때의 컨트롤 높이(NB-532)이므로, 줄 수 제한은 컨트롤 높이에서 나온다고 본다. 줄임표 글자와 넣는 자리는 NB-934 이다.
 
 ## NB-539 edit_box 입력 폭 검사도 같은 측정을 쓴다
 
@@ -249,7 +249,7 @@ label 파서(0x145e6f7f0)가 읽는 이름은 `text`, `text_tts`, `color`, `lock
 
 줄 끝에서 1 을 빼는 계산(NB-529)은 그리기 함수에만 있다. label 의 측정 크기, 줄 나눔(NB-534), 단어 끊기(NB-535) 모두 이 함수를 쓴다.
 
-label 은 이 계산을 직접 부르지 않고 갱신 함수에 넘어온 측정기 객체(NB-543)의 슬롯 1 을 부른다. 측정기 구현은 정적 검색으로 찾지 못했다. 측정 결과가 이 함수의 값과 실측에서 모두 맞으므로 측정기가 이 함수를 쓴다고 본다.
+label 은 이 계산을 직접 부르지 않고 갱신 함수에 넘어온 측정기 객체(NB-543)의 슬롯 1 을 부르며, 그 구현(NB-931)이 이 함수로 줄 폭을 잰다.
 
 ## NB-541 유니코드 페이지(glyph_XX) 글자의 폭
 
@@ -290,7 +290,7 @@ M 은 glyph_4E 페이지 256 칸 각각의 잉크 폭(R - L + 1) 중 가장 많�
 ## NB-543 label 이 쓰는 측정기 객체
 
 - 함수: 0x145e25950 (label vtable 0x1504f8340 슬롯 16, 둘째 인자가 측정기)
-- 확신도: 높음(호출 슬롯과 인자), 낮음(측정기 구현 위치)
+- 확신도: 높음(호출 슬롯과 인자)
 
 label 갱신 함수는 둘째 인자로 받은 객체의 가상 함수를 다음 슬롯으로 부른다.
 
@@ -301,7 +301,7 @@ label 갱신 함수는 둘째 인자로 받은 객체의 가상 함수를 다음
 | 5 (+0x28) | bool 하나. label 플래그 bit6 에 담아 두고 바뀌면 다시 잰다(NB-545) | 없음 |
 | 6 (+0x30) | label +0x2f8 이 1 일 때 먼저 부르는 측정(뜻은 모름) | +0x220, 값 쌍(+0x2f0 - +0x110, +0x2f4), 컨트롤 정보, 글꼴 핸들, 옵션 |
 
-RTTI 이름이 없고 label 슬롯 16 은 가상 호출로만 불려 측정기 구현 클래스를 정적으로 찾지 못했다.
+구현은 vtable 0x150508ce0 이다(NB-931).
 
 ## NB-544 하이픈 스위치는 언어 코드로 정해진다
 
@@ -399,6 +399,59 @@ label 갱신 함수가 불릴 때마다 다음을 한다.
 
 플래그 bit5 가 켜지면 번역 뒤의 글을 측정기 슬롯 4 에 넘겨 받은 글을 표시하고 잰다. 꺼지면 번역 결과를 그대로 쓴다. bit5 는 측정 캐시 키에도 들어가 켜고 끌 때 다시 잰다.
 
+## NB-931 측정기 구현과 비우는 조건
+
+- 함수: 측정기 vtable 0x150508ce0, 슬롯 1 0x1461ee990 (0x1461ee9a0 으로 넘어감), 슬롯 4 0x1461f1700, 슬롯 5 0x1461f1770, 결과 생성 0x1461f2740
+- 확신도: 높음. vtable 슬롯과 계산을 읽었다.
+
+NB-543 의 측정기 구현은 vtable 0x150508ce0(슬롯 일곱 개)이다. 슬롯 1 이 글 측정, 슬롯 4 는 욕설 거르기 객체(+0x18)에 글을 넘기고(0x141077120, 모드 3), 슬롯 5 는 거르기 객체의 두 바이트 표시를 모두 켜야 참을 돌려준다.
+
+측정 옵션은 +0 글자 배율, +4 line_padding, +9 색 기호 표시 여부(폭 함수 인자 4 로 감), +10 hide_hyphen 이다. 최대 폭이 공백 한 글자 폭(기본 글꼴 4)보다 작거나, 최대 높이가 배율 x ((글꼴 배율 - 1) x 0.5 + 1) x 8 + line_padding 보다 작으면 글을 비운 결과(크기는 최대 폭 x 최대 높이, 표시 1)를 돌려준다. 기본 글꼴이면 폭 3 이하 또는 높이 8 미만인 label 은 아무것도 그리지 않는다.
+
+## NB-932 측정기의 줄 쌓기와 line_padding
+
+- 함수: 0x1461ee9a0
+- 확신도: 높음(식), 중간(줄이 들어가는지 보는 높이 값의 해석)
+
+줄 간격은 배율 x (Font 슬롯 7 줄 높이 + line_padding) x Font 슬롯 9 글꼴 배율이다. 기본 글꼴이면 배율 x (10 + line_padding) 이다. 글을 공백과 `\n` 에서 단어로 나누고 NB-540 의 폭으로 줄을 채운다. 다음 줄은 현재 y 에 (배율 x (8 + line_padding)) 과 줄 간격 중 작은 값을 더해 최대 높이 이하일 때만 넣는다. 결과 높이는 max(줄 간격, 줄 수 x 줄 간격) 이고 폭은 줄 폭의 최댓값이다. 그래서 line_padding 은 마지막 줄을 포함해 줄마다 더해진다. `A\nA` 에 line_padding 4 가 28 인 실측과 맞고, 한 줄 `A` 에 line_padding 4 는 14 가 된다. 공백 하나만 든 줄은 비운다. 줄마다 끝에 `\n` 을 붙여 결과 글을 만든다.
+
+## NB-933 hide_hyphen 은 측정기의 단어 끊기에서 쓰인다
+
+- 함수: 0x1461ee9a0, 끊기 람다 0x1461f28f0, 하이픈 판정 0x1425526d0
+- 확신도: 높음.
+
+한 단어가 최대 폭보다 넓으면 람다 0x1461f28f0 이 들어가는 만큼 잘라 줄을 만든다. 옵션 +10 의 hide_hyphen 이 1 이면 하이픈 자리 없이 재고 `-` 를 붙이지 않는다. 0 이면 NB-535 의 판정(언어 스위치 NB-544 포함)이 참일 때만 `-` 를 붙인다. 그래서 hide_hyphen 은 하이픈 스위치가 켜진 언어(한중일 네 언어 밖)에서만 결과를 바꾼다. NB-535 의 실측(두 값 모두 `AAA` `AAA` `AA`)은 스위치가 꺼진 언어였다면 이것과도 맞다.
+
+## NB-934 줄임표
+
+- 함수: 0x1461ee9a0, 줄임표 글 0x150509320 (`...`)
+- 확신도: 높음.
+
+다음 줄이 최대 높이에 들어가지 않고 추가 값(인자 8 의 +4 바이트)이 0 이면 마지막 줄에 줄임표를 단다. `...` 의 폭이 최대 폭보다 크면 마지막 줄을 비운다. 아니면 마지막 줄의 끝 한 바이트를 지우고 `...` 를 붙인 뒤, 폭이 최대 폭을 넘는 동안 `...` 앞의 바이트를 하나씩 더 지운다. 바이트 단위라 UTF-8 글자 중간에서 잘릴 수 있다. 폭 30 에서 `abcd...`(24 + 6) 실측과 맞는다. 측정 결과의 줄임표 표시가 NB-538 의 `#using_ellipses` 로 간다.
+
+## NB-935 font_type 별칭을 못 찾을 때의 핸들과 `#font_type`
+
+- 함수: 0x14256f6e0, 0x142568e60, 핸들 해석 0x145d83806 근처, 메시지 0x142576e00, `#font_type` 처리 0x145e9fd70 (해시 0x9193d53c) 에서 0x145e294f0
+- 확신도: 높음(코드 경로), 낮음(TXT-03 실측과의 차이)
+
+`default`(빈 글 포함), `rune`, `smooth`, `unicode` 밖의 이름은 기본 글꼴 묶음(+0x228..+0x258)의 별칭 표에서 찾는다(0x142568e60). 못 찾으면 핸들의 별칭 번호가 없음(npos)으로 남고 `Could not find font alias {}` 를 공통 로그 함수 0x140ede230 으로 보낸다. 그리는 쪽(0x145d83806 근처)은 별칭 번호가 없음이거나 표 밖이면 핸들 +0x30 의 글꼴, 곧 기본 글꼴을 쓴다. 그래서 코드상 `MinecraftSeven` 처럼 없는 이름은 기본 글꼴로 그려진다. TXT-03 의 실측(아무것도 그리지 않음)은 이 경로로 설명되지 않는다.
+
+바인딩 `#font_type` 은 label 바인딩 처리 0x145e9fd70 에서 값을 글로 바꿔 0x145e294f0 에 넘기고, 이 함수가 같은 0x14256f6e0 을 부른다. 그래서 바인딩으로 들어온 이름도 들어온 때 같은 방식으로 찾고 같은 메시지를 남긴다. 이 메시지가 `NonAssertErrorLog.txt`(쓰는 함수 0x14259c0c0, 호출자 0x1411b0d10 하나)에 가는지는 이 경로에서 이어지지 않아 정하지 못했다.
+
+## NB-936 label 의 `#` 글은 문자열 값만 쓴다
+
+- 함수: 0x145e28750, 0x1408ba700, 값 종류 검사 0x140003690
+- 확신도: 높음.
+
+`text` 가 `#` 로 시작하면 label 은 자기 property bag 에서 그 키를 0x1408ba700 으로 읽는다. 이 함수는 값의 JSON 종류가 문자열(종류 4)일 때만 그 글을 돌려주고, 수, 참거짓, null, 없음이면 빈 기본값을 돌려준다. 그래서 바인딩 값이 수나 참거짓 하나면 아무것도 그리지 않는다. 식에서 문자열 + 실수가 빈 글자가 되는 것은 17 문서 NB-733 이다.
+
+## NB-937 hover_text_renderer
+
+- 함수: 그리기 0x14e640ec0, 생성 0x14e640cd0 (`hover_text_max_width` 를 +0x70 에 정수로)
+- 확신도: 높음.
+
+렌더러는 자기 컨트롤 bag 의 `#hover_text` 를 0x1408ba700 으로 읽는다(문자열만, NB-936). 현지화 객체(0x1539a8038)를 부르지 않으므로 lang 키를 넣으면 키 글이 그대로 나온다. `hover_text_max_width`(+0x70)가 1 이상이면 측정기 0x1461ee9a0 을 최대 폭 = 그 값, 최대 높이 = 0x7fffffff 로 불러 단어 단위로 줄을 나눈다. 0 이하이면 측정기를 거치지 않으므로 글의 `\n` 에서만 줄이 바뀐다. 측정 옵션의 배율은 두 값의 곱(0x14e64156c)이다. 이 배율이 GUI 배율(4)이라면 폭 150 에 한글(7) 다섯 글자쯤이 들어가 TXT-22 의 실측과 맞지만, 두 값의 출처는 읽지 않았다.
+
 ## 실측 제안
 
 모두 기본 글꼴, size 를 주지 않은 흰색 label 이고 부모는 충분히 넓은 panel 이다. rect 는 GUI px. 화면 높이 253 안에 들어가도록 세로로 12 px 간격으로 놓는다.
@@ -433,15 +486,45 @@ kit T3b (하이픈, 줄, 정렬, 서식, 번역, 열 개). 이 kit 는 게임 �
 | `§cA§zB` | A, B 모두 빨강, 12 x 10 | 모르는 코드가 색을 안 바꿈(NB-528) |
 | `§lA§cB§rC` | A 굵게 흰색, B 굵게 빨강, C 보통 흰색, 폭 7 + 7 + 6 = 20 | 색 코드가 굵게를 안 끔, `§r` 이 끔 |
 
+kit T3c (측정기, 별칭, 수 값, 열 개). r2-text.mjs 의 `lbl`, `wrap`, `one` 을 그대로 쓴다.
+
+```js
+export const cases = [
+  { id: 'nb931-width3', root: one('A', { size: [3, 10] }) },
+  { id: 'nb931-height7', root: one('A', { size: [20, 7] }) },
+  { id: 'nb931-height8', root: one('A', { size: [20, 8] }) },
+  { id: 'nb934-ellipsis-4', root: one('AAAA AAAA', { size: [30, 10] }) },
+  { id: 'nb934-ellipsis-5', root: one('AAAAA AAAAA', { size: [30, 10] }) },
+  { id: 'nb935-alias-missing', root: one('AAAA', { font_type: 'NoSuchFont' }) },
+  { id: 'nb935-minecraftseven', root: one('AAAA', { font_type: 'MinecraftSeven' }) },
+  { id: 'nb935-minecraftten', root: one('AAAA', { font_type: 'MinecraftTen' }) },
+  { id: 'nb936-bag-int', root: one('#v', { property_bag: { '#v': 5 } }) },
+  { id: 'nb936-bag-string', root: one('#v', { property_bag: { '#v': '5' } }) },
+];
+```
+
+| id | 코드대로의 예상 |
+| --- | --- |
+| nb931-width3 | 아무것도 그리지 않는다 (폭 3 < 공백 4) |
+| nb931-height7 | 아무것도 그리지 않는다 (높이 7 < 8) |
+| nb931-height8 | `A` 가 보인다 |
+| nb934-ellipsis-4 | `AAA...` |
+| nb934-ellipsis-5 | `AAAA...` (24 + 6 = 30) |
+| nb935-alias-missing | 기본 글꼴 `AAAA`, 24 x 10. content log 에 `Could not find font alias` 가 남는지 함께 본다 |
+| nb935-minecraftseven | 위와 같다. 아무것도 안 그려지면 TXT-03 이 맞고 NB-935 의 해석이 틀린 것 |
+| nb935-minecraftten | MinecraftTen 글꼴로 그린다(대조군) |
+| nb936-bag-int | 아무것도 그리지 않는다 |
+| nb936-bag-string | `5`, 6 x 10 |
+
 ## 남은 것
 
-- 측정기 구현(NB-543 슬롯 1, 4, 5, 6)의 위치. line_padding 을 더하는 코드, hide_hyphen 의 효과, 줄임표 글자와 넣는 자리가 모두 이 안에 있다.
+- 측정기 슬롯 2, 3, 6 의 뜻과 추가 값(인자 8)의 +0 실수(기본 -NaN)가 무엇을 정하는지. 줄 수 제한으로 보이지만 확인하지 않았다.
 - text_alignment right 와 center 의 x 계산. 그리기 렌더러에서 label 정렬을 쓰는 곳을 찾지 못했다(NB-537 은 가운데 그리기 경로만).
 - ttf(MinecraftTen)와 msdf(smooth) 글꼴의 줄 높이와 글자 폭, font_metadata 의 `font_scale` 과 `font_scale_factor_override` 가 들어가는 자리. 범위별 배율은 슬롯 8 이 +0x220 표에서 찾는 값이고, 메타데이터 파서(0x14257b010)가 어느 키를 거기 넣는지는 읽지 못했다.
 - 유니코드 페이지 E0..F8 (이모지)에서 k = 1.0 일 때의 실제 폭과 글자별 배율 호출(0x142537e70 안의 슬롯 0xd8 호출)의 값.
-- `font_type` 에 `MinecraftSeven` 처럼 메타데이터에 없는 이름을 주면 코드상 `Could not find font alias {}` 뒤 기본 글꼴로 그린다(NB-521). 예전 실측(TXT-03)은 아무것도 그리지 않았다고 한다. 이 차이를 코드로 설명하지 못했다.
+- `font_type` 에 `MinecraftSeven` 처럼 메타데이터에 없는 이름을 주면 코드상 `Could not find font alias {}` 뒤 기본 글꼴로 그린다(NB-521, NB-935). 예전 실측(TXT-03)은 아무것도 그리지 않았다고 한다. 이 차이를 코드로 설명하지 못했다(kit T3c 로 가른다).
 - 현지화 대체 언어 목록의 내용(실측상 en_US), 번역 조회가 키를 소문자로 바꾸는지.
 - .lang 파서의 `~` 표시(+0x70) 뜻.
 - label 갱신 함수(슬롯 16)가 불리는 주기.
 - 0x140e80200 이 넣는 항이 절대값 항인지 최종 확인.
-- 규칙 파일 rules/08 에서 코드로 묶지 못한 것: TXT-03(MinecraftSeven 이 그려지지 않는 이유, 위), TXT-04(`#font_type` 검증과 `NonAssertErrorLog`, 0x142576e00 의 로그 함수 0x140ede230 이 어느 로그로 가는지 못 읽음), TXT-06(바인딩 식에서 실수를 글로 바꾸는 함수), TXT-11(서버 폼 글의 번역 경로), TXT-13(`'%.Ns'` 의 바이트 자르기, 04 NB-239 의 `*` 문자열 처리), TXT-15 와 TXT-22(`hover_text_renderer` 의 번역과 줄 나눔).
+- 규칙 파일 rules/08 에서 코드로 묶지 못한 것: TXT-03(MinecraftSeven 이 그려지지 않는 이유, 위), TXT-04 의 `NonAssertErrorLog` 와 마켓플레이스 제출 부분(0x140ede230 이 어느 로그로 가는지 못 읽음), TXT-11(서버 폼 글의 번역 경로).
