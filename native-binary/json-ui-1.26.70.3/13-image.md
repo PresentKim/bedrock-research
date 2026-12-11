@@ -299,7 +299,7 @@ bilinear가 꺼진 재질 이름에 bilinear가 없으므로 기본은 점 샘�
 - 확신도: 낮음에서 중간. 흐름은 읽었으나 렌더 컨텍스트 로드 함수 안은 보지 않았다.
 
 - 그리기 때 텍스처가 없거나 "다시 읽기" 비트가 켜져 있으면 렌더 컨텍스트에서 텍스처를 받는다. 강제 다시 읽기 인자는 force_texture_reload와 "다시 읽기" 비트가 둘 다 켜졌을 때만 참이다. 즉 force_texture_reload는 텍스처가 바뀐 때(경로 변경)만 효과가 있다.
-- 텍스처 정보(크기 등)가 이전과 달라지면 텍스처 px 크기와 역수를 다시 저장한다. 이때 텍스처의 상태 바이트(+0x50)가 0이고 allow_debug_missing_texture가 꺼져 있으면 그 그리기를 끝낸다. 켜져 있으면 계속 그린다. +0x50을 "정상 로드"로 보면 없는 텍스처는 allow_debug_missing_texture가 켜졌을 때 대체 텍스처로 그려진다는 뜻이지만, 대체 텍스처의 모양은 확인하지 않았다.
+- 텍스처 정보(크기 등)가 이전과 달라지면 저장 값을 바꾸고, 텍스처의 상태 바이트(+0x50)가 0이고 allow_debug_missing_texture가 꺼져 있으면 그 그리기를 끝낸다. 켜져 있으면 텍스처 px 크기의 역수를 저장하고 계속 그린다. 끄면 다음 그리기부터 한 텍셀 단색으로 그려진다(NB-912). 없는 텍스처의 대체 텍스처는 실측 i13 에서 자홍과 검정 바둑판이었다.
 - 텍스처 옆 `.json` 메타데이터를 아직 받지 않았으면 받는다(NB-563).
 
 ## NB-579 gradient 렌더러
@@ -324,25 +324,21 @@ bilinear가 꺼진 재질 이름에 bilinear가 없으므로 기본은 점 샘�
 - `color_corrected`(+0x1e1 비트 3): 그리기 함수 인자로 넘기기만 한다. 효과는 렌더 컨텍스트 안이라 확인하지 않았다.
 - `uv`, `uv_size`가 없을 때 `texture`를 읽는 함수는 정의에 `uv`나 `uv_size` 키가 있으면 다른 기록 경로(정의의 속성 집합에 `texture` 추가)를 탄다. 효과는 확인하지 않았다.
 
-## NB-581 textures/ui/White가 다르게 그려지는 이유 (추론)
+## NB-581 textures/ui/White가 다르게 그려지는 이유
 
 - 함수: 0x145e1efc0, 0x145e22900, 0x145e23110
-- 확신도: 낮음. 코드의 계산은 높음이고, White의 uv_size가 (0, 0)으로 풀린다는 전제가 확인되지 않았다.
+- 확신도: 높음 (keep_ratio, clip_ratio 0), 중간 (clip_pixelperfect 조각별 결과)
 
-실측 세 가지가 White에서만 다른 텍스처와 다르게 나왔다.
+실측 세 가지가 White에서만 다른 텍스처와 다르게 나왔다. `White` 는 옆 `.json` 에 nineslice 1 을 가진 2x2 흰색 텍스처다(NB-910).
 
-| 실측 | 다른 텍스처의 코드 결과 |
+| 실측 | 코드 설명 |
 | --- | --- |
-| 비정사각 White image가 keep_ratio 없이 사각형 전체를 칠함 (measurements.md) | 가운데로 줄어듦 (NB-568) |
-| White 막대에 clip_ratio 0이 꽉 찬 막대로 보임 (ANI-50 옛 기록) | 가운데 정사각형 (NB-568) |
-| clip_pixelperfect 기본에서 left 0.25가 왼쪽 1 GUI 조각, down 0.5가 아래 1 GUI 줄, center 0.5가 아무것도 그리지 않음 (ANI-49) | 텍스처 px 단위 내림이라 보이는 부분은 75% 이상, 50%, 25% |
+| 비정사각 White image가 keep_ratio 없이 사각형 전체를 칠함 (실측 i2) | nineslice 이면 keep_ratio 를 보지 않는다 (NB-566, NB-572) |
+| White 막대에 clip_ratio 0이 꽉 찬 막대로 보임 (ANI-50 기록) | clip_ratio 0 은 자르지 않고, nineslice 라 keep_ratio 로 줄지 않는다 |
+| clip_pixelperfect 기본에서 left 0.25가 왼쪽 1 GUI 조각, down 0.5가 아래 1 GUI 줄, center 0.5가 아무것도 그리지 않음 (ANI-49) | 자르기가 조각마다 적용되고(NB-573), uv 크기 0 인 가운데 조각에서 내림이 0 / 0 이 된다 (NB-910) |
 
-그리기 함수가 쓰는 uv_size가 (0, 0)이면 세 가지가 모두 코드로 설명된다.
-- keep_ratio: 너비 / 0과 높이 / 0은 둘 다 무한대이고, 무한대끼리 뺀 값(NaN)은 1.19e-7보다 크다는 비교가 거짓이라 줄이지 않는다. 텍스처의 한 점(uv 크기 0)을 사각형 전체에 늘여 그리므로 흰 단색이 된다.
-- clip_pixelperfect: 비율을 floor(r * 0) / 0 = 0 / 0 = NaN으로 바꾼다. 크기와 uv_size에 (1 - NaN)을 곱하므로 그릴 크기가 NaN이 된다. center는 양축이 NaN이라 그려지지 않는다. left와 down의 "1 GUI 조각"은 NaN 크기 사각형을 래스터라이저가 처리한 결과로 보이며 코드로 정하지 못했다.
 - clip_pixelperfect: false면 비율을 그대로 쓰므로 정상적으로 잘린다(ANI-48 실측과 맞음).
-
-uv_size가 (0, 0)이 되려면 NB-565에서 texture_backwards_compatibility_mapping 항목(White는 uv_size [2, 2])을 찾지 못하고, 읽힌 텍스처의 픽셀 크기도 0이어야 한다. 게임 데이터의 실제 파일은 `textures/ui/white.png`(소문자)뿐이다. 대소문자가 다른 경로로 읽힌 텍스처가 크기 정보를 갖지 않거나, 호환 표 조회가 실제로 읽힌 경로(소문자)로 이루어져 빗나가는 것으로 추정한다. 텍스처 로드 함수 안을 보지 않아 확인하지 못했다. 실측 제안 I-2가 이 전제를 가른다.
+- NB-564 의 호환 표 항목(White 는 uv_size [2, 2])은 실제 텍스처 크기와 같아 결과를 바꾸지 않는다.
 
 ## NB-582 gradient_renderer의 색은 바인딩되지 않는다
 
@@ -425,9 +421,52 @@ image의 texture를 읽을 때 정의에 `uv` 또는 `uv_size` 키가 있으면(
 - 이전 옵션과 같으면 다시 요청하지 않는다. 다를 때만 새 옵션을 저장하고 그림을 요청한다.
 - `type` 7 이 `url` 의 그림을 받는 종류라는 것은 실측이고, 종류별 요청 분기는 따라가지 않았다.
 
+## NB-910 `textures/ui/White` 와 `textures/ui/white` 는 다른 파일이다
+- 함수: 0x145e1efc0 (nineslice 판정과 그리기 분기, NB-566), 0x140daaa20 (텍스처 옆 `.json`, NB-563)
+- 확신도: 높음. 두 파일을 설치된 1.26.70.3 클라이언트의 팩 묶음(`__brarchive`)에서 직접 꺼내 보았고, 실측 i2 와 맞는다.
+
+- 대문자 `White` 는 `vanilla_base` 팩의 `textures/ui/White.png` 다. 2x2 RGB 흰색 텍스처이고, 옆에 `textures/ui/White.json` (`{"nineslice_size":1,"base_size":[2,2]}`)이 있다. `vanilla` 팩에는 이 이름의 파일이 없다.
+- 소문자 `white` 는 `vanilla` 팩의 `textures/ui/white.png` 다. 15x15 RGBA 이고, 바깥 2 px 가 불투명한 검정, 안쪽 11x11 이 흰색이다. 옆 `.json` 은 없다. bedrock-samples 의 같은 파일과 바이트가 같다.
+- 실행 파일에 `textures/ui/White` 문자열은 `debug` 속성(NB-903)에만 있다. 엔진이 이 이름을 따로 만들어 넣는 코드는 없다.
+
+그리기 결과(NB-566 분기 순서):
+
+| 텍스처 | nineslice | keep_ratio 기본(켬) | keep_ratio false |
+| --- | --- | --- | --- |
+| `White` | 옆 `.json` 의 1 | nineslice 이므로 keep_ratio 를 보지 않고 사각형 전체. 텍스처가 모두 흰색이라 color 로 칠한 단색 | 같음 |
+| `white` | 없음 | 15x15 비율로 contain, 120x8 이면 가운데 8x8 (NB-568). 검은 테두리도 같이 줄어든다 | 사각형 전체로 늘임. 검은 2 px 테두리가 함께 늘어나 color 를 곱해도 검정으로 남고, 안쪽만 color 로 보인다 |
+
+- `White` 의 nineslice 는 1 이고 base_size 가 텍스처 크기와 같아 화면 모서리 1 UI 단위가 텍스처 1 px 에 대응한다(NB-572). 가운데 조각의 uv 크기는 2 - 1 - 1 = 0 이다. 텍스처가 모두 흰색이라 늘이기에서는 차이가 보이지 않는다.
+- clip 과 함께 쓰면 자르기는 조각마다 적용되고(NB-573), `clip_pixelperfect` 내림 floor(r x uv 크기) / uv 크기는 uv 크기가 0 인 가운데 조각에서 0 / 0 이 된다. ANI-49 의 `White` 실측(가운데가 사라지고 1 GUI 띠만 남음)은 이 가운데 조각과 1 텍셀짜리 테두리 조각(내림하면 자르기 0)으로 읽힌다. 조각별 결과를 끝까지 계산하지는 않았다.
+
+## NB-911 dialog_background_opaque 의 보이는 테두리 두께
+- 함수: 0x145e1efc0, 0x140db4340 (NB-572)
+- 확신도: 높음. 텍스처 픽셀을 직접 읽었고 실측 i5 와 맞는다.
+
+- `textures/ui/dialog_background_opaque.png` 는 16x16 이고 옆 `.json` 은 nineslice 4, base_size [16, 16] 이다. 그래서 NB-572 대로 화면 모서리 조각은 컨트롤 크기와 상관없이 4 UI 단위이고, 텍스처 1 px 이 1 UI 단위다.
+- 모서리 4 px 안의 내용은 바깥 1 px 검정 외곽선, 그 안 2 px 흰색(위, 왼쪽) 또는 2 px 짙은 회색 `#555555`(아래, 오른쪽) 빗면, 그리고 가운데 색 `#c6c6c6` 이다. 둥근 모서리 자리 몇 px 은 투명하다.
+- 따라서 눈에 띄는 검은 테두리는 1 GUI 두께이고, 빗면까지 합친 조각 전체가 4 GUI 다. 실측의 "약 1 GUI" 는 검은 외곽선을 잰 값으로 NB-572 와 어긋나지 않는다.
+
+## NB-912 allow_debug_missing_texture false 는 첫 그리기만 건너뛰고, 그 뒤 한 텍셀로 늘인다
+- 함수: 0x145e1efc0 (텍스처 정보 비교와 역수 저장), 0x145e1e980 (image 컴포넌트 생성자)
+- 확신도: 높음 (분기와 필드), 중간 (대체 텍스처의 첫 텍셀이 자홍이라는 것은 실측 i13 에서 온 것)
+
+- 그리기 때 받은 텍스처 정보(크기, 형식 등)를 컴포넌트에 저장한 값(+0x138)과 비교한다. 다를 때만 다음을 한다: 저장 값을 새 정보로 바꾸고 "다시 읽기" 비트를 켠다. 텍스처 상태 바이트(+0x50)가 0 이고 `allow_debug_missing_texture`(+0x1e1 비트 2)가 꺼져 있으면 여기서 그 그리기를 끝낸다. 그렇지 않으면 텍스처 px 크기의 역수를 +0x1d0 에 저장하고 계속한다.
+- 저장 값을 먼저 바꾸므로 다음 그리기부터는 정보가 같아 이 블록 전체를 건너뛰고 바로 그린다. 즉 false 는 처음 한 번만 그리지 않는다.
+- 생성자는 +0x1d0 을 (0, 0) 으로 둔다. false 인 없는 텍스처는 역수 저장을 건너뛰었으므로 +0x1d0 이 0 으로 남고, 정규화한 uv 와 uv_size 가 모두 0 이 된다(NB-565). 텍스처의 (0, 0) 한 점을 사각형 전체에 늘여 그리므로 대체 텍스처의 첫 텍셀 색 단색이 된다.
+- 기본(켬)은 역수를 저장하므로 대체 텍스처 전체가 보인다. 실측 i13 에서 기본은 자홍과 검정 바둑판, false 는 자홍 단색이었다.
+- 같은 비트를 쓰는 곳은 이 한 곳뿐이다. 그래서 `allow_debug_missing_texture: false` 로 없는 텍스처를 감출 수는 없다.
+
+## NB-913 bilinear 는 재질 이름만 바꾼다
+- 함수: 0x145e1efc0 (재질 번호, NB-575)
+- 확신도: 높음 (재질 이름), 낮음 (실제 샘플러 상태)
+
+- `bilinear` 비트는 재질을 `ui_textured_and_glcolor_bilinear_sprite`(grayscale 이면 `ui_grayscale_bilinear`)로 바꾸는 데만 쓰인다(NB-575).
+- 설치된 클라이언트의 `resource_packs/vanilla/materials/ui.material` 은 이 두 재질에 `samplerStates` `textureFilter: "Bilinear"` 를 더한다. 그러나 Windows 렌더러가 실제로 쓰는 `renderer/materials/UISprite.material.bin` 에는 샘플러가 `s_MatTexture` 하나뿐이고 bilinear 변형 이름이 없다. 실행 파일이 `ui.material` 경로 문자열을 갖지 않아, 이 JSON 재질의 샘플러 설정이 적용되는지 코드로 확인하지 못했다.
+- 실측 i11 에서 9x9 하트를 40x40 으로 늘였을 때 bilinear 켬과 끔이 눈에 띄게 다르지 않았다. 샘플러 설정이 렌더러에서 쓰이지 않는다는 뜻으로 읽을 수 있지만 추론이다.
+
 ## 남은 것
 
-- textures/ui/White의 uv_size가 정말 (0, 0)으로 풀리는지와 그 원인(NB-581).
 - color 문자열 파서(0x140db2140)가 `#rrggbb` 형식을 받는지. 이름 색(`purple`, `cyan`, `nil` 등) 분기는 보이지만 문자열 변환 뒤 함수를 따라가지 않았다.
 - flip_book 속성 참조의 `initial_uv`: 문자열은 바이너리에 1개 있으나 읽는 곳을 찾지 않았다.
 - 렌더 컨텍스트의 텍스처 로드 함수(가상 호출) 안: 실제 확장자 시도 순서, 대소문자 처리, 없는 텍스처일 때 쓰는 대체 텍스처, zip_folder 처리.
@@ -439,8 +478,9 @@ image의 texture를 읽을 때 정의에 `uv` 또는 `uv_size` 키가 있으면(
 - NB-895 를 부르는 쪽. 저장소 vtable 의 +0x70 칸으로만 불리고 호출 지점은 가상 호출이라 찾지 못했다. 월드에 들어갈 때 한 번이라는 것은 1.26.65.1 실측이다.
 - 흑백(grayscale) PNG 가 반투명하게 그려지는 실측(ANI-34): PNG 풀기와 텍스처 형식 변환은 UI 코드 밖이라 보지 않았다.
 - 그리드 안 `next` 애니메이션 가속(ANI-18): 이번에도 원인 코드를 찾지 못했다.
-- `#armor_trim_material`(ANI-44): 0x1414e9e60 이 아이템 그리기 정보에 저장된 문자열을 그대로 이 키에 넣는 것까지 봤다. 그 문자열을 아이템 데이터에서 꺼내는 곳과 등록 표 대조 여부는 보지 않았다.
+- `#armor_trim_material`(ANI-44): 0x1414e9e60 이 아이템 그리기 정보에 저장된 문자열을 그대로 이 키에 넣는 것까지 봤다. 0x1414e9e60 을 부르는 곳은 0x1412d5390 한 곳이다. 이 문자열은 실행 파일에서 0x14645ff80, 0x14676ad10, 0x14a523230, 0x14e6357f0 도 참조한다. 아이템 데이터에서 꺼내는 곳과 등록 표 대조 여부는 이 함수들 안을 보지 않아 정하지 못했다. `#inventory_selected_armor_trim_material` 은 문자열 그대로는 실행 파일에 없다(조립되거나 해시로 쓰이는 것으로 보인다).
 - NPC 화면이 초상 칸의 property bag 키를 다시 쓰는지(ANI-42).
+- bilinear 재질의 실제 샘플러 상태(NB-913).
 
 ## 실측 제안
 
@@ -456,7 +496,7 @@ I-1 keep_ratio 기본값. image 셋을 200x20 panel 안에 나란히 둔다.
 - a가 b와 같으면 keep_ratio 기본값이 꺼져 있거나 다른 곳에서 끈다.
 
 I-2 White와 white. 120x8 image 넷: `textures/ui/White`, `textures/ui/white`, 둘 다 `"keep_ratio": false`인 것 둘. color [1, 0, 0].
-- 넷 모두 120x8 전체가 빨강이면, White 계열은 keep_ratio와 상관없는 경로다. `white`만 8x8로 줄어들면 대소문자 차이로 White가 다른 텍스처(또는 대체 텍스처)로 읽힌다는 가설(NB-568)이 맞다.
+- 코드와 파일(NB-910): `White` 둘은 120x8 전체 빨강, `white` 기본은 가운데 8x8(검은 테두리 포함), `white` + false 는 검은 2 px 테두리가 늘어난 안쪽만 빨강. 실측 i2 와 같다.
 
 I-3 uv 단위. heart(9x9) image 40x40, keep_ratio false, `"uv": [0, 0], "uv_size": [4, 9]`. 그리고 `"uv": [5, 0], "uv_size": [4, 9]`.
 - 코드: 하트 왼쪽 4 px 열과 오른쪽 4 px 열이 각각 40x40으로 늘어난다. 1 텍스처 px이 10 UI 단위 폭이 된다.
@@ -465,7 +505,7 @@ I-4 uv_size 기본값. heart image 40x40, keep_ratio false, uv [3, 3], uv_size �
 - 코드: uv_size가 9x9 전체로 잡혀 텍스처 밖(오른쪽 아래 3 px)을 읽는다. 밖 부분이 투명인지, 반복인지, 가장자리 늘임인지로 샘플러 반복 방식도 알 수 있다.
 
 I-5 nineslice 화면 크기. `dialog_background_opaque` image 200x40과 20x20. `cell_image` image 50x50.
-- 코드: dialog는 테두리가 화면에서 4 UI 단위 두께로, 크기와 상관없이 같다. cell_image는 테두리 1 UI 단위이며 텍스처 2 px 테두리가 1 UI 단위로 줄어 보인다.
+- 코드: dialog는 모서리 조각이 화면에서 4 UI 단위로, 크기와 상관없이 같다. 그 안의 검은 외곽선은 텍스처 1 px 이라 1 UI 단위로 보인다(NB-911, 실측 i5). cell_image는 테두리 1 UI 단위이며 텍스처 2 px 테두리가 1 UI 단위로 줄어 보인다.
 
 I-6 nineslice 속성 덮기. heart image 60x30, `"nineslice_size": [2, 2, 2, 2]`, keep_ratio 생략.
 - 코드: 속성 nineslice가 있으므로 keep_ratio를 보지 않고 60x30 전체에 그린다. 모서리 2x2 UI 단위는 하트 모서리 2x2 px 그대로다.
@@ -489,13 +529,13 @@ I-10 default_size_scales_to_ratio. title image에 `"default_size_scales_to_ratio
 - 코드: 첫째는 너비 약 116.3(20 / 333 * 1937), 둘째는 1937x333(텍스처 px 크기). ui_tree 사각형으로 판정한다.
 
 I-11 grayscale, bilinear. heart image 90x90, keep_ratio false, 넷: 기본, grayscale, bilinear, 둘 다.
-- 코드: bilinear 끔은 10x10 블록 픽셀이 또렷하고, bilinear 켬은 경계가 흐려진다. grayscale은 무채색.
+- 코드: grayscale은 무채색. bilinear 는 재질 이름만 바꾸고 실제 샘플러는 렌더러 쪽이라 코드로 정하지 못했다(NB-913). 실측 i11 은 40x40 에서 차이가 보이지 않았다. 더 크게(heart 를 `uv_size` [2, 2] 로 200x200) 늘려 경계를 다시 본다.
 
 I-12 gradient. custom gradient_renderer 100x20, color1 [1, 0, 0, 1], color2 [0, 0, 1, 1], 세로와 `"gradient_direction": "horizontal"`, `"gradient_direction": "Horizontal"`.
 - 코드: 세로는 위 빨강 아래 파랑, horizontal은 왼쪽 빨강 오른쪽 파랑, 대문자 H는 세로.
 
 I-13 없는 텍스처. `textures/ui/jui_does_not_exist` image 40x40 둘: 기본, `"allow_debug_missing_texture": false`.
-- 코드(NB-578): 첫째는 대체 텍스처가 보이고 둘째는 아무것도 그리지 않는 것으로 읽힌다(확신도 낮음).
+- 코드(NB-912): 첫째는 대체 텍스처(자홍과 검정 바둑판) 전체, 둘째는 첫 프레임만 건너뛴 뒤 대체 텍스처 첫 텍셀 색 단색. 실측 i13 과 같다.
 
 NB-896, NB-897 확인용 키트(`golden-measure/cases` 형식, 마우스 입력에서 잰다):
 

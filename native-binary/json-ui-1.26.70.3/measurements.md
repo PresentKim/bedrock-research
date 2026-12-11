@@ -98,7 +98,7 @@ Unknown properties found in def[fade_activated] from namespace[jui70_animdef]
 
 ## 컬렉션과 팩토리 jui70-col (2026-12-11)
 
-호스트 stack_panel 에 view 바인딩으로 `#collection_length` 를 넣고 셀 수를 셌다. 판정한 14건 중 10건이 맞았다. 채팅과 `/title` 이 필요한 두 사례는 명령을 보내지 않아 판정하지 않았다.
+호스트 stack_panel 에 view 바인딩으로 `#collection_length` 를 넣고 셀 수를 셌다. 판정한 14건 중 10건이 처음 예상과 맞았고, 나머지 4건은 코드를 다시 읽어 설명했다 (NB-907). 채팅과 `/title` 이 필요한 두 사례는 명령을 보내지 않아 판정하지 않았다.
 
 | 사례 | 값 또는 구성 | 코드 예상 | 결과 | 판정 |
 | --- | --- | --- | --- | --- |
@@ -117,7 +117,7 @@ Unknown properties found in def[fade_activated] from namespace[jui70_animdef]
 | declared N | control_name, 선언 빨강, 길이 3 | 회색 3 | 같음 | 맞음 (NB-760) |
 | declared D | control_ids, 선언 빨강, 길이 3 | 빨강, 회색 2 | 같음 | 맞음 (NB-764) |
 
-정수가 아닌 값 넷은 모두 셀 1개가 되었다. "이전 길이를 유지한다"(NB-763) 읽기라면 처음 길이가 1 이거나, 이 값들이 1 로 바뀐 것이다. 코드를 다시 읽어야 한다.
+정수가 아닌 값 넷은 모두 셀 1개가 되었다. 코드를 다시 읽어 설명했다: 정수가 아닌 `#collection_length` 는 빈 문자열 하나짜리 목록이 되고, 팩토리는 목록 길이 1 로 셀 하나를 만든다 (NB-907). 처음 읽은 "이전 길이를 유지한다"는 틀렸다.
 
 ## 유니코드 글자 폭 jui70-txtuni (2026-12-11)
 
@@ -136,21 +136,21 @@ Unknown properties found in def[fade_activated] from namespace[jui70_animdef]
 
 ## 이미지 jui70-img1, jui70-img2 (2026-12-11)
 
-12건 중 6건이 맞고 4건이 (i11 은 bilinear 쪽만) 달랐다. i4 는 기록만 하고, i8-clip 은 팩 오류 알림 창에 가려 판정하지 못했다.
+12건 중 7건이 처음 예상과 맞았고, 다른 3건은 코드를 다시 읽어 설명했다. i11 의 bilinear 는 아직 설명하지 못했다. i4 는 기록만 하고, i8-clip 은 팩 오류 알림 창에 가려 판정하지 못했다.
 
 | 사례 | 결과 | 판정 |
 | --- | --- | --- |
 | i1-keep-ratio | 기본값과 keep_ratio true 는 가운데 69.8 폭, false 는 전체 | 맞음. keep_ratio 기본은 켜짐 (NB-568) |
-| i2-white-case | `White` 는 120 전체, `white` 는 8 x 8 정사각, `White` + keep_ratio false 는 전체, `white` + false 는 검은 테두리 안쪽만 빨강 | 다름. 대문자 `White` 는 keep_ratio 를 따르지 않고, 소문자 `white` 는 모양이 다르다. 두 이름이 다른 텍스처이거나 `White` 에 nineslice 정보가 붙은 것으로 보인다 |
+| i2-white-case | `White` 는 120 전체, `white` 는 8 x 8 정사각, `White` + keep_ratio false 는 전체, `white` + false 는 검은 테두리 안쪽만 빨강 | 처음 예상과 다름, 다시 읽어 설명함. `White` 는 2 x 2 흰 텍스처에 nineslice 1 이 붙어 keep_ratio 를 무시하고, `white` 는 검은 2 px 테두리가 있는 15 x 15 텍스처다 (NB-910) |
 | i3-uv-units | uv, uv_size 가 텍셀 단위로 하트의 왼쪽, 오른쪽 4 열을 고름 | 맞음 (NB-567) |
 | i4-uv-size-default | uv [3,3] 에서 텍스처 밖은 투명 | 기록 |
-| i5-nineslice-scale | dialog_background_opaque 테두리가 약 1 GUI 두께 | 다름. 코드 예상은 크기와 상관없는 4 GUI |
+| i5-nineslice-scale | dialog_background_opaque 테두리가 약 1 GUI 두께 | 코드와 맞음. nineslice 는 4 GUI 이고, 그 안의 검은 외곽선이 텍스처 1 px 이라 1 GUI 로 보인다 (NB-572, NB-911) |
 | i6-nineslice-prop | 하트가 60 x 30 전체로 늘어남 | 맞음 (NB-572) |
 | i7-tiled | true, "x", "y", tiled_scale 모두 예상한 반복 방향 | 맞음 |
 | i10-ratio-default | default_size_scales_to_ratio 로 폭 116 | 맞음 (NB-574) |
-| i11-gray-bilinear | grayscale 은 무채색, bilinear 는 이 배율에서 눈에 띄는 차이가 없음 | grayscale 맞음, bilinear 다름 |
+| i11-gray-bilinear | grayscale 은 무채색, bilinear 는 이 배율에서 눈에 띄는 차이가 없음 | grayscale 맞음. bilinear 는 재질 이름만 바꾸며, 샘플러가 실제로 바뀌는지는 확인하지 못했다 (NB-913) |
 | i12-gradient | 기본 세로, `horizontal` 가로, `Horizontal` 세로 | 맞음. 방향 이름은 대소문자를 가린다 |
-| i13-missing-texture | 기본은 자홍, 검정 바둑판. allow_debug_missing_texture false 는 자홍 단색 | 다름. 코드 예상은 아무것도 그리지 않음 (NB-578, 확신도 낮음) |
+| i13-missing-texture | 기본은 자홍, 검정 바둑판. allow_debug_missing_texture false 는 자홍 단색 | 처음 예상과 다름, 다시 읽어 설명함. false 는 첫 프레임만 건너뛰고, 크기 역수가 0 으로 남아 한 텍셀이 늘어나 자홍 단색이 된다 (NB-912) |
 
 ## 레이아웃 해결기 r2 (2026-12-11)
 
