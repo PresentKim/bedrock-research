@@ -19,7 +19,7 @@ mcbe-json-ui-tester `feat/phase2` 커밋 26920c9의 `test/golden` 12개 사례.
 | stack-percent | 빨강 20 뒤 초록 "100%"가 120 px. 자 끝을 20 px 넘는다 | stack 축의 100%는 부모 전체 크기다 (NB-331 해당 부분 맞음) |
 | default-size | size 없는 image가 부모 폭 120 px 전체 | 크기를 주지 않으면 부모의 100% (NB-305 맞음) |
 | zero-cm | "0%cm" 폭 image가 0 px, 보이지 않음 | 0인 항은 0으로 계산된다 (NB-304 맞음) |
-| same-name | 같은 네임스페이스의 두 파일이 같은 이름을 정의하면 라벨이 "second file wins" | _ui_defs 순서에서 나중 파일의 정의가 이긴다. NB-205의 "먼저 만난 정의 유지" 읽기는 틀렸다 |
+| same-name | 같은 네임스페이스의 두 파일(`_ui_defs`에서 a가 b보다 앞)이 같은 이름을 정의한다. 게임을 새로 켜서 5번 잰 결과 4번은 a의 "first file wins", 팩 설치 직후 처음 켠 1번은 b의 "second file wins" | 이기는 정의가 실행마다 고정되지 않는다. 대개 먼저 나온 파일이 이기므로 NB-205와 맞지만, 순서가 바뀌는 조건은 아직 모른다 |
 | creation-order | 다섯 읽기 컨트롤이 모두 값을 찾았다 (A, A, B, C, D) | 기본 범위 view 바인딩은 앞뒤 형제, 사촌, 자손을 모두 찾는다. 로그 없음 (NB-107 맞음) |
 | factory-template | 아무것도 그려지지 않음. 로그 1줄 (아래) | 팩토리 템플릿은 부분 트리로 해석되어 뒤쪽 컨트롤을 못 찾는다 (NB-108 맞음) |
 | unset-binding-type | 빈 라벨. 경고 1줄 (아래) | 설정되지 않은 변수는 경고를 남긴다 |
