@@ -67,7 +67,7 @@ ka-5 (8건)는 월드에 들어가지 못해 `ka-5a.mjs` .. `ka-5d.mjs` 로 나�
 
 ## 입력, 텍스트, 이미지 jui70-kb (2026-12-12)
 
-kit 은 `golden-measure/cases/kb-1.mjs` .. `kb-5.mjs`, 사례별 예상은 같은 이름의 `.expect.md` 다. 48건 가운데 44건이 맞고, 1건은 예상과 달랐으나 코드를 다시 읽어 설명되며(NB-602 고침), 3건은 판정하지 못했다. kb-4 의 인벤토리 ui_tree 는 일부만 담겨 kb4 컨트롤이 없으므로, hover, press 단계는 고정 좌표(패널 원점 GUI (2, 2), x4)로 잰다. kb-2, kb-4 다시 재기는 창이 1920 x 1057 (GUI 480 x 265)이었고, 패널이 왼쪽 위에 붙어 있어 좌표는 그대로 맞았다.
+kit 은 `golden-measure/cases/kb-1.mjs` .. `kb-5.mjs`, 사례별 예상은 같은 이름의 `.expect.md` 다. 50건 가운데 47건이 맞고, 1건은 예상과 달랐으나 코드를 다시 읽어 설명되며(NB-602 고침), 2건은 판정하지 못했다. kb-4 의 인벤토리 ui_tree 는 일부만 담겨 kb4 컨트롤이 없으므로, hover, press 단계는 고정 좌표(패널 원점 GUI (2, 2), x4)로 잰다. kb-2, kb-4 다시 재기는 창이 1920 x 1057 (GUI 480 x 265)이었고, 패널이 왼쪽 위에 붙어 있어 좌표는 그대로 맞았다.
 
 | 사례 | 코드 예상 (NB) | 결과 | 판정 |
 | --- | --- | --- | --- |
@@ -87,7 +87,7 @@ kit 은 `golden-measure/cases/kb-1.mjs` .. `kb-5.mjs`, 사례별 예상은 같�
 | kb2-texture-binding | `#texture` 경로를 그대로 찾고, 대문자 경로는 없는 텍스처 (NB-561, 577) | ok 하트, 대문자 경로 자홍 체커, p1024 빈칸, p1023 체커 | 맞음 |
 | kb2-gray-tint | 틴트를 먼저 곱한 뒤 흑백 (NB-575, 986) | 회색 126 | 맞음 |
 | kb2-gradient-defaults | 기본 흰색, 세로는 위가 color1, `horizontal` 은 왼쪽이 color1 (NB-579) | c1 빨강에서 흰색, 지정 없음 흰색, 가로 흰색에서 (78, 128, 255) | 맞음 |
-| kb2-glint | aux 에 32768 을 더하면 반짝임 (NB-895, 896) | 첫 실행: 상수 id 가 NB-895 다시 쓰기에 걸려 `Invalid aux value in item ID "minecraft:iron_helmet:32768"` 이 남고 아무것도 안 그려짐. 다시 재기: `#item_name` 을 가진 숨은 패널의 값을 view 바인딩으로 넘기자 두 renderer 모두 아무것도 그리지 않고 로그도 없음. 세 번째: renderer bag 에 정수 65536, 98304 를 바로 두어도 둘 다 아무것도 안 그려지고 content log 도 비었다 | 판정 못 함. 0x14a523230 은 bag 판이 바뀔 때마다 `#item_id_aux` 를 정수로 읽으므로 값은 닿는다. 그 뒤 숫자 ID 를 레지스트리(0x1431b93e0)에서 찾지 못하면 조용히 비우고, 찾았는데 ItemStack 이 비면 `InventoryItemRenderer::_onItemChanged` 로 "Trying to construct an ItemStack with a valid '{}' Item pointer resulted in a null ItemStack." 을 남긴다. 이 줄은 content log 로 가지 않아 HUD 에서 어느 쪽인지 나누지 못했다. 바닐라는 이 renderer 를 HUD 에 쓰지 않는다. 같은 두 값을 `#item_name` 대조군과 함께 kb-4 인벤토리 패널에 옮겨 다시 잰다 |
+| kb2-glint | aux 에 32768 을 더하면 반짝임 (NB-895, 896) | 첫 실행: 상수 id 가 NB-895 다시 쓰기에 걸려 `Invalid aux value in item ID "minecraft:iron_helmet:32768"` 이 남고 아무것도 안 그려짐. 다시 재기: `#item_name` 을 가진 숨은 패널의 값을 view 바인딩으로 넘기자 두 renderer 모두 아무것도 그리지 않고 로그도 없음. 세 번째: renderer bag 에 정수 65536, 98304 를 바로 두어도 둘 다 아무것도 안 그려지고 content log 도 비었다 네 번째(kb-4 인벤토리 패널): `#item_name` 대조군은 다이아몬드 검, 65536 은 3D 돌 블록, 98304 는 반짝이는 돌 블록 | 맞음 (인벤토리 화면). HUD 에서는 같은 값이 그려지지 않는다. 0x14a523230 은 bag 판이 바뀔 때마다 `#item_id_aux` 를 정수로 읽으므로 값은 닿는다. 그 뒤 숫자 ID 를 레지스트리(0x1431b93e0)에서 찾지 못하면 조용히 비우고, 찾았는데 ItemStack 이 비면 `InventoryItemRenderer::_onItemChanged` 로 "Trying to construct an ItemStack with a valid '{}' Item pointer resulted in a null ItemStack." 을 남긴다. 이 줄은 content log 로 가지 않는다. 인벤토리에서 ID 1 이 그려졌으므로 HUD 실패는 값이 아니라 HUD 그리기 문맥 탓이고, 정확한 지점은 정하지 않았다. 바닐라도 이 renderer 를 HUD 에 쓰지 않는다 |
 | kb2-flip-orientation | `flip_book` 은 가로 시트면 x 로, 세로면 y 로 넘김 (NB-601, 610) | 가로 0번 프레임, 세로는 18 x 3.33 칸을 늘이지 않고 keep_ratio 로 약 12 x 2.2 GUI 에 그림 | 맞음. 칸 크기는 예상대로이고, 늘어난 그림을 적은 예상 문구가 이미지 기본 keep_ratio 를 빠뜨렸다 |
 | kb3-unknown-type | 모르는 `anim_type` 은 애니메이션 객체를 만들지 않음, 대문자도 모름 (NB-601) | `fade`, `Alpha` 는 흰 상자 그대로, `alpha` 는 사라짐. 로그 `Unknown property [duration]` 등 | 맞음 |
 | kb3-clip-anim | clip 애니메이션이 `clip_ratio` 를 바꿈 (NB-571, 609) | 왼쪽 반만 흰색(20 GUI), 애니메이션 없는 쪽 전체 | 맞음 |
@@ -105,6 +105,8 @@ kit 은 `golden-measure/cases/kb-1.mjs` .. `kb-5.mjs`, 사례별 예상은 같�
 | kb4-hover-state-var | `$hover_state`, `$pressed_state` 는 조상에 없으면 경고 (NB-825) | 해당 상자만 `Expected variable not found in ancestor tree: '$hover_state'`, `'$pressed_state'` | 맞음 |
 | kb4-open | 잠긴 버튼은 `locked_control`, 나머지는 default (NB-811) | 잠긴 버튼만 빨강, 나머지 회색. `kb4_follow` 는 숨어 있고 파랑 `kb4_after` 가 stack 맨 위 | 맞음 |
 | kb4-hover-btn | hover 면 `hover_control` 만 (NB-811) | 노랑 | 맞음 |
+| kb4-held-btn | 왼쪽 버튼을 누르고 있는 동안 `pressed_control` 만 (NB-811) | 초록 | 맞음 |
+| kb4-held-locked | 잠긴 버튼은 눌러도 `locked_control` 만 (NB-811) | 빨강 그대로 | 맞음 |
 | kb4-hover-locked | 잠긴 버튼은 hover 를 보지 않음 (NB-811) | 빨강 그대로 | 맞음 |
 | kb4-hover-nomap | `button_mappings: []` 여도 hover 는 `hover_enabled` 만 봄 (NB-809) | 노랑 | 맞음 |
 | kb4-hover-nohover | `hover_enabled: false` 면 hover 없음 (NB-800, 809) | 회색 그대로 | 맞음 |
