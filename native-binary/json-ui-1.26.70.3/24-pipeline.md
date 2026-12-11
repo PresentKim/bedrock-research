@@ -251,9 +251,9 @@ scroll_view 물리는 NB-779 에 있다. [코드]
 2. 항목마다 묶음 목록을 뒤에서부터 같은 키를 찾아 넣고, 없으면 새 묶음을 만든다. [코드+실측, NB-773, NB-971, measurements.md nb773-same-key]
 3. 키: label 은 layer, 알파, 클립만(색 없음). image 는 여기에 color, 재질, 텍스처. 클립 비교는 유효 여부와 사각형 실수 값이고 scissor 플래그는 비교하지 않는다. [코드+실측, NB-774, NB-971, measurements.md lay55]
 4. 묶음은 만든 순서로 그린다. 묶음 안은 image, custom 렌더러, label 순서다. 그래서 같은 layer 의 뒤 label 이 앞 label 묶음에 합쳐져 그 사이 image 아래로 갈 수 있다. [코드+실측, NB-773, NB-774, measurements.md lay55-cover]
-5. 클립은 스텐실이다. `ui_fill_stencil` 을 ref +1 로 그리고 끝나면 -1. 스텐실 사각형은 GUI 실수 좌표 그대로라 가장자리는 픽셀 중심 규칙을 따른다. scissor 는 `enable_scissor_test` 일 때만이다. 전역 서비스 객체가 켜진 클라이언트는 둘 대신 셰이더 클립(0..1 로 나눈 사각형, 버림 없음)을 쓴다. [코드, NB-970, NB-977, NB-978]
-6. image 사각형은 화면 픽셀로 왼쪽 위를 내림, 크기를 올림한다. 9-slice 조각, 단색 사각형, gradient, 스텐실은 맞추지 않는다. [코드+실측, NB-661, NB-979, measurements.md p1, p2, s6]
-7. scissor 사각형은 위치와 크기를 모두 내림한다. p3-clip-right 의 49..181 은 스텐실과 scissor 가 같은 열을 내는 경우라 둘을 가르지 못한다. [코드+실측, NB-662, NB-977, measurements.md p3-clip-right]
+5. 클립: 측정한 Windows 클라이언트는 전역 서비스 객체가 켜져 있어 클립을 0..1 로 나눈 사각형 상태로 넘기고(NB-978), 결과는 x = 내림(왼), 너비 = 내림(오른 - 왼)인 정수 사각형이다. 서비스가 꺼진 길은 `ui_fill_stencil` 을 ref +1 로 그리고 끝나면 -1 하는 스텐실(실수 가장자리)이다. scissor 는 `enable_scissor_test` 일 때만 더해지고 같은 식이라 열이 바뀌지 않는다. [코드+실측, NB-970, NB-977, NB-978, measurements.md jui70-e e1]
+6. image 사각형은 화면 픽셀로 왼쪽 위를 내림, 크기를 올림한다. image 그리기가 길을 고르기 전에 맞추므로 9-slice, tiled, clip_direction 도 바깥 사각형은 맞춘다. 단색 사각형과 gradient 는 맞추지 않는다(픽셀 중심 규칙). [코드+실측, NB-661, NB-979, measurements.md p1, p2, s6, jui70-e e6, e7]
+7. scissor 사각형은 위치와 크기를 모두 내림한다. 보통 클립과 같은 식이다. [코드+실측, NB-662, NB-977, measurements.md p3-clip-right, jui70-e e1]
 8. 글자 시작점과 정렬 몫은 배율 격자로 버린다. [코드, NB-980, NB-981]
 9. 셰이더: 현재 색 = (color 의 r, g, b, 누적 알파). image 와 label 의 color 네 번째 값은 쓰지 않는다. UI/Blit 은 텍스처 x TintColor, 알파 x HudOpacity, grayscale 은 틴트를 곱한 뒤 0.3, 0.59, 0.11 내적. 미리 곱한 알파가 아니다. [코드, NB-983, NB-984, NB-985, NB-986]
 10. GUI 배율은 GuiData 값이다. 고르는 규칙은 모른다. [코드, NB-663]
@@ -317,7 +317,7 @@ uv:
 15. 재질: 기본 ui_textured_and_glcolor_sprite, grayscale 은 ui_grayscale, bilinear 는 `_bilinear` 변형. ui.material 의 bilinear 재질은 샘플러 0 을 Bilinear 로 바꾸지만 렌더 백엔드는 정점 형식으로 UI/Base, UI/Fill, UI/Blit, UI/Sprite 를 고르고, 그 연결과 bilinear 의 실제 효과는 정하지 못했다. [코드+실측, NB-575, NB-913, NB-985, NB-987]
 16. 묶음 키에는 color 네 값과 누적 알파가 따로 들어가지만, 그릴 때 현재 색은 (color 의 r, g, b, 누적 알파)다. color.a 는 쓰이지 않는다. 셰이더는 텍스처 x 틴트, 알파 x HudOpacity 이고 미리 곱한 알파가 아니다. [코드, NB-576, NB-984, NB-986]
 17. 바인딩으로 바꿀 수 있는 것: `#texture`, `#texture_file_system`, `#zip_folder`, `#grayscale`, `#bilinear`, `#nineslice_size`, `#color`(label 색도 함께), `#clip_ratio`. [코드, NB-577]
-18. 사각형은 10 단계 6 번대로 화면 픽셀에 맞춘다. 9-slice 조각은 맞추지 않고, tiled 와 clip_direction 길은 정하지 못했다. [코드+실측, NB-661, NB-979]
+18. 사각형은 10 단계 6 번대로 화면 픽셀에 맞춘다. 9-slice, tiled, clip_direction 도 바깥 사각형은 같고, 안쪽 조각 경계는 따로 맞추지 않는 것으로 보인다. [코드+실측, NB-661, NB-979, measurements.md jui70-e e7]
 19. gradient_renderer: color1, color2, 방향(`horizontal` 정확 일치만 가로), 꼭짓점 4 개 선형 보간, 8 비트로 자름(반올림 아님), 렌더러 알파는 A 에만 곱한다. 바인딩되지 않는다. 사각형은 실수 그대로라 픽셀 맞춤이 없다. [코드+실측, NB-579, NB-582, NB-979, measurements.md i12]
 
 ## 13. 화면 스택 순회
@@ -341,7 +341,7 @@ uv:
 | 줄 끝 -1 | NB-529 그리기 경로: 줄 끝에서 1 을 뺀다 | NB-540 측정 경로와 실측 `AAAA` 24: 빼지 않는다 | 둘 다 맞다. -1 은 그리기 함수가 글꼴 객체 +0x260 에 적는 줄 끝 위치에만 들어가고, 글자 x 와 정렬(NB-981)은 측정 폭을 쓴다(NB-982) |
 | 식의 `True`, 캐시 | 04 NB-237, NB-238 | 17 NB-741: `True` 는 bool, 캐시 없음 | 17 |
 | 기본 크기 | 08 NB-305: 부모의 100% | 12 NB-533: label 은 측정 크기 | 둘 다 맞다. label 이 예외 |
-| 클립 픽셀 맞춤 | NB-662: 클립은 내림 | NB-970: 보통 클립은 스텐실이고 실수 가장자리, 내림은 scissor 일 때만 | NB-970, NB-977. 기본은 스텐실이고 NB-662 의 내림은 `enable_scissor_test` 일 때만이다(15 를 고쳤다). p3-clip-right 의 49..181 은 스텐실 픽셀 중심 규칙으로 나오고 scissor 내림도 같은 열이다. 가르는 경우는 실측 제안 e1, d6 |
+| 클립 픽셀 맞춤 | NB-662: 클립은 내림 | NB-970: 보통 클립은 스텐실이고 실수 가장자리, 내림은 scissor 일 때만 | NB-662 의 식이 결과로 맞다. 측정한 클라이언트는 NB-978 길(0..1 클립 상태)을 타고 결과가 내림 식과 같다(실측 e1 a 40..172, p3-clip-right 49..181). NB-970 의 스텐실 실수 가장자리는 서비스가 꺼진 길에만 해당한다(NB-977) |
 | image 의 `collection_index` | bedrock-core 의 주장 | NB-906: type 과 상관없이 읽는다 | NB-906 |
 | 모르는 font_type 별칭 | 코드: 기본 글꼴로 돌아간다(NB-521, NB-935) | 실측 TXT-03: 아무것도 그리지 않음 | 미해결 |
 | 측정기 위치 | NB-543: 측정기 구현을 찾지 못함, line_padding 은 실측만 | NB-931, NB-932: vtable 0x150508ce0, line_padding 식 | NB-931, NB-932 (12 문서 안에서 고쳐짐) |
@@ -360,8 +360,8 @@ uv:
 | 2 | default8 밖 글꼴(ttf, msdf)의 글자 폭과 높이, 모르는 font_type 이 그리지 않는 이유 | 다른 글꼴을 쓰는 label 의 크기와 모양 | NB-521, NB-935, 12 남은 것 |
 | 3 | 글자 그리기 쪽: 코드로 풀렸다(정렬 식 NB-981, -1 은 위치에 영향 없음 NB-982). 남은 것은 실측 확인(23 실측 제안 e4, e5)과 글꼴 +0x260 을 읽는 곳 | label 의 가로 위치 1 px 차이 | NB-981, NB-982 |
 | 4 | 셰이더: 곱셈(color rgb 와 누적 알파, color.a 무시), straight 알파, grayscale 식은 풀렸다(NB-984, NB-986). 남은 것은 JSON 재질 이름과 렌더 백엔드 인자의 연결, 실제 샘플러(bilinear), 블렌드 상태 바이트 | 반투명 image 의 가장자리, bilinear | NB-985, NB-987, NB-913 |
-| 5 | 픽셀 맞춤: image 일반 길만 맞추고 9-slice 조각, 단색, gradient, 스텐실은 맞추지 않음(NB-979). 글자는 시작점 버림(NB-980). 남은 것은 tiled 와 clip_direction 길 | 소수 위치에서 1 화면 픽셀 차이 | NB-979, 23 실측 제안 e6, e7 |
-| 6 | scissor 를 고르는 조건은 풀렸다(`enable_scissor_test`, NB-977). 남은 것은 셰이더 클립 길(NB-978)을 켜는 서비스의 뜻과 스텐실 참조값 4 비트와 마스크 0xF0 의 관계 | 클립 가장자리 픽셀 | NB-977, NB-978, NB-987, 23 실측 제안 e1 |
+| 5 | 픽셀 맞춤: image 는 모든 길의 바깥 사각형을 맞추고 단색과 gradient 는 맞추지 않음(NB-979, 실측 e6, e7). 글자는 시작점 버림(NB-980). 남은 것은 9-slice 안쪽, tiled, clip_ratio 의 안쪽 경계가 소수일 때 | 소수 위치에서 1 화면 픽셀 차이 | NB-979 |
+| 6 | 클립 가장자리는 풀렸다(정수 사각형, x 내림, 너비 내림, NB-977, 실측 e1). 남은 것은 NB-978 길을 켜는 서비스 객체의 뜻, 0..1 사각형을 정수로 바꾸는 백엔드 코드, 세로 가장자리 실측 | 클립 가장자리 픽셀 | NB-977, NB-978 |
 | 7 | 같은 경로 병합에서 팩 스택 0 번이 맨 위 팩인지 | 같은 파일을 여러 팩이 덮을 때 어느 팩이 이기는지 | NB-515 |
 | 8 | 같은 이름 경쟁에서 순서가 바뀌는 조건 | 어느 정의로 그릴지 | NB-205 |
 | 9 | 전역 변수와 엔진 변수의 범위 스택 위치 | 같은 이름 변수가 겹칠 때의 값 | NB-904, NB-241 |
