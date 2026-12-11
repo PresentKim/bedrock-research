@@ -483,9 +483,29 @@ image의 texture를 읽을 때 정의에 `uv` 또는 `uv_size` 키가 있으면(
 - `#inventory_selected_armor_trim_material`(0x9dc9c62d)은 컨테이너 화면 컨트롤러만 전역 문자열 바인딩으로 등록한다. 컨트롤러가 가진 플레이어(+0xd48)의 커서 아이템에서 같은 방식으로 꺼낸다. HUD 컨트롤러는 이 이름을 등록하지 않으므로 HUD 에서 이 전역을 읽으면 값을 주는 쪽이 없다(20 NB-849 와 같은 구조).
 - 바닐라 아이콘이 등록되지 않은 재료의 갑옷을 그리지 않는 것은 item renderer 쪽이라 여기서 보지 않았다.
 
+## NB-350 paper_doll_renderer 가 읽는 속성
+- 함수: 0x14a52f0b0 (속성 읽기, 0x145e45510 의 custom 분기에서 부름), 0x142578a20 (다른 호출자)
+- 확신도: 높음 (키 이름, 기본값, rotation 문자열 비교를 직접 읽음), 중간 (+0xd0 에 저장하는 `coco_presentation` 해시 두 개의 뜻)
+
+custom 컨트롤의 렌더러가 `paper_doll_renderer` 이면 컨트롤 생성(0x145e45510)이 0x14a52f0b0 을 불러 정의에서 다음 키를 이름으로 읽는다. 속성 읽기 객체의 가상 함수로 읽으므로 값의 `$` 변수와 식 처리는 다른 속성과 같다.
+
+| 키 | 형식 | 기본 |
+| --- | --- | --- |
+| `use_selected_skin` | bool | true |
+| `use_skin_by_name` | bool | false |
+| `use_live_player` | bool | false |
+| `shrink_to_fit` | bool | false |
+| `use_skin_gui_scale` | 모름 | 이름으로 읽지만 결과를 저장하는 자리를 이 함수에서 보지 못함 |
+| `use_uuid` | 모름 | 위와 같음 |
+| `camera_tilt_degrees` | 수 | 0 |
+| `coco_presentation` | 문자열 | 빈 글. FNV-1a 64 해시가 미리 정한 두 값 중 하나일 때만 저장 |
+| `rotation` | 문자열 | `none` |
+| `starting_rotation` | 수 | 0 |
+
+`rotation` 은 길이와 글자를 정확히 비교한다: `auto` 1, `gesture_x` 2, `custom_y` 3, `custom_y_head_follow_mouse` 4, 그 밖(`none` 포함) 0. `enable_scissor_test` 는 이 함수가 아니라 컨트롤 공통 속성 파서(0x145e5d9c0)가 읽는다. 모델 이름, 엔티티, 애니메이션을 받는 키는 이 목록에 없다. 스킨은 렌더러가 엔진 바인딩으로 받는다: `#paper_doll_skin`(FNV-1a 0x6a2e9de8)은 0x143a21380 에, `#classic_skin_index`(0x587a1225)는 스킨 화면 쪽 함수 셋(0x148d6eed0, 0x148d74230, 0x149498230)에 즉시값으로 있다. `button.turn_doll` 의 해시(0x57edfc42)는 실행 파일에 즉시값으로 없으므로 엔진 처리기가 아니라 JSON 매핑 안에서만 쓰이는 이름이다.
+
 ## 남은 것
 
-- color 문자열 파서(0x140db2140)가 `#rrggbb` 형식을 받는지. 이름 색(`purple`, `cyan`, `nil` 등) 분기는 보이지만 문자열 변환 뒤 함수를 따라가지 않았다.
 - flip_book 속성 참조의 `initial_uv`: 문자열은 바이너리에 1개 있으나 읽는 곳을 찾지 않았다.
 - 렌더 컨텍스트의 텍스처 로드 함수(가상 호출) 안: 실제 확장자 시도 순서, 대소문자 처리, 없는 텍스처일 때 쓰는 대체 텍스처, zip_folder 처리.
 - 셰이더 쪽: 점 샘플링과 bilinear의 실제 샘플러 상태, premultiplied 여부, grayscale 식, 누적 알파 곱셈 위치.
@@ -495,7 +515,6 @@ image의 texture를 읽을 때 정의에 `uv` 또는 `uv_size` 키가 있으면(
 - uv, flip_book, aseprite_flip_book 애니메이션이 uv를 바꾸는 방식.
 - NB-895 를 부르는 쪽. 저장소 vtable 의 +0x70 칸으로만 불리고 호출 지점은 가상 호출이라 찾지 못했다. 월드에 들어갈 때 한 번이라는 것은 1.26.65.1 실측이다.
 - 흑백(grayscale) PNG 가 반투명하게 그려지는 실측(ANI-34): 실행 파일에는 libpng 와 stb_image 의 오류 문자열이 함께 있다. UI 텍스처가 어느 쪽으로 풀리는지, 회색 한 채널이나 회색 + 알파 두 채널을 어떤 텍스처 형식으로 올리는지는 보지 않았다.
-- 그리드 안 `next` 애니메이션 가속(ANI-18): 이번에도 원인 코드를 찾지 못했다.
 - `#armor_trim_material` 을 쓰는 나머지 함수(0x1414e9e60, 0x14a523230, 0x14e6357f0)의 쓰임. 컨테이너와 HUD 바인딩 값은 NB-958 이다.
 - bilinear 재질의 실제 샘플러 상태(NB-913).
 
