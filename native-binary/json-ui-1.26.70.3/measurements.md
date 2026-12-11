@@ -96,6 +96,15 @@ Unknown properties found in def[fade_activated] from namespace[jui70_animdef]
 - Unknown property [activated]
 ```
 
+## HUD 타이틀 사슬 jui70-hudtitle (2026-12-12)
+
+`20-screens-hosts.md` 의 c-hud-title-two. 팩이 `hud_title_text` 와 `hud_title_text/title_frame/title_background` 의 `alpha` 를 1.0 으로 덮는다. 테스트 월드의 치트를 켜고(`commandsEnabled`, `cheatsEnabled`), `/title @s times 5 20 5` 뒤에 명령을 보냈다. 각 경우 0.5 초 뒤와 5.5 초 뒤에 찍었다.
+
+| 경우 | 코드 예상 (NB-914) | 0.5 초 | 5.5 초 | 판정 |
+| --- | --- | --- | --- | --- |
+| `title AAAA` 만 | 페이드가 지나도 남음 | 배경과 함께 보임 | 사라짐. `hud_title_text_area` 에 자식이 없다 | 다름 |
+| `subtitle BBBB` 다음 `title CCCC` | 끝나면 사라짐 | 둘 다 보임 | 사라짐 | 맞음 |
+
 ## 빈 곳 규칙 확인 jui70-k2 (2026-12-12)
 
 노트 15, 16, 18, 20 의 실측 제안을 한 kit 로 모았다. 10건 중 7건이 처음 예상과 맞았다. t-dhash 는 코드를 다시 읽어 설명했고, 나머지 2건은 측정 도구가 읽지 못한 것이었다.
