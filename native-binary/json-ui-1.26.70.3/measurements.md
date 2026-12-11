@@ -105,6 +105,17 @@ Unknown properties found in def[fade_activated] from namespace[jui70_animdef]
 | `title AAAA` 만 | 페이드가 지나도 남음 | 배경과 함께 보임 | 남음 | 맞음 (NB-914) |
 | 이어서 `subtitle BBBB` 다음 `title CCCC` | 끝나면 사라짐 | `CCCC` 만 보이고 `subtitle` label 폭 0 | 남음 | 다름. 부제가 그려지지 않았다 |
 
+둘째 경우는 NB-914 를 다시 읽어 설명했다. 타이틀이 떠 있다고 기록된 동안(+0xec7 = 1) 따로 온 부제는 그 타이틀에 붙고 대기 글에서 지워진다. 덮기 팩에서는 끝 알림이 오지 않아 이 값이 1 로 남는다. 그래서 CCCC 는 빈 부제로 요청되었고, 부제 destroy 사슬도 돌지 않았다.
+
+이어서 월드를 새로 열고 C 가 제안한 순서로 쟀다(같은 팩, 단계 사이 `/title @s clear`). 네 단계 모두 코드 예상과 맞았다.
+
+| 단계 | 명령 | 코드 예상 | 0.5 초 | 5.5 초 |
+| --- | --- | --- | --- | --- |
+| 1 | subtitle BBBB, title CCCC | 둘 다 보이고 부제 사슬이 지운다 | title, subtitle 48 x 20 | `hud_title_text_area` 자식 없음 |
+| 2 | clear, title AAAA | 남는다 | title, subtitle 폭 0 | 남음 |
+| 3 | clear | 지운다 | 자식 없음 | |
+| 4 | subtitle DDDD, title EEEE | +0xec7 이 1 로 남아 부제 폭 0, 남는다 | title, subtitle 폭 0 | 남음 |
+
 처음 실행은 무효다. kit.mjs 가 extraFiles 의 `ui/hud_screen.json` 을 kit 를 끼우는 같은 이름 파일로 덮어써서 alpha 덮기가 팩에 없었다(바닐라 조건에서 둘 다 사라짐). kit.mjs 를 고쳐 두 내용을 한 파일에 합친 뒤 다시 쟀고, 위 표는 그 결과다. 둘째 경우는 첫 타이틀이 남아 있는 상태에서 이어 보낸 것이다.
 
 ## 빈 곳 규칙 확인 jui70-k2 (2026-12-12)

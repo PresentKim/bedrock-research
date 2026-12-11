@@ -174,7 +174,15 @@
 - 1.26.70.3 바닐라 `hud_screen.json`(설치 폴더 `data/resource_packs/vanilla/__brarchive/ui.brarchive` 안)은 1.26.50.4 와 같다. `destroy_at_end: "hud_title_text"` 로 끝나는 사슬은 둘이다: `anim_title_text_alpha_in` 사슬(`hud_title_text` 의 `alpha`)과 `anim_title_background_alpha_in` 사슬(`hud_title_text/title_frame/title_background` 의 `alpha`). `subtitle_background` 는 `$subtitle_initially_visible` 이 참이면(타이틀과 부제를 함께 보냄) `anim_title_background_alpha_in` 을, 아니면 끝에 `destroy_at_end` 가 없는 `anim_subtitle_background_alpha_in` 을 쓴다. 다른 컨트롤은 두 사슬을 쓰지 않는다.
 - 결과: `hud_title_text` 의 `alpha` 만 상수로 덮으면 `title_background` 사슬이 조상 `hud_title_text` 를 지운다. 세 컨트롤(`hud_title_text`, `title_background`, `subtitle_background`)의 `alpha` 를 모두 상수로 덮으면 지울 사슬이 없어 다음 타이틀 요청(18 NB-761 의 `exclusive`)이나 `/title clear` 가 올 때까지 남는다. 부제 없이 보낸 타이틀이면 앞의 둘만 덮어도 남는다.
 - 첫 실측(measurements.md 의 jui70-hudtitle)에서 타이틀이 사라진 것은 이 규칙과 어긋나지 않는다. 키트 도구 `kit.mjs` 가 `extraFiles` 의 `ui/hud_screen.json` 을 쓴 다음 키트를 끼우는 `ui/hud_screen.json` 으로 같은 파일을 덮어써서, 게임에 들어간 팩에는 alpha 덮기가 없었다(배포된 팩 파일로 확인). 바닐라와 같은 조건이었다.
-- +0xec7 은 타이틀 요청 때 1, `hud_title_text_complete` 때 0 이 되고, 1 이면 새로 온 부제를 떠 있는 타이틀에 붙인다(`anim_subtitle_text_alpha_in_play_event`). +0xec8 은 `hud_actionbar_text_complete` 때 0 이 되는 것만 읽었다.
+- +0xec7 에 쓰는 HUD 코드는 둘이다: 타이틀 요청(0x14676715e, 1)과 `hud_title_text_complete` 처리(0x1467c23a4, 0). clear(알림 0xd)는 컨트롤만 지우고 +0xec7 을 그대로 둔다. +0xec8 은 `hud_actionbar_text_complete` 때 0 이 되는 것만 읽었다.
+- 부제의 길: 컨트롤러는 대기 글(+0xed0, 타이틀 +0xed0, 부제 +0xf18)과 현재 글(+0xfb8, 타이틀 +0xfb8, 부제 +0x1000)을 둔다. `#hud_title_text_string` 은 +0xfb8 을, `#hud_subtitle_text_string`(0x8c0610a2)은 +0x1000 을 읽는다(0x14676f340).
+  1. 부제 패킷(종류 3)은 알림 0xe 로 부제를 대기 글에 넣는다(0x146670dd0).
+  2. 타이틀 패킷(종류 2)은 알림 0xc 로 타이틀을 대기 글에 넣는다(0x146671220). 패킷에 부제가 없으면 대기 중인 부제를 그대로 둔다.
+  3. HUD 틱(0x146765480)에서 대기 타이틀이 있으면 대기 글 전체를 현재 글로 옮기고(0x146670970, 빈 부제도 옮긴다) 요청을 만든다. 이때 현재 부제가 비어 있지 않아야 `$subtitle_initially_visible` 이 참이다.
+  4. 대기 타이틀이 없고 대기 부제만 있으며 +0xec7 이 1 이면, 부제를 현재 글로 옮기고 대기 글을 비운 뒤, 앞서 현재 부제가 비어 있었으면 `anim_subtitle_text_alpha_in_play_event` 를 보낸다. 부제는 떠 있는(또는 떠 있다고 기록된) 타이틀에 붙고 다음 타이틀로 넘어가지 않는다.
+- 그래서 `subtitle_background` 의 `destroy_at_end` 사슬은 요청 때 현재 부제가 있을 때만, 즉 부제가 처음부터 함께 그려질 때만 돈다. 4번 길로 붙은 부제는 `anim_subtitle_background_alpha_in`(play_event, destroy 없음)을 쓴다.
+- jui70-hudtitle 재실측의 둘째 경우는 4번 길이다. 덮기로 AAAA 가 끝 알림을 보내지 않아 +0xec7 이 1 로 남았고, BBBB 는 AAAA 에 붙은 뒤 대기 글에서 지워졌다. CCCC 요청은 빈 부제를 현재 글로 옮겨 부제 label 폭이 0 이 되었고, `$subtitle_initially_visible` 이 거짓이라 지울 사슬이 없어 CCCC 가 남았다. 부제 명령과 타이틀 명령 사이에 HUD 틱이 지나지 않으면 3번 길로 함께 간다(추론, 알림이 바로 처리되는지는 읽지 않음).
+- 컨트롤러가 처음 만들어질 때 +0xec7 의 값은 읽지 않았다.
 
 ## NB-916 슬라이더 assert 문구는 1.26.70.3 에 없다
 - 함수: 0x145e45510 (`slider_steps` 를 참조하는 컨트롤 생성, 0x145e4be05)
@@ -231,7 +239,7 @@ export const cases = [
 
 - c-static-slider, 코드(NB-916): 화면이 열리고 초록이 보이며 content log 에 `Assertion failed` 줄이 없다.
 
-HUD 타이틀 사슬(NB-914). HUD 를 바꾸므로 이 키트만 따로 돌리고, 월드 안에서 명령으로 타이틀을 보낸다. 지금의 `kit.mjs` 는 키트를 끼우는 `ui/hud_screen.json` 을 `extraFiles` 다음에 써서 아래 덮기를 지운다. 돌리기 전에 `kit.mjs` 가 `extraFiles['ui/hud_screen.json']` 에 `root_panel` 의 `modifications` 를 합쳐 쓰게 고치고, 배포된 팩의 `ui/hud_screen.json` 에 `hud_title_text` 키가 있는지 본다.
+HUD 타이틀 사슬(NB-914). HUD 를 바꾸므로 이 키트만 따로 돌리고, 월드 안에서 명령으로 타이틀을 보낸다. 배포된 팩의 `ui/hud_screen.json` 에 `hud_title_text` 키가 있는지 먼저 본다.
 
 ```js
 import { box, root } from './lib/jui70.mjs';
@@ -249,4 +257,8 @@ export const cases = [
 ];
 ```
 
-- c-hud-title-two, 코드(NB-914, 14 NB-606): `/title @s title A` 만 보내면 페이드 시간이 지나도 A 가 남는다. `/title @s subtitle B` 다음에 `/title @s title C` 를 보내면 `subtitle_background` 가 `anim_title_background_alpha_in` 사슬을 써서 C 가 끝날 때 사라진다. 첫 경우 뒤에 `/title @s clear` 를 보내면 A 가 곧 사라진다(타이틀 패킷 clear). 첫 실측은 덮기가 팩에 들어가지 않아 판정에 쓰지 않는다.
+- c-hud-title-two, 코드(NB-914, 14 NB-606). 부제 사슬은 +0xec7 이 0 일 때만 잴 수 있으므로 부제 경우를 먼저 둔다. 앞선 실행에서 남은 타이틀이 +0xec7 을 1 로 두었을 수 있고 clear 는 이것을 되돌리지 않으므로, 월드를 다시 열어 HUD 컨트롤러를 새로 만든 뒤 시작한다(새 컨트롤러의 +0xec7 이 0 인 것은 읽지 않았다).
+  1. `/title @s clear`, `/title @s times 5 20 5`, `/title @s subtitle BBBB`, `/title @s title CCCC`. 0.5 초: CCCC 와 BBBB 가 배경과 함께 보인다. 5.5 초: `hud_title_text_area` 에 자식이 없다(`subtitle_background` 의 `anim_title_background_alpha_in` 사슬이 1.5 초에 지우고, 끝 알림으로 +0xec7 이 0 이 된다). 0.5 초에 BBBB 폭이 0 이면 시작 때 +0xec7 이 이미 1 이었던 것이다.
+  2. `/title @s clear`, `/title @s title AAAA`. 0.5 초와 5.5 초 모두 AAAA 가 보인다.
+  3. `/title @s clear`. 0.5 초: `hud_title_text_area` 에 자식이 없다.
+  4. `/title @s subtitle DDDD`, `/title @s title EEEE`. 0.5 초: EEEE 만 보이고 부제 label 폭이 0 이다. 5.5 초: EEEE 가 남는다(2번의 AAAA 가 끝 알림을 보내지 않아 +0xec7 이 1 이고, DDDD 는 지워진 타이틀에 붙어 버려진다).
