@@ -192,7 +192,70 @@ NB-763 은 호스트의 실제 보이기 비트가 꺼져 있으면 길이를 0�
 - 같은 종류의 값이 다시 와도 목록이 같고 개수도 같아 그대로 1 이다. 그 뒤 정수 N 이 오면 저장된 목록(빈 문자열 하나)과 새 빈 목록이 달라 0x140dd2180 이 먼저 개수를 0 으로 두고, 다음 평가에서 개수 N 이 된다. 정수만 오가는 경우는 목록이 계속 비어 있어 바로 N 이 된다.
 - 팩토리가 없는 컬렉션 호스트에서는 0x140dd2180 이 일찍 끝나 개수가 이전 값으로 남는다.
 
+## NB-940 바인딩 이름의 `$` 는 일반 속성 읽기와 같은 범위로 푼다
+- 함수: 0x140db5a80 (binding_name, source_property_name 읽기, 06 문서 NB-143), 0x140dae750 (속성 읽기), 0x140db12c0 (값 풀기), 0x140da28a0 (변수 찾기)
+- 확신도: 높음 (세 함수의 분기), 중간 (BC 측정이 실패한 이유는 기록이 없어 코드로 고른 후보)
+
+- 세 함수 모두 정의 문맥의 +0x68(변수 범위 스택)이 있을 때만 `$` 와 `(` 를 푼다. `$` 는 0x140da28a0 에 같은 인자(문맥 +0x68 스택, +0x58 지역 객체)를 넘긴다. 바인딩 이름 읽기만 다른 범위를 쓰는 분기는 없다.
+- 0x140db5a80 은 값이 `$` 면 변수로 바꾸고, `(` 면 식으로 나눈 뒤 `#` 가 없는 상수식이면 계산한 값으로 바꿔 다시 본다. 마지막 값이 `#` 로 시작하는 문자열이 아니면 빈 목록이고, view 바인딩에서는 `Must define a source property name in the binding!` 이 나온다(06 문서 NB-145).
+- `modifications` 는 정의 파일을 병합할 때 JSON 배열을 고치는 일이다(21 문서 NB-880). 컨트롤 트리를 만들 때는 삽입된 원소도 다른 `controls` 원소와 같은 길로 정의 객체를 만들고, 범위 스택도 같은 방식으로 쌓인다. 삽입 여부를 기억하는 필드는 찾지 못했다.
+- 그래서 삽입한 하위 트리에서도 `$변수` 가 `#이름` 이나 `#` 가 든 식으로 풀리면 바인딩이 된다. failure-probe-chest(2026-11-16, 휴대폰)는 `modifications` 로 상자 화면에 넣은 창 안에서 `('#' + $fpc_v5)` 가 `#hover_text` 로 풀려 값을 그렸고, `$fpc_v3` 처럼 상수식(`('§r' + 'x' + 'y')`)을 담은 변수는 같은 오류를 냈다. 규칙 BND-13 의 "6가지 변형 모두 실패" 는 변형이 기록되지 않았다. 코드로는 변수 값이 `#` 로 시작하지 않거나 `#` 없는 상수식인 경우가 이 오류를 낸다.
+
+## NB-941 HUD 부제목 바인딩은 컨트롤러의 지금 값을 읽는다
+- 함수: 0x14676f340 (HUD 화면 컨트롤러 전역 바인딩 값, 해시 0x8c0610a2 `#hud_subtitle_text_string`, 0x26874c54 `#hud_title_text_string`), 0x146765480 (타이틀, 아이템 이름, 팁 팩토리 요청, 18 문서 NB-762), 0x146670970 (대기 타이틀을 현재 상태로 옮김)
+- 확신도: 높음 (값 함수와 요청 조건), 중간 (부제목만 바꾸는 패킷이 +0x1000 을 쓰는 곳은 찾지 못함)
+
+- 컨트롤러의 전역 바인딩 함수는 `#hud_subtitle_text_string` 을 평가할 때마다 컨트롤러 +0x1000 의 부제목 문자열(번역 표시 +0x1116 이 켜져 있으면 +0x1020 으로 번역한 글)을 돌려준다. 저장해 둔 값이 아니라 평가하는 순간의 필드다.
+- 0x146765480 이 `hud_title_text_factory` 에 `exclusive` 요청을 보내는 것은 타이틀 대기열(+0xed0, 수 +0xee0)에 항목이 있을 때뿐이다. 그때 대기 항목을 +0xfb8 부터의 현재 상태(제목 +0xfd8, 부제목 +0x1000, 시간 +0x1048, +0x104c, +0x1050)로 옮기고 `$title_text`, `$subtitle_text` 를 실은 요청을 만든다.
+- 그래서 부제목만 바뀌고 대기열에 새 타이틀이 없으면 컨트롤은 새로 만들어지지 않고, 이미 있는 컨트롤의 `#hud_subtitle_text_string` 바인딩이 다음 평가에서 새 값을 받는다. 그 바인딩이 언제 다시 평가되는지는 조건에 따른다(06 문서 NB-149).
+
+## NB-942 label 의 `##` 글도 bag 키로 읽는다
+- 함수: 0x145e6f7f0 (label 파서, `text` 저장), 0x145e28750 (그릴 글 얻기), 0x1408ba700 (bag 문자열 읽기, 12 문서 NB-936)
+- 확신도: 높음
+
+- 파서는 `text` 를 문자열로 읽어 label +0x148 에 그대로 넣는다. `#` 를 벗기거나 `##` 를 따로 다루는 분기가 없다.
+- 그릴 때 0x145e28750 은 +0x148 이 `#` 로 시작하면 글 전체를 키로 자기 property bag 을 읽는다. `"##abc"` 는 키 `##abc` 를 찾는다. 그런 키에 문자열이 없으면 빈 글이다. `#` 로 시작하지 않을 때만 글자를 그대로 쓴다.
+- 그래서 1.26.70.3 에는 `##` 로 `#` 를 글자로 내는 길이 없다. `#` 로 시작하는 글을 그리려면 `§r#abc` 처럼 앞에 다른 글자를 둔다. Cinnabar 재구성의 `##` 리터럴 규칙(CN-38)은 이 빌드의 코드와 다르다.
+
+## NB-943 칸 아이템 바인딩의 값 종류: #inventory_stack_count, #item_custom_color
+- 함수: 0x14166c9f0 (컨테이너 화면 컬렉션 바인딩 등록), 0x1416a39c0 (`#inventory_stack_count`, 문자열 등록 함수 0x146415c30), 0x1416a3df0 (`#item_custom_color`, 정수 등록 함수 0x146416890), 0x14676ad10 (HUD 쪽 같은 두 이름)
+- 확신도: 높음 (값 만들기), 중간 (ARGB 순서는 SIMD 디컴파일과 상수 표로 읽음)
+
+- `#inventory_stack_count` 는 문자열 값 함수로 등록된다. 아이템 개수 바이트(+0x22)가 0, 1 이면 빈 문자열, 2..9 는 한 자리, 10..99 는 두 자리, 100 이상은 `99+` 다(12 문서 NB-551). 식에서는 문자열이므로 수와의 비교는 17 문서 NB-732 규칙(한쪽만 문자열이면 둘 다 거짓일 때만 참)을 따르고, `(0 + #c)` 는 이어 붙인 `04` 를 다시 분류해 정수 4, `(#c - 0)` 은 지울 글자가 없어 `4` 를 다시 분류해 정수 4 다(NB-733, NB-734, NB-737). 빈 문자열은 `(0 + #c)` 에서 `0` 이 되어 정수 0 이다.
+- 이 값은 문자열이라 `text` 에 바로 바인딩하면 label 이 그린다(12 문서 NB-936). failure-probe-chest(2026-11-16, 휴대폰)의 `raw` 칸도 개수 2, 64 에서 `2`, `64` 를 그렸고 1 과 빈 칸은 빈 글이었다.
+- `#item_custom_color` 는 정수 값 함수로 등록된다. 아이템에 색이 없으면 -1(0xFFFFFFFF)이다. 있으면 색 네 성분을 [0, 1] 로 자르고 255 를 곱해 정수로 자른 뒤, 첫 성분 x 0x10000 + 둘째 x 0x100 + 셋째 + 넷째 x 0x1000000 으로 합친다. 즉 A 가 맨 위 바이트인 ARGB 32 비트 값이다. A 가 255 면 부호 비트가 켜져 음수가 된다(`0x123456` 은 0xFF123456 = -15584170).
+
+## NB-944 서버 폼 JSON 정규화와 응답 값
+- 함수: 0x1465bd940 (받은 폼 JSON 을 컨트롤러 JSON 으로 바꿈), 0x1469884d0 (custom_form 항목 모델 `contentItems`), 0x14698c760 (custom_form 응답 배열), 0x1466217a0 (`button.form_button_click` 처리기, NB-776), 0x1466219e0 (custom_form 제출), 0x1465c1270 (닫을 때), 0x1466227d0 (modal 버튼), 0x142e1f6c0 (응답 보내기), 0x146621b70 (`#form_button_length`, NB-777)
+- 확신도: 높음
+
+- `type` 이 `form` 이고 `buttons` 배열이 오면 원소마다 `{type: "button", text, option_index: 위치}` 를 만들어 컨트롤러 JSON 의 `buttons` 에 넣는다. `elements` 배열이 오면 원소마다 `text` 와 `type` 을 옮겨 같은 `buttons` 배열에 넣고, `type` 이 `button` 인 원소에만 따로 세는 버튼 번호를 `option_index` 로 붙인다. label, header, divider 원소도 `buttons` 의 한 칸이 되고 `option_index` 가 없다.
+- 그래서 `form_buttons` 컬렉션 인덱스와 `#form_button_length`(NB-777, `buttons` 원소 수)는 모든 행을 세고, `option_index` 는 버튼만 센다.
+- 버튼 누름 처리기는 누른 컨트롤 bag 의 `#collection_index` 를 읽어, 폼 id(컨트롤러 +0xd80, 있음 표시 +0xd84)가 있으면 `buttons[인덱스].option_index` 를 응답 값으로 보낸다. 그 칸에 `option_index` 가 없으면(label 같은 행) 아무것도 보내지 않지만 응답 완료 표시(+0xd91)는 켠다. 응답의 선택 번호는 클라이언트가 센 `option_index` 이므로 버튼만 센다.
+- custom_form 은 `content` 배열로 항목 모델을 만든다. `type` 별로 `value` 를 넣는 것은 `input`(빈 문자열), `toggle`(false), `slider`(`default`, 없으면 `min`, `min`..`max` 로 자름), `dropdown`(선택 번호), `step_slider`(0), `multiselect`(`default` 가 배열이면 그 배열, 아니면 빈 배열. `options` 원소마다 `default` 에 든 정수 번호인지를 선택 표시로 붙인다) 뿐이다. 그 밖의 형식(label, header, divider)은 `value` 가 없다.
+- 제출 응답(0x14698c760)은 `contentItems` 를 차례로 돌며 i 번째 응답 칸에 그 항목의 `value` 를 넣는다. 그래서 응답 배열은 항목과 1:1 이고 label 같은 행 자리에는 null 이 들어간다.
+- modal 폼 버튼 처리기(0x1466227d0)는 인자 값이 0 이면 true, 5 가 아닌 다른 값이면 false 를 보낸다. 인자와 버튼의 대응은 확인하지 않았다. 닫을 때 응답이 아직 없으면 custom_form 의 특정 조건(폼 JSON +0xe9, 컨트롤러 +0xd88)에서는 지금 값 배열을, 그 밖에는 취소(0x142e1f880, 이유 0)를 보낸다.
+
 ## 실측 제안
+- K1 `##` 글(NB-942): 아래 kit-col-a 의 `t-dhash`. 코드대로면 `##abc` label 은 빈 글, property_bag 에 `"##abc": "ok"` 를 둔 label 은 `ok`, `§r#abc` label 은 `#abc` 를 그린다.
+- K2 삽입 트리의 바인딩 변수(NB-940): `modifications` 로 바닐라 화면에 넣은 패널 안에서 `"$src": "#hover_text"` 를 정의에 두고 view 바인딩 `source_property_name: "$src"`, `"$src2": "hover_text"` 로 `source_property_name: "$src2"` 를 함께 둔다. 코드대로면 첫째는 값이 오고 둘째만 `Must define a source property name in the binding!` 을 낸다.
+- K3 `option_index`(NB-944): `ActionFormData` 에 label, button, label, button 순서로 보내고 둘째 버튼을 누른다. 응답 `selection` 은 1, 그 칸의 `#collection_index` 는 3 이다. label 칸에 버튼 매핑이 있는 셀을 눌러 응답이 오지 않는지(취소도 아닌지)도 본다.
+- K4 custom_form null(NB-944): `ModalFormData` 에 label, toggle, header, slider 를 보내고 제출한다. 응답은 `[null, false, null, 슬라이더 값]` 이다.
+
+```js
+const TL = { anchor_from: 'top_left', anchor_to: 'top_left' };
+const lab = (text, offset, extra = {}) => ({ type: 'label', text, color: [1, 1, 1], size: [60, 10], offset, ...TL, ...extra });
+const panel = (w, h, controls, extra = {}) => ({ type: 'panel', size: [w, h], controls, ...extra });
+
+export const cases = [
+  { id: 't-dhash', root: panel(200, 40, [
+    { plain: lab('##abc', [0, 0]) },
+    { bagged: lab('##abc', [0, 12], { property_bag: { '##abc': 'ok' } }) },
+    { prefixed: lab('§r#abc', [0, 24]) },
+  ]) },
+];
+```
+
 - C1 숫자가 아닌 길이: 실측 jui70-col col27 로 끝났다(NB-907). `true`, `3.0`, `"3"`, `-1` 모두 셀 1개.
 - C5 image 의 collection_index (NB-906): `collection_name` 을 가진 stack_panel 바로 아래에 image 와 panel 을 하나씩 두고 둘 다 `collection_index: 1` 과 `collection_details` 바인딩을 준다. 각각을 소스로 `(#collection_index = 1)` 을 `#visible` 에 넣는 초록 표시를 둔다. 코드대로면 초록 둘이 모두 보이고 content log 에 `Unknown property [collection_index]` 가 없다. 일반 panel 아래의 image(ci_out)는 경고를 남긴다.
 
@@ -216,8 +279,12 @@ export const cases = [
 - C4 같은 이름 팩토리 둘: `hud_title_text_factory` 를 두 곳에 선언하고 `/title`. 두 곳에 모두 생기면 NB-762 와 맞는다.
 
 ## 남은 것
-- 규칙 COL-02 의 "image 에서는 어디서나 거부": 코드에는 종류 검사가 없다(NB-906). bedrock-core 원문(`docs/spikes/jsonui-container-facts.md`, aee2bbd)은 부모 구성을 적지 않아 측정 조건을 맞출 수 없다. 실측 제안 C5 전까지 규칙의 image 부분은 바꾸지 않았다.
-- 규칙 COL-10 의 "자기 `binding_condition: \"visible\"` 도 조상이 숨었을 때 평가를 막지 못한다": NB-905 대로면 새 컨트롤과 숨은 조상 아래 컨트롤은 bit 0x10 이 꺼져 있어 `visible` 조건 바인딩은 평가되지 않아야 한다. 근거인 bedrock-core S8 은 이 문장을 측정 기록 없이 한 줄로만 적었고, 그 assert 는 바인딩이 아니라 슬라이더 컴포넌트 생성 쪽일 수 있다. 코드로 설명하지 못해 규칙의 이 문장은 바꾸지 않았다.
+- 규칙 COL-02 의 "image 에서는 어디서나 거부": 코드에는 종류 검사가 없다(NB-906). bedrock-core 원문(`docs/spikes/jsonui-container-facts.md`, aee2bbd)은 부모 구성을 적지 않았다. 규칙은 코드 동작으로 고쳐 쓰고 그 기록은 부모 구성이 없는 측정으로 남겼다. 실측 제안 C5 로 확인한다.
+- 규칙 COL-10 의 "자기 `binding_condition: \"visible\"` 도 조상이 숨었을 때 평가를 막지 못한다": NB-905 대로면 새 컨트롤과 숨은 조상 아래 컨트롤은 bit 0x10 이 꺼져 있어 `visible` 조건 바인딩은 평가되지 않아야 한다. 근거인 bedrock-core S8 은 이 문장을 측정 기록 없이 한 줄로만 적었고, 그 assert 는 바인딩이 아니라 슬라이더 컴포넌트 생성 쪽일 수 있다. 코드로 설명하지 못해 규칙의 이 문장은 바꾸지 않고 코드와 맞지 않는다는 표시(conflict)를 달았다.
+- NB-941: 부제목만 바꾸는 요청(Script API `updateSubtitle`)이 컨트롤러 +0x1000 을 쓰는 함수, 그리고 그 뒤 HUD 컨트롤을 갱신 대기열에 올리는 조건.
+- NB-944: modal 처리기 인자와 버튼의 대응, 닫을 때 지금 값 배열을 보내는 조건(폼 JSON +0xe9, 컨트롤러 +0xd88)의 뜻.
+- NB-943: `#item_custom_color` 정수가 bag 에 부호 있는 int 로 들어가는지 부호 없는 값으로 들어가는지는 등록 함수 안을 끝까지 읽지 않았다. 실측 -15584170 은 부호 있는 int 와 맞다.
+- 규칙 COL-47, COL-48 의 첫 열기 빈 칸: 길이는 NB-763(호스트가 실제로 보이지 않으면 0), 고정 칸은 collection 기록의 인덱스가 장면 보이기 처리 때 정해지는 것(NB-767)과 인덱스가 0 보다 작은 기록을 건너뛰는 평가(06 문서 NB-149)로 설명한 추론이다. 기록의 처음 인덱스 값, 폼 데이터가 들어오는 시점과 장면 보이기 처리의 순서는 읽지 않았다.
 - 규칙 COL-34: 큰 값이 남은 실측과 NB-777 이 맞지 않는 이유.
 - 규칙 COL-29: 1.26.65.1 역컴파일 설명(변수 객체를 지우지 않음)과 달리 1.26.70.3 은 생성마다 새 변수 객체를 만든다(NB-761). 다른 인스턴스 값이 보이던 실측이 1.26.70.3 에서도 나는지, 함께 넘기는 문맥(+0x130)이 그 경로인지 모른다.
 - 규칙 COL-12: 생성 막는 방법 사이의 비용 비교는 코드로 정하지 않았다.
