@@ -229,6 +229,131 @@ JSON 속성 파서는 bit3을 쓰지 않는다. 컨트롤 복제는 bit3을 옮�
 - NB-962의 두 번째 조건(아래 화면 S의 +0x480과 바로 위 화면 N의 +0x481)은 "S가 나가기 애니메이션 중이고 N이 막 들어온 화면"일 때 S의 topmost 검사를 건너뛰어 S를 계속 그리는 경우로 읽힌다.
 - `end_event`가 `next` 사슬의 둘째 애니메이션에 있어도 찾고, 그 애니메이션이 끝날 때 낸 기록이 등록된 처리 함수로 간다. 14 문서 NB-974와 같은 길이다.
 
+## NB-977 clips_children 가장자리: 스텐실 사각형과 픽셀 중심
+
+- 함수: 0x146427070 (그리기 루프), 0x1461fa0c0 (vtable 0x150508d20 +0xa0), 0x141c3eb50 (사각형 하나 넣기), 0x1461fa150 (+0xa8)
+- 확신도: 높음 (스텐실 사각형이 float 좌표 그대로라는 것과 가위를 부르는 조건), 중간 (가장자리 열은 Direct3D 래스터화 규칙에서 따른 결론)
+
+코드에서 확인한 것:
+
+- +0xa0은 클립 사각형의 네 꼭짓점 (왼, 아래), (오른, 아래), (오른, 위), (왼, 위)를 GUI float 그대로 `ui_fill_stencil` 사각형으로 넣는다. 버림, 올림, 반올림이 없다.
+- 그리기 루프는 묶음의 클립 유효 표시가 켜지면 늘 +0x88, +0xa0을 부르고, 가위(+0xa8)는 묶음의 가위 표시가 켜졌을 때만 부른다. 그래서 `enable_scissor_test`가 없는 보통의 `clips_children`은 스텐실만으로 자른다(NB-970). 단, NB-978의 셰이더 클립 길이 켜진 클라이언트에서는 둘 다 부르지 않는다.
+
+추론: Direct3D는 픽셀 중심이 삼각형 안에 있을 때 그 픽셀을 칠한다. 그래서 화면 좌표 [L, R) 클립에서 남는 열은 중심 c + 0.5가 L 이상이고 R 보다 작은 열 c다. 가위는 x = 자름(L), 너비 = 자름(R - L)이다(15 문서 NB-662).
+
+- measurements.md 의 p3-clip-right(X0 8, GUI 배율 4, 클립 offset 10.3, 크기 33.3): 화면 L = 49.2, R = 182.4다. 스텐실은 49..181, 가위도 49 부터 133 열로 49..181이다. 실측 49..181은 두 길 모두와 맞으므로 이 경우는 둘을 가르지 못한다.
+- 왼쪽 소수부가 0.5보다 크면 갈린다. offset 10.2(L = 48.8)면 스텐실은 49부터, 가위는 48부터다. 오른쪽은 R의 소수부가 0.5 이상이고 (R - L)의 버림이 한 열을 덜 줄 때 갈린다(실측 제안 d6, e1).
+
+## NB-978 세 번째 클립 길: 셰이더 클립
+
+- 함수: 0x146427070 (그리기 루프의 분기), 0x1461fa7c0 (vtable 0x150508d20 +0xb8), 0x1461fa900 (+0xc0), 0x1411f8660 (서비스 등록), 0x1411a2dc0, 0x1411bfed0 (등록을 부르는 곳)
+- 확신도: 높음 (분기와 저장하는 값), 낮음 (이 길이 켜지는 조건의 뜻)
+
+- 그리기 루프는 클립이 유효한 묶음마다 전역 서비스 객체(잠금 0x15395d2b8, 객체 0x15395d330, NB-975의 건너뛰기 플래그가 읽는 것과 같은 자리)를 본다. 서비스가 켜져 있고 그 객체의 가상 함수 +0x8이 true면 스텐실과 가위를 쓰지 않는다.
+- 그 길에서는 클립 너비나 높이가 아주 작은 값(eps)보다 작으면 묶음의 내용을 그리지 않는다. 아니면 +0xb8로 클립 사각형을 GUI 화면 크기(객체 +0x50, +0x54)로 나눠 0..1로 자른 네 값을 컨텍스트 +0x60..+0x6c에 두고 +0x70을 켠다. 버림은 없다. 묶음을 그린 뒤 +0xc0이 +0x70을 끈다.
+- 이 객체의 클래스와 +0x8의 뜻은 RTTI가 없어 정하지 못했다. 등록은 시작 단계("Main Thread" 문자열이 있는 함수)에서 한다. 일반 Windows 클라이언트에서 이 길이 켜지는지는 코드만으로 정할 수 없다. p3-clip-right 실측은 스텐실과 맞으므로 측정한 클라이언트에서는 스텐실 길이었다고 보지만, 셰이더 클립이 픽셀 중심으로 자르면 같은 열이 나와 가르지 못한다.
+
+## NB-979 픽셀 맞춤을 타는 그리기와 타지 않는 그리기
+
+- 함수: 0x1461f5a70 (+0x40, NB-661 맞춤), 0x1461f61f0 (+0x48, 조각 목록), 0x1461f9f20 (+0x80, 단색 사각형), 0x1461fa0c0 (+0xa0), 0x14e63cf80 (gradient), 0x141c3ed10, 0x141c3f060, 0x145e1efc0 (image 그리기), 0x145e227c0 (fill), 0x145e22900 (keep_ratio)
+- 확신도: 높음 (각 함수에 버림과 올림이 있는지), 중간 (image 그리기의 분기를 JSON 속성에 대응시킨 것)
+
+| 그리기 | 들어가는 곳 | 픽셀 맞춤 |
+| --- | --- | --- |
+| image, 9-slice와 clip_ratio와 tiled가 아닌 경우(늘리기, `fill`, `keep_ratio`) | +0x40 | NB-661 (왼쪽 위 버림, 크기 올림) |
+| image 9-slice 조각 | +0x48 (조각마다 위치, 크기, uv, uv 크기 32바이트) | 없음. 조각 좌표를 float 그대로 넣고 uv에 텍셀 크기만 곱한다 |
+| image `tiled` | 같은 조각 목록 길로 모이는 것으로 보임 | 없음으로 보임(조각을 만드는 콜백 안은 모두 읽지 않았다) |
+| image `clip_direction`과 `clip_ratio` | std::function 콜백 0x145e23450, 0x145e232c0 | 정하지 못함 |
+| 단색 사각형 +0x80 | 0x141c3e980 | 없음 |
+| gradient_renderer | 0x141c3ed10, 0x141c3f060 | 없음. 컨트롤 절대 위치와 크기를 float 그대로 쓴다. 색은 0..1로 자른 뒤 x 255를 버림으로 8비트로 만든다 |
+| 클립 스텐실 +0xa0 | 0x141c3eb50 | 없음(NB-977) |
+| 가위 +0xa8 | | 위치와 크기 모두 버림(NB-662) |
+| 글자 | NB-980 | 시작점 버림 |
+
+9-slice 판정은 image +0x1e0 bit1(JSON `nineslice_size` 등이 0이 아님)이거나, 텍스처 정보(+0x60 객체 +0x10 = 1, 텍스처 .json의 9-slice)다. 그래서 같은 소수 사각형이라도 9-slice image는 픽셀 중심 규칙을 따르고, 보통 image는 NB-661처럼 오른쪽 끝이 한 열 더 나갈 수 있다. 0x145e81260 같은 다른 렌더러는 15 문서 `## 남은 것`의 정수 자름이다.
+
+## NB-980 글자 시작점은 배율 격자로 버린다
+
+- 함수: 0x1461f3c70 (글자 묶음 비우기, vtable 0x150508d20 +0x38), 0x1461f36d0 (+0x28, 글자 기록 넣기), 0x141c18b70 (배율 s), Font vtable 0x15039b2b0 +0x58 (0x14021e410), +0x48 (0x142537de0)
+- 확신도: 높음 (식), 중간 (+0x58이 다른 글꼴 클래스에서도 true인지)
+
+- label 그리기(0x145e24970)는 글자 기록 하나(0x68바이트)에 사각형 x0 = 절대 x + 편집 스크롤, x1 = x0 + 너비, y0, y1, 색, 글꼴 크기 배율, `line_padding`, `text_alignment`(+0x5c), 그림자 바이트(+0x61)를 담는다.
+- 비우기는 기록의 알파(+0x4c)가 0보다 클 때만 그린다. 글꼴 배율 k = (글꼴 크기 표 값 x `font_scale_factor`) x 글꼴 가상 함수 +0x48 값이다. 시작점 (x0, y0 + 줄 간격 몫)을 k로 나눈 뒤, 글꼴 가상 함수 +0x58이 true면 v = 자름(s x v) / s로 바꾼다. Font vtable 0x15039b2b0의 +0x58은 늘 true를 돌려준다.
+- 버림이라 올림이나 반올림이 아니다. k가 1이면 GUI 위치가 물리 픽셀 경계로 내려간다. k가 1이 아니면 격자는 k / s GUI px다.
+
+## NB-981 text_alignment right와 center의 x
+
+- 함수: 0x1461f3c70, 0x140db2770 (`text_alignment` 파서: left 0, right 1, center 2), Font vtable 0x15039b2b0 +0x30 (0x142552950, 12 문서 NB-540의 정수 폭), 0x14254fe00, 0x142559d20
+- 확신도: 높음 (식과 폭의 출처)
+
+- 정렬이 0이 아니면 글을 `\n`으로 나눠 줄 목록을 만들고 줄마다 그린다. 정렬 0(left)은 한 번에 그린다.
+- 상자 몫 B = 자름(s x (x1 - x0) / k) / s. center는 k를 두 배로 해서 같은 식(상자 너비의 절반)이다.
+- 줄마다 그 줄의 폭 W를 Font 슬롯 6(+0x30, NB-540 측정 폭)으로 다시 재고, 줄 몫 L = 자름(s x W / k) / s(center는 W의 절반으로 같은 식)를 만든다.
+- 그 줄의 x = 시작점(NB-980) + B - L이다. 그래서 right는 상자 오른쪽 끝에서 측정 폭만큼 뺀 자리, center는 상자 가운데에서 측정 폭 절반을 뺀 자리다. 둘 다 따로 버린 뒤 빼므로 결과는 배율 격자 위에 있다.
+- 12 문서 NB-537의 0x142550450(시작 x - 0.5 x 줄 폭)은 이 비우기 함수가 쓰지 않는 다른 길이다. label의 정렬은 이 NB의 식이다.
+
+## NB-982 줄 끝 -1은 그리는 위치를 바꾸지 않는다
+
+- 함수: 0x1425535c0 (글자 그리기, 12 문서 NB-529), 0x142552950 (측정, NB-540), 0x1461f3c70
+- 확신도: 높음 (정렬이 쓰는 폭의 출처), 중간 (-1 값이 들어가는 자리의 뜻)
+
+- 그리기 함수는 줄을 끝낼 때 누적 폭 - 1.0을 지역 값에 두고, 글이 끝나면 그 값(0보다 작으면 0)을 글꼴 객체 +0x260에 적는다. 이 쓰기는 한 정수 인자가 -1이 아닐 때만 한다. 다음 글자의 x나 다음 줄 시작에는 쓰이지 않는다.
+- 정렬(NB-981)이 빼는 폭은 측정 함수 값이라 -1이 없다. 크기(NB-540)도 -1이 없다.
+- 그래서 `AAAA`(폭 24)를 너비 100의 right로 두면 시작 x는 상자 왼쪽 + 76이다. 마지막 글자의 진행 폭 6에는 1 px 사이 칸이 들어 있어서, 마지막으로 칠해지는 열은 상자 왼쪽 + 98이고 99 열은 비어 있다. 이 빈 열은 -1 때문이 아니라 글자 폭 표의 사이 칸이다.
+- +0x260 위치를 읽는 쪽은 찾지 않았다. 커서 위치로 보이지만 추론이다.
+
+## NB-983 label 색과 알파의 출처
+
+- 함수: 0x145e24970 (label 그리기), 0x1461f36d0 (+0x28), 0x141c2ba10 (+0x10, 컨텍스트 알파), 0x1461f3390 (+0x18), 0x146427070
+- 확신도: 높음 (어느 필드를 읽는지), 중간 (컨트롤 +0x18 bit5, bit6의 이름)
+
+- 묶음 그리기는 label 목록 앞에서 컨텍스트 알파(+0x38)를 묶음의 누적 알파로 둔다(+0x18).
+- label 그리기는 컨트롤 +0x18의 bit5와 bit6이 모두 켜져 있으면 rgb를 `color`(+0x114)에서, 아니면 `locked_color`(+0x128)에서 가져온다. 알파는 컨텍스트 알파이고, 잠긴 쪽이면 `locked_alpha`(+0x124)를 곱한다.
+- `color`의 네 번째 값은 읽지 않는다. 그래서 `color: [1, 1, 1, 0]` label도 누적 알파가 1이면 불투명하게 그려진다(추론, 아래 e3).
+- 묶음 키에 넣는 label 색(NB-971의 색 네 값)은 묶음을 나누는 데만 쓰인다.
+
+## NB-984 image color의 네 번째 값은 그리기에 쓰이지 않는다
+
+- 함수: 0x146427070 (image 묶음 키 0x14642a993 부근, 묶음 그리기), 0x1461f68b0 (+0x50, image 비우기), 0x145eb8780 (재질 표)
+- 확신도: 높음 (+0x50이 넣는 현재 색), 중간 (그 색이 셰이더의 TintColor가 되는 연결, NB-985)
+
+- image 묶음 키는 +0xc에 그리기 알파(렌더 항목 +0x24, 누적 알파), +0x10..+0x1f에 image `color` 네 값(+0x1a4)을 그대로 담는다.
+- 묶음을 그릴 때 image 조각을 모두 넣은 뒤 +0x50을 (color 사본, 누적 알파, 재질)로 부른다. +0x50은 현재 색을 rgb = color의 r, g, b, a = 누적 알파로 둔다. color의 a는 쓰지 않는다.
+- 그래서 13 문서 NB-576의 미정 부분은 이렇게 정해진다: 누적 알파는 color.a에 곱해지지 않고 color.a를 대신한다. `color: [1, 0.2, 0.2, 0]` image도 불투명 빨강이다(추론, 아래 e2). 투명하게 하려면 `alpha`(누적 알파)를 쓴다.
+
+## NB-985 렌더 백엔드의 UI 재질 고르기와 uniform
+
+- 함수: 0x144962720 (UI 그리기를 RenderDragon 재질로 넘기는 어댑터)
+- 확신도: 높음 (재질 이름과 분기), 중간 (컨텍스트 현재 색이 TintColor 인자로 가는 연결은 명령 하나씩 따라가지 않았다)
+
+- 메시의 정점 형식 마스크(+0x1d8)로 재질을 고른다. 텍스처 좌표도 색도 없으면 `UI/Base`, 색만 있으면 `UI/Fill`, 텍스처 좌표만 있으면 `UI/Blit`(인자가 켜지면 `Grayscale=On` 변형), 둘 다 있으면 `UI/Sprite`(인자가 켜지면 `MultiColorTint=On`)다.
+- uniform `TintColor`에 float 네 값 인자를, `HudOpacity`에 float 인자 하나를 넣는다.
+- 블렌드와 깊이, 스텐실을 담는 듯한 8바이트 상태 값은 기본 0x700070100070601, 한 인자가 켜지면 0x700010100010101이다. 각 바이트의 뜻은 풀지 않았다.
+- JSON 재질 이름(`ui_textured_and_glcolor_sprite`, `ui_grayscale` 등, NB-575)이 이 어댑터의 어느 인자가 되는지는 따라가지 않았다. 그래서 `bilinear` 재질(NB-913)이 샘플러를 바꾸는지는 여전히 정하지 못했다.
+
+## NB-986 UI 프래그먼트 셰이더 식
+
+- 자료: 설치된 클라이언트 `data/renderer/materials/UIBlit.material.bin`, `UIBase.material.bin`, `UISprite.material.bin`, `UIFill.material.bin`의 Direct3D_SM50 프래그먼트(DXBC를 디스어셈블해 읽었다)
+- 확신도: 높음 (Blit, Base, Grayscale 식), 중간 (Sprite의 정점 색 섞기), 낮음 (UIFill)
+
+- `UI/Blit`: 출력 = 텍스처 x TintColor, 출력 알파에 HudOpacity를 한 번 더 곱한다.
+- `UI/Blit` Grayscale: c = 텍스처 x TintColor, r = g = b = 0.3 c.r + 0.59 c.g + 0.11 c.b, 알파 = c.a x HudOpacity. 틴트를 곱한 뒤 흑백으로 바꾼다.
+- `UI/Base`: 출력 = TintColor, 알파 x HudOpacity. Grayscale 변형은 같은 내적이다.
+- `UI/Sprite`: 텍스처 rgb와 (텍스처 rgb x 정점 색 rgb)를 텍스처 알파로 섞은 뒤 TintColor를 곱하고 알파에 HudOpacity를 곱한다. AlphaTest 변형은 알파가 0.5보다 작으면 버린다.
+- 찾은 `UIFill` SM50 프래그먼트는 0을 내보낸다. 스텐실이나 깊이만 쓰는 변형으로 보이지만 정하지 못했다.
+- 어느 식도 rgb에 알파를 미리 곱하지 않는다(premultiplied 아님). 섞기는 아래 NB-987의 재질 블렌드 계수를 따른다.
+
+## NB-987 ui.material의 스텐실과 샘플러 상태
+
+- 자료: 설치된 클라이언트 `data/resource_packs/vanilla/materials/ui.material` (JSON, `materials/common.json`이 목록에 넣는다)
+- 확신도: 높음 (파일 내용), 낮음 (Windows 렌더러가 이 파일을 실제 상태로 쓰는지, NB-913)
+
+- `ui_base`: 스텐실 테스트 켬, 깊이 테스트 끔, 블렌딩 켬. 스텐실 비교 Equal, 통과 시 Keep, 읽기 마스크 240(0xF0), 쓰기 마스크 240. 샘플러 0과 1은 Point.
+- `ui_fill_stencil`: 스텐실 쓰기, 색 쓰기 끔, 비교 Always, 통과 시 Replace, 참조값 덮어쓰기 0.
+- `ui_textured_and_glcolor_sprite`: 대상 알파 계수 OneMinusSrcAlpha(보통의 알파 섞기). `ui_textured_and_glcolor`, `ui_grayscale`: 대상 알파 계수 DestColor.
+- `*_bilinear_sprite`, `ui_grayscale_bilinear`: 샘플러 0을 Bilinear로 바꾼다.
+- 렌더 컨텍스트의 스텐실 참조값은 +0xc8의 아래 4비트를 올리고 내리는데(NB-970) 마스크는 위 4비트(0xF0)다. 참조값이 GPU에 넘어갈 때 자리를 옮기는지는 백엔드를 읽지 않아 모른다.
+
 ## 실측 제안
 
 그리기 키트(`r2-layout.mjs` 형식, `lib/jui70.mjs`의 box, panel, lbl, root를 쓴다). draw.mjs의 clip-nest, clip-offset, propagate-alpha와 겹치지 않는 경우만 넣었다.
@@ -269,6 +394,39 @@ export const cases = [
 
 애니메이션 키트는 anim.mjs의 ani-destroy, ani-next-event가 NB-973의 반환 1, 2, 3 분기를 함께 확인한다. 추가로, 한 컨트롤에 `destroy_at_end`로 자기 부모를 지우는 alpha 애니메이션과 같은 시간의 offset 애니메이션을 함께 걸면 마지막 프레임의 offset이 to에 닿지 않고 지워질 수 있다(반환 3이 틱을 끝냄). 화면에서는 지워진 뒤라 보이지 않으므로 콘텐츠 로그나 ui_tree로만 볼 수 있다.
 
+그리기 둘째 키트(NB-977부터 NB-987까지). 같은 형식이다.
+
+```js
+import { box, panel, lbl, root } from './lib/jui70.mjs';
+
+const TL = { anchor_from: 'top_left', anchor_to: 'top_left' };
+const grad = (size, offset) => ({ type: 'custom', renderer: 'gradient_renderer', color1: [0.2, 1, 0.2, 1], color2: [0.2, 1, 0.2, 1], size, offset, ...TL });
+
+export const cases = [
+  { id: 'e1-clip-left-frac', root: root(20, { a: panel([33.3, 8], [{ i: box('g', [60, 8]) }], { clips_children: true, offset: [10.2, 0] }), b: panel([33.3, 8], [{ i: box('g', [60, 8], { enable_scissor_test: true }) }], { clips_children: true, offset: [10.2, 10] }) }) },
+  { id: 'e2-image-color-alpha', root: root(10, { a: box([1, 0.2, 0.2, 0], [40, 10]), b: box('r', [40, 10], { alpha: 0.5, offset: [50, 0] }) }) },
+  { id: 'e3-label-color-alpha', root: root(10, { bg: box('d', [60, 10], { layer: 0 }), t: lbl('WWW', { color: [1, 1, 1, 0] }) }) },
+  { id: 'e4-align-right', root: root(10, { bg: box('d', [100, 10], { layer: 0 }), t: lbl('AAAA', { size: [100, 10], text_alignment: 'right' }) }) },
+  { id: 'e5-align-center-odd', root: root(10, { bg: box('d', [101, 10], { layer: 0 }), t: lbl('AAA', { size: [101, 10], text_alignment: 'center' }) }) },
+  { id: 'e6-gradient-frac', root: root(20, { g: grad([20.3, 8], [10.3, 0]), i: box('g', [20.3, 8], { offset: [10.3, 10] }) }) },
+  { id: 'e7-nineslice-frac', root: root(20, { n: box('g', [20.3, 8], { nineslice_size: 1, offset: [10.3, 0] }), i: box('g', [20.3, 8], { offset: [10.3, 10] }) }) },
+  { id: 'e8-grayscale-tint', root: root(10, { a: box('r', [40, 10], { grayscale: true }), b: box('r', [40, 10], { offset: [50, 0] }) }) },
+  { id: 'e9-locked-label', root: root(10, { bg: box('d', [60, 10], { layer: 0 }), t: lbl('WWW', { enabled: false, locked_color: [1, 0.2, 0.2], locked_alpha: 0.5 }) }) },
+];
+```
+
+기대값(코드 기준, GUI 배율 4, 루트 왼쪽 X0는 정수 화면 픽셀, 열 번호는 X0에서 센 화면 픽셀):
+
+- e1: a(스텐실)는 41..173, b(가위)는 40..172다(NB-977, NB-662). 셰이더 클립 길(NB-978)이면 a와 같다고 보지만 확인하지 않았다.
+- e2: a는 color의 a가 0인데도 불투명 빨강, b는 반투명 빨강이다(NB-984).
+- e3: 글자가 흰색 불투명이다(NB-983).
+- e4: 첫 글자 잉크가 76 x 4 = 304에서 시작하고 마지막 칠해진 열은 98 x 4 + 3 = 395다(NB-981, NB-982).
+- e5: 첫 글자 시작이 41.5 x 4 = 166이다(상자 몫 50.5, 줄 몫 9).
+- e6: gradient는 41..121(픽셀 중심), 아래 image는 41..122(NB-661 올림)다(NB-979).
+- e7: 9-slice image는 41..121, 보통 image는 41..122다(NB-979).
+- e8: a는 회색 0.3 x 1 + 0.59 x 0.2 + 0.11 x 0.2 = 0.44(약 112/255)다(NB-986).
+- e9: 글자가 반투명 빨강이다. bit6의 뜻을 정하지 못해서 `enabled: false`만으로 잠긴 쪽이 되는지도 함께 확인한다(NB-983).
+
 ## 남은 것
 
 - `render_game_behind`가 3D 월드 렌더 자체를 끄는지. NB-975에서 장면 스택, 화면 뷰, 클라이언트 렌더 범위에는 그런 분기가 없음을 확인했지만, 그 밖의 vtable +0x108 가상 호출은 객체 형을 몰라 가리지 못했다.
@@ -279,3 +437,8 @@ export const cases = [
 - NB-976 실측 제안: 서버 폼 화면 루트에 `play_event` `screen.exit_pop`인 alpha 애니메이션만 두고(`end_event` 없음) 폼을 닫았을 때 애니메이션 없이 바로 닫히는지, 같은 애니메이션에 `end_event` `screen.exit_end`를 더하면 애니메이션이 끝난 뒤 닫히는지 본다.
 - 스텐실 사각형 그리기(0x141c3eb50) 뒤 GPU 상태에서 비교 함수와 참조값이 어떻게 쓰이는지. 렌더 백엔드는 읽지 않았다.
 - 실측 제안 d7, d7b의 기대값은 거르기 식에서만 따랐고 클라이언트에서 확인하지 않았다.
+- 셰이더 클립 길(NB-978)을 켜는 전역 서비스 객체와 가상 함수 +0x8의 뜻. 일반 Windows 클라이언트에서 이 길이 쓰이는지는 e1의 a와 b, d6으로 가를 수 있다(셰이더 클립이 버림이면 a도 40부터다).
+- image `tiled`와 `clip_direction` 길의 조각 콜백이 +0x40(맞춤)과 +0x48(맞춤 없음) 가운데 어디로 가는지(NB-979).
+- JSON 재질 이름과 RenderDragon 어댑터 인자(Grayscale, MultiColorTint, 상태 값)의 연결, 8바이트 상태 값의 바이트별 뜻, UIFill 프래그먼트(NB-985, NB-986).
+- 글꼴 객체 +0x260에 적는 줄 끝 위치(NB-982)를 읽는 곳.
+- 컨트롤 +0x18 bit6의 이름(NB-983의 잠긴 색 조건).

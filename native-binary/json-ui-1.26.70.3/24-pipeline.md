@@ -134,7 +134,7 @@ Windows 1.26.70.3 `Minecraft.Windows.exe` 를 읽은 01 에서 23 문서와 `mea
 
 14. 컬렉션 컴포넌트가 있는 컨트롤에만 적용한다. 호스트가 실제로 보이지 않으면 길이 0 이다. [코드, NB-763]
 15. 정수는 그 길이, 배열은 원소마다 control_id 를 고른다(없는 id 는 건너뜀), 정수가 아닌 값은 셀 1 개다. [코드+실측, NB-764, NB-907, measurements.md col27]
-16. 동기화 때 `#collection_number_size` 를 쓴다(읽지 않는다, 아래 모순 2). [코드, NB-764]
+16. 동기화 때 `#collection_number_size` 를 쓴다(읽지 않는다). grid 는 `#grid_number_size` 에 쓴다. [코드, NB-764, NB-322, NB-328]
 17. 셀의 인덱스는 부모를 거슬러 올라가 찾는다. `collection_details` 바인딩이 `#collection_index` 를 쓴다. [코드, NB-766, NB-767, NB-768]
 
 grid:
@@ -251,16 +251,18 @@ scroll_view 물리는 NB-779 에 있다. [코드]
 2. 항목마다 묶음 목록을 뒤에서부터 같은 키를 찾아 넣고, 없으면 새 묶음을 만든다. [코드+실측, NB-773, NB-971, measurements.md nb773-same-key]
 3. 키: label 은 layer, 알파, 클립만(색 없음). image 는 여기에 color, 재질, 텍스처. 클립 비교는 유효 여부와 사각형 실수 값이고 scissor 플래그는 비교하지 않는다. [코드+실측, NB-774, NB-971, measurements.md lay55]
 4. 묶음은 만든 순서로 그린다. 묶음 안은 image, custom 렌더러, label 순서다. 그래서 같은 layer 의 뒤 label 이 앞 label 묶음에 합쳐져 그 사이 image 아래로 갈 수 있다. [코드+실측, NB-773, NB-774, measurements.md lay55-cover]
-5. 클립은 스텐실이다. `ui_fill_stencil` 을 ref +1 로 그리고 끝나면 -1. scissor 는 선택이고 내림한다. [코드, NB-970]
-6. image 사각형은 화면 픽셀로 왼쪽 위를 내림, 크기를 올림한다. [코드+실측, NB-661, measurements.md p1, p2, s6]
-7. scissor 사각형은 위치와 크기를 모두 내림한다. [코드+실측, NB-662, measurements.md p3-clip-right]
-8. GUI 배율은 GuiData 값이다. 고르는 규칙은 모른다. [코드, NB-663]
+5. 클립은 스텐실이다. `ui_fill_stencil` 을 ref +1 로 그리고 끝나면 -1. 스텐실 사각형은 GUI 실수 좌표 그대로라 가장자리는 픽셀 중심 규칙을 따른다. scissor 는 `enable_scissor_test` 일 때만이다. 전역 서비스 객체가 켜진 클라이언트는 둘 대신 셰이더 클립(0..1 로 나눈 사각형, 버림 없음)을 쓴다. [코드, NB-970, NB-977, NB-978]
+6. image 사각형은 화면 픽셀로 왼쪽 위를 내림, 크기를 올림한다. 9-slice 조각, 단색 사각형, gradient, 스텐실은 맞추지 않는다. [코드+실측, NB-661, NB-979, measurements.md p1, p2, s6]
+7. scissor 사각형은 위치와 크기를 모두 내림한다. p3-clip-right 의 49..181 은 스텐실과 scissor 가 같은 열을 내는 경우라 둘을 가르지 못한다. [코드+실측, NB-662, NB-977, measurements.md p3-clip-right]
+8. 글자 시작점과 정렬 몫은 배율 격자로 버린다. [코드, NB-980, NB-981]
+9. 셰이더: 현재 색 = (color 의 r, g, b, 누적 알파). image 와 label 의 color 네 번째 값은 쓰지 않는다. UI/Blit 은 텍스처 x TintColor, 알파 x HudOpacity, grayscale 은 틴트를 곱한 뒤 0.3, 0.59, 0.11 내적. 미리 곱한 알파가 아니다. [코드, NB-983, NB-984, NB-985, NB-986]
+10. GUI 배율은 GuiData 값이다. 고르는 규칙은 모른다. [코드, NB-663]
 
 ## 11. 글자 측정과 글자 폭
 
 1. 기본 글꼴 default8 의 글자 진행 폭 = 픽셀 폭 / (칸 폭 x 0.125) + 1, 공백은 4. 예: A 6, i 2, W 6. [코드+실측, NB-520 에서 NB-529, measurements.md 텍스트 r2]
 2. 줄 폭 = ceilf(진행 폭 합 x 배율). 굵게(`§l`)는 글자마다 +1, 유니코드 글자에도 붙는다. [코드+실측, NB-529, NB-540, measurements.md u-bold-cjk]
-3. 측정 줄 끝에서 1 을 빼지 않는다(그리기 경로는 뺀다, 아래 모순 4). [코드+실측, NB-540]
+3. 측정 줄 끝에서 1 을 빼지 않는다. 그리기 함수가 빼는 줄 끝 -1 은 글꼴 객체에 적는 위치에만 들어가고 글자 x 와 정렬에는 쓰이지 않는다. [코드+실측, NB-540, NB-529, NB-982]
 4. 측정기는 vtable 0x150508ce0 의 구현이다. 최대 폭이 공백 한 글자 폭(기본 4)보다 작거나 최대 높이가 배율 x ((글꼴 배율 - 1) x 0.5 + 1) x 8 + line_padding 보다 작으면 글을 비운다. 기본 글꼴에서 폭 3 이하 또는 높이 8 미만인 label 은 아무것도 그리지 않는다. [코드, NB-543, NB-931]
 5. 줄 간격 = 배율 x (줄 높이 + line_padding) x 글꼴 배율, 기본 글꼴은 배율 x (10 + line_padding). 다음 줄은 현재 y 에 min(배율 x (8 + line_padding), 줄 간격) 을 더한 값이 최대 높이 이하일 때만 넣는다. 결과 높이 = max(줄 간격, 줄 수 x 줄 간격), 폭 = 줄 폭의 최댓값. line_padding 은 마지막 줄에도 더해진다. [코드+실측, NB-536, NB-932, measurements.md line_padding]
 6. 다음 줄이 높이에 들어가지 않으면 마지막 줄에 `...` 를 단다. `...` 폭이 최대 폭보다 크면 마지막 줄을 비우고, 아니면 끝 바이트를 지우고 `...` 를 붙인 뒤 넘치는 동안 앞 바이트를 하나씩 더 지운다. 바이트 단위라 UTF-8 글자 중간에서 잘릴 수 있다. [코드, NB-934, NB-538]
@@ -272,7 +274,7 @@ scroll_view 물리는 NB-779 에 있다. [코드]
 12. 유니코드 페이지 폭 표는 NB-541(한자 최소 8, 한글 자모 6.5 올림, 가나 6.5, U+1100 고정 9.0 등). [코드+실측, NB-541, measurements.md 유니코드 글자 폭]
 13. `§` 서식 코드는 NB-528, 색 29 개 표는 NB-549 이고 표 일부는 `_global_variables.json` 이 채운다. [코드, NB-241, NB-528, NB-549]
 14. 그림자 오프셋은 1 또는 0.5 이고 크기에 들지 않는다. [코드+실측, NB-530]
-15. 가운데 정렬은 x - 0.5 x 줄 폭. 오른쪽 정렬 코드는 찾지 못했다. [코드, NB-537]
+15. 정렬(left 0, right 1, center 2)은 줄마다 x = 시작점 + 상자 몫 - 줄 몫이다. right 는 상자 너비와 측정 줄 폭, center 는 그 절반을 각각 배율 격자로 버린 값이다. 색은 `color` 의 rgb 와 누적 알파이고, 잠긴 label 은 `locked_color` 와 누적 알파 x `locked_alpha` 다. [코드, NB-981, NB-983]
 16. `%` 처리와 번역은 NB-546, NB-547. [코드+실측, NB-547, measurements.md txt17]
 17. `text` 가 `#` 로 시작하면 bag 값이 문자열일 때만 쓰고, 수나 bool 이면 빈 글이다. [코드, NB-936]
 18. 모르는 font_type 별칭은 코드상 기본 글꼴로 그린다. 바인딩 `#font_type` 도 같은 경로다. 실측 TXT-03 과는 맞지 않는다. [코드, NB-521, NB-935]
@@ -312,11 +314,11 @@ uv:
 
 색과 재질:
 
-15. 재질: 기본 ui_textured_and_glcolor_sprite, grayscale 은 ui_grayscale, bilinear 는 `_bilinear` 변형. bilinear 의 실제 샘플러 효과는 실측에서 보이지 않았다. [코드+실측, NB-575, NB-913]
-16. 묶음에 color(r, g, b, a) 와 누적 알파를 따로 넘긴다. 셰이더 안 곱셈 방식은 모른다. [코드, NB-576]
+15. 재질: 기본 ui_textured_and_glcolor_sprite, grayscale 은 ui_grayscale, bilinear 는 `_bilinear` 변형. ui.material 의 bilinear 재질은 샘플러 0 을 Bilinear 로 바꾸지만 렌더 백엔드는 정점 형식으로 UI/Base, UI/Fill, UI/Blit, UI/Sprite 를 고르고, 그 연결과 bilinear 의 실제 효과는 정하지 못했다. [코드+실측, NB-575, NB-913, NB-985, NB-987]
+16. 묶음 키에는 color 네 값과 누적 알파가 따로 들어가지만, 그릴 때 현재 색은 (color 의 r, g, b, 누적 알파)다. color.a 는 쓰이지 않는다. 셰이더는 텍스처 x 틴트, 알파 x HudOpacity 이고 미리 곱한 알파가 아니다. [코드, NB-576, NB-984, NB-986]
 17. 바인딩으로 바꿀 수 있는 것: `#texture`, `#texture_file_system`, `#zip_folder`, `#grayscale`, `#bilinear`, `#nineslice_size`, `#color`(label 색도 함께), `#clip_ratio`. [코드, NB-577]
-18. 사각형은 10 단계 6 번대로 화면 픽셀에 맞춘다. [코드+실측, NB-661]
-19. gradient_renderer: color1, color2, 방향(`horizontal` 정확 일치만 가로), 꼭짓점 4 개 선형 보간, 8 비트로 자름(반올림 아님), 렌더러 알파는 A 에만 곱한다. 바인딩되지 않는다. [코드+실측, NB-579, NB-582, measurements.md i12]
+18. 사각형은 10 단계 6 번대로 화면 픽셀에 맞춘다. 9-slice 조각은 맞추지 않고, tiled 와 clip_direction 길은 정하지 못했다. [코드+실측, NB-661, NB-979]
+19. gradient_renderer: color1, color2, 방향(`horizontal` 정확 일치만 가로), 꼭짓점 4 개 선형 보간, 8 비트로 자름(반올림 아님), 렌더러 알파는 A 에만 곱한다. 바인딩되지 않는다. 사각형은 실수 그대로라 픽셀 맞춤이 없다. [코드+실측, NB-579, NB-582, NB-979, measurements.md i12]
 
 ## 13. 화면 스택 순회
 
@@ -334,16 +336,16 @@ uv:
 | 주제 | 한쪽 | 다른 쪽 | 이 문서가 따른 것 |
 | --- | --- | --- | --- |
 | 같은 이름 경쟁 | ROUND2.md: 뒤 정의가 이긴다(관찰 1 번) | NB-205: 먼저 끝난 파일이 이긴다, 실측 6 번 중 5 번은 사전 순 앞 파일, 결과가 고정되지 않음 | NB-205 |
-| `#collection_number_size`, `#grid_number_size` | 07 NB-322, NB-328: 읽어서 셀 수를 덮는다 | 18 NB-764: 동기화 때 쓴다 | NB-764(18 이 07 을 고친다고 적음). 07 정리 필요 |
+| `#collection_number_size`, `#grid_number_size` | 07 NB-322, NB-328 처음 읽기: 읽어서 셀 수를 덮는다 | 18 NB-764: 동기화 때 쓴다 | NB-764. 0x140dd3090 이 값이 다를 때 bag 에 쓰는 함수임을 다시 확인했고 07 을 고쳤다 |
 | stack fill 몫 | 예전 NB-331: fill 마다 남은 공간 전부 | NB-502 와 실측 stack-fill-two: 똑같이 나눈다 | NB-502. 07 도 지금은 맞다 |
-| 줄 끝 -1 | NB-529 그리기 경로: 줄 끝에서 1 을 뺀다 | NB-540 측정 경로와 실측 `AAAA` 24: 빼지 않는다 | 측정은 NB-540, 그리기 위치는 NB-529. 두 값이 다른 것은 코드가 그렇다 |
+| 줄 끝 -1 | NB-529 그리기 경로: 줄 끝에서 1 을 뺀다 | NB-540 측정 경로와 실측 `AAAA` 24: 빼지 않는다 | 둘 다 맞다. -1 은 그리기 함수가 글꼴 객체 +0x260 에 적는 줄 끝 위치에만 들어가고, 글자 x 와 정렬(NB-981)은 측정 폭을 쓴다(NB-982) |
 | 식의 `True`, 캐시 | 04 NB-237, NB-238 | 17 NB-741: `True` 는 bool, 캐시 없음 | 17 |
 | 기본 크기 | 08 NB-305: 부모의 100% | 12 NB-533: label 은 측정 크기 | 둘 다 맞다. label 이 예외 |
-| 클립 픽셀 맞춤 | NB-662: 클립은 내림 | NB-970: 보통 클립은 스텐실이고 실수 가장자리, 내림은 scissor 일 때만 | NB-970 이 더 넓다. p3-clip-right 실측이 어느 경로였는지는 노트에 없다 |
+| 클립 픽셀 맞춤 | NB-662: 클립은 내림 | NB-970: 보통 클립은 스텐실이고 실수 가장자리, 내림은 scissor 일 때만 | NB-970, NB-977. 기본은 스텐실이고 NB-662 의 내림은 `enable_scissor_test` 일 때만이다(15 를 고쳤다). p3-clip-right 의 49..181 은 스텐실 픽셀 중심 규칙으로 나오고 scissor 내림도 같은 열이다. 가르는 경우는 실측 제안 e1, d6 |
 | image 의 `collection_index` | bedrock-core 의 주장 | NB-906: type 과 상관없이 읽는다 | NB-906 |
 | 모르는 font_type 별칭 | 코드: 기본 글꼴로 돌아간다(NB-521, NB-935) | 실측 TXT-03: 아무것도 그리지 않음 | 미해결 |
 | 측정기 위치 | NB-543: 측정기 구현을 찾지 못함, line_padding 은 실측만 | NB-931, NB-932: vtable 0x150508ce0, line_padding 식 | NB-931, NB-932 (12 문서 안에서 고쳐짐) |
-| `#form_button_length` | 실측 COL-34 | NB-777 로 설명되지 않음 | 미해결 |
+| `#form_button_length` | 실측 COL-34(옛 빌드, 가장 큰 폼의 수가 남음) | NB-777: 읽을 때마다 지금 폼의 `buttons` 를 센다, 저장된 최댓값 없음. 1.26.65.1 실측에서도 재현되지 않음 | NB-777. 1.26.70.3 코드에는 큰 값이 남는 길이 없다. 옛 실측은 바인딩이 다시 평가되지 않은 경우로 보고(추론) 규칙 COL-34 도 그렇게 적고 있다 |
 | `#collection_length` 비정수 | 처음 읽기 NB-763: 이전 길이 유지 | 실측 col27 과 NB-907: 셀 1 개 | NB-907 |
 | dialog_background_opaque 테두리 | 실측 i5: 약 1 GUI | NB-572: 4 GUI | NB-911 이 풀었다. 조각은 4, 검은 외곽선이 1 |
 | 없는 텍스처 | 처음 NB-578: 그리지 않음 | 실측 i13: 바둑판, 자홍 단색 | NB-912 가 풀었다 |
@@ -356,10 +358,10 @@ uv:
 | --- | --- | --- | --- |
 | 1 | GUI 배율을 고르는 규칙 | 모든 컨트롤의 화면 픽셀 크기와 10 단계 픽셀 맞춤 결과가 바뀐다 | NB-663 |
 | 2 | default8 밖 글꼴(ttf, msdf)의 글자 폭과 높이, 모르는 font_type 이 그리지 않는 이유 | 다른 글꼴을 쓰는 label 의 크기와 모양 | NB-521, NB-935, 12 남은 것 |
-| 3 | 글자 그리기 쪽: 오른쪽 정렬 x, 줄 끝 -1 이 그리는 위치에 주는 효과 | label 의 가로 위치 1 px 차이, right 정렬 전체 | NB-529, NB-537 |
-| 4 | 셰이더: color 와 누적 알파 곱셈, premultiplied 여부, grayscale 식, 샘플러 | 반투명 image 와 label 의 색, 가장자리 | NB-576, NB-575, NB-913 |
-| 5 | fill(단색), 글자, nineslice 조각, gradient 가 NB-661 픽셀 맞춤을 타는지 | 소수 위치에서 1 화면 픽셀 차이 | NB-661, measurements.md fraction-pos |
-| 6 | 스텐실 GPU 상태와 scissor 를 고르는 조건 | 클립 가장자리 픽셀 | NB-970, NB-662 |
+| 3 | 글자 그리기 쪽: 코드로 풀렸다(정렬 식 NB-981, -1 은 위치에 영향 없음 NB-982). 남은 것은 실측 확인(23 실측 제안 e4, e5)과 글꼴 +0x260 을 읽는 곳 | label 의 가로 위치 1 px 차이 | NB-981, NB-982 |
+| 4 | 셰이더: 곱셈(color rgb 와 누적 알파, color.a 무시), straight 알파, grayscale 식은 풀렸다(NB-984, NB-986). 남은 것은 JSON 재질 이름과 렌더 백엔드 인자의 연결, 실제 샘플러(bilinear), 블렌드 상태 바이트 | 반투명 image 의 가장자리, bilinear | NB-985, NB-987, NB-913 |
+| 5 | 픽셀 맞춤: image 일반 길만 맞추고 9-slice 조각, 단색, gradient, 스텐실은 맞추지 않음(NB-979). 글자는 시작점 버림(NB-980). 남은 것은 tiled 와 clip_direction 길 | 소수 위치에서 1 화면 픽셀 차이 | NB-979, 23 실측 제안 e6, e7 |
+| 6 | scissor 를 고르는 조건은 풀렸다(`enable_scissor_test`, NB-977). 남은 것은 셰이더 클립 길(NB-978)을 켜는 서비스의 뜻과 스텐실 참조값 4 비트와 마스크 0xF0 의 관계 | 클립 가장자리 픽셀 | NB-977, NB-978, NB-987, 23 실측 제안 e1 |
 | 7 | 같은 경로 병합에서 팩 스택 0 번이 맨 위 팩인지 | 같은 파일을 여러 팩이 덮을 때 어느 팩이 이기는지 | NB-515 |
 | 8 | 같은 이름 경쟁에서 순서가 바뀌는 조건 | 어느 정의로 그릴지 | NB-205 |
 | 9 | 전역 변수와 엔진 변수의 범위 스택 위치 | 같은 이름 변수가 겹칠 때의 값 | NB-904, NB-241 |
