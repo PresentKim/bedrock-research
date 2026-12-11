@@ -208,7 +208,7 @@ kit 은 `golden-measure/cases/kc3-1.mjs` .. `kc3-6.mjs`, 사례별 예상은 같
 
 ## 입력, 텍스트, 이미지, 애니메이션 jui70-kb3 (2026-12-12)
 
-kit 은 `golden-measure/cases/kb3-1.mjs` .. `kb3-8.mjs`, 사례별 예상은 같은 이름의 `.expect.md`, 단계는 `.steps.mjs` 다. kb3-3 은 행동 팩 ActionFormData 를 `/scriptevent jui:form go` 로 띄운다. 창은 1920 x 1057 (GUI 480 x 265). kb3-1 만 새로 켠 게임에서 재어 UI 로그 128 줄을 얻었고, kb3-2 .. kb3-8 은 게임을 다시 켜지 않아 UI 로그 줄이 없다. 그래서 팩을 불러올 때 나는 로그(kb3-5 의 companion 메시지, kb3-6 의 `.lang` 메시지)는 보지 못했고, 글꼴을 불러올 때 읽는 kb3-7 은 판정하지 않았다. kb3-5, kb3-7, kb3-8 화면에는 `하나 이상의 리소스 팩 또는 행동 팩을 불러오지 못했습니다.` 알림이 떠 있었다(원인은 찾지 않음). 46건 가운데 42건이 맞고, 2건은 예상과 달라 코드로 설명했으며(kb31-known-props 의 `use_last_focus`, kb31-wait-scaler 는 일부만), 1건은 일부만 판정했고(kb31-renderers 의 인형), 1건은 판정하지 않았다(kb3-7).
+kit 은 `golden-measure/cases/kb3-1.mjs` .. `kb3-8.mjs`, 사례별 예상은 같은 이름의 `.expect.md`, 단계는 `.steps.mjs` 다. kb3-3 은 행동 팩 ActionFormData 를 `/scriptevent jui:form go` 로 띄운다. 창은 1920 x 1057 (GUI 480 x 265). kit 마다 새로 켠 게임에서 재고 끝나면 게임을 닫는다. kb3-5, kb3-7, kb3-8 게임은 content log 파일을 하나도 만들지 않았다(로그 줄이 한 줄도 없었다). kb3-6 게임의 `ContentLog2026-12-12_04-07-23_1.txt` 에는 `[Localization][warning]` 줄만 있어 `[UI]`, `[Json]` 만 남기는 `ui_log.txt` 에서는 빠졌다. kb3-5, kb3-7, kb3-8 화면에는 `하나 이상의 리소스 팩 또는 행동 팩을 불러오지 못했습니다.` 알림(`%multiplayer.packErrors`)이 떠 있었다. 이 알림은 플레이어 입장 알림 함수 0x14765e8e0 이 팩 목록 검사 0x142eb7320 에서 어느 팩의 오류 목록(+0x78)이 비어 있지 않을 때 띄운다. 오류는 팩 보고서에 쌓이고 content log 에는 쓰이지 않아, 어떤 오류인지는 찾지 못했다. kb3-6(`texts/` 만 담음)에는 알림이 없었고 세 kit 은 `textures/` 나 `font/` 에 파일을 담았다. 46건 가운데 42건이 맞고, 3건은 예상과 달라 코드로 설명했으며(kb31-known-props 의 `use_last_focus`, kb31-wait-scaler 는 일부만, kb3-7), 1건은 일부만 판정했다(kb31-renderers 의 인형). kb3-5 의 companion 로그가 나오지 않은 것은 따로 적는다.
 
 | 사례 | 코드 예상 (NB) | 결과 | 판정 |
 | --- | --- | --- | --- |
@@ -238,11 +238,11 @@ kit 은 `golden-measure/cases/kb3-1.mjs` .. `kb3-8.mjs`, 사례별 예상은 같
 | kb3-4 edit-typed | `max_length` 3 edit box 의 `#item_name` 을 다른 label 이 읽음 (NB-539, 922) | 상자와 아래 label 모두 `abc` | 맞음 |
 | kb3-5 num | `nineslice_size: 2`, `base_size` 8 x 8 이면 테두리 2 GUI (NB-563, 572) | 빨강 테두리 약 2 GUI | 맞음 |
 | kb3-5 arr | `[2, 0, 0, 0]` 은 왼쪽 2, 오른쪽 약 12.7, 위아래 10 GUI (NB-563, 572) | 왼쪽 2.1, 오른쪽 12.8, 위아래 10 GUI | 맞음 |
-| kb3-5 bad, ase, none | 원소 둘인 배열, `meta` 객체, json 없음은 9-slice 없이 늘임, 테두리 10 GUI (NB-563, 572) | 세 칸 모두 테두리 10 GUI | 맞음 (화면만). companion 로그는 보지 못함 |
+| kb3-5 bad, ase, none | 원소 둘인 배열, `meta` 객체, json 없음은 9-slice 없이 늘임, 테두리 10 GUI (NB-563, 572) | 세 칸 모두 테두리 10 GUI. content log 파일이 생기지 않아 companion 오류 두 가지 모두 나오지 않음 | 화면은 맞음, 로그는 예상과 다름. 두 문구는 0x140dcd980 이 `[UI][error]`(구역 0x21, 수준 3)로 쓰는데, 이 길에서는 나지 않았다. 이미지 컨트롤이 옆 json 을 읽는 길이 이 함수를 거치지 않는 것으로 보이나 확인하지 않음 |
 | kb3-6 `kb36.ok`, `kb36.after` | 깨진 줄 뒤의 줄도 읽힘 (NB-548) | `KB36OK`, `AFTERX` | 맞음 |
-| kb3-6 `kb36.broken`, `kb36.tail` | `=` 없이 줄바꿈이나 파일 끝이 오면 그 줄은 저장되지 않음 (NB-548) | 키 그대로 | 맞음 (화면만). 로그는 보지 못함 |
+| kb3-6 `kb36.broken`, `kb36.tail` | `=` 없이 줄바꿈이나 파일 끝이 오면 그 줄은 저장되지 않음 (NB-548) | 키 그대로. content log 에 `[Localization][warning]-Line: 2 - Invalid lang file format. New line character was found while parsing key: 'kb36.broken'.` 와 `Line: 5 - ... Null character was found while parsing key: 'kb36.tail'.` 이 두 번씩 | 맞음. 경고는 0x140df3ab0 이 구역 0x14(Localization), 수준 2 로 쓴다 |
 | kb3-6 `kb36.upper`, `KB36.Upper` | 파일의 `KB36.Upper` 키를 소문자로 저장 (NB-548, 546) | 둘 다 `UPPERX` | 맞음. 찾는 쪽 키도 대소문자를 가리지 않는 것은 기록 |
-| kb3-7 | `ascii_extended: false` 면 높이 8 표, 폭 16, 16, 24, 15 GUI (NB-524, 525, 526) | 폭 24.9, 8.9, 24.9, 22.8 GUI (바닐라 값), 글자 정상 | 판정 안 함. 게임을 다시 켜지 않아 글꼴을 새로 읽지 않았다. 새 게임에서 kb3-7 만 다시 잰다 |
+| kb3-7 | `ascii_extended: false` 면 높이 8 표, 폭 16, 16, 24, 15 GUI (NB-524, 525, 526) | 폭 24.9, 8.9, 24.9, 22.8 GUI (바닐라 값), 글자 정상 | 예상과 다름. 새 게임에서도 월드에 붙인 팩의 `font/default8.json` 은 쓰이지 않았다. 글꼴 json 은 0x142533450 이 0x142533cc0(vtable 슬롯 26)을 불러 읽고, 0x142533450 은 font_metadata 를 읽을 때(0x146673710, 0x14667ec70)와 모든 글꼴을 다시 읽는 고리(0x1412b6ba0)에서 불린다. 0x142533cc0 은 팩 목록을 받지 않고 전역 리소스 로더로 파일을 찾는다. 월드 팩을 붙일 때 이 고리가 도는지는 찾지 못했다 |
 | kb3-8 `both` | 확장자 없는 경로는 `.tga` 를 `.png` 보다 먼저 찾음 (NB-562) | 빨강(tga) | 맞음 |
 | kb3-8 `tga_only`, `png_only` | 대조 | 빨강, 초록 | 맞음 |
 | kb3-8 `both.png`, `both.tga` | 기록만 | 초록, 빨강 | 기록. 확장자를 붙이면 그 파일을 쓴다 |
