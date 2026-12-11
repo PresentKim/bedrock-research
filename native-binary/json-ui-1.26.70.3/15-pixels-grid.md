@@ -148,7 +148,7 @@ Dynamic grid dimension(16): 항목 수 N = rescaling 이 horizontal, vertical �
 
 정렬 함수는 `priority` 를 정수(+0x174)로 읽는다. `_invisible` 값을 false 로 되돌리는 코드는 이 평가에 없다.
 
-키를 쓰는 곳(0x140e70fe0 안, 쓰기 함수 0x140e70e50 은 bool, 0x140e70f10 은 int): `<자식 이름>_invisible` 은 숨긴 자식 자기의 property bag 에, `<패널 이름>_first_hidden_child_index` 는 스택 패널 자기의 bag 에 쓴다. 키는 컨트롤 이름 그대로에서 만들므로 이름이 `#` 로 시작하면 키도 `#` 로 시작하고, view 바인딩의 `source_control_name` 으로 그 컨트롤을 가리켜 읽을 수 있다. 두 쓰기 함수는 값이 바뀔 때만 리스너에 알린다. 실측(jui70-ka3-1): `#ka3sp` 스택이 넘쳐 `#ka3c2` 를 숨기자 `#ka3c2_invisible`, `#ka3sp_first_hidden_child_index` 를 읽는 라벨이 bag 기본값 `-` 에서 빈 글로 바뀌었다. 숨긴 적 없는 `#ka3c1_invisible` 는 `-` 로 남았다. 라벨 텍스트로 bool 과 int 는 빈 글로 보여 값 자체(true, 1)와 다시 보인 뒤의 값은 읽지 못했다.
+키를 쓰는 곳(0x140e70fe0 안, 쓰기 함수 0x140e70e50 은 bool, 0x140e70f10 은 int): `<자식 이름>_invisible` 은 숨긴 자식 자기의 property bag 에, `<패널 이름>_first_hidden_child_index` 는 스택 패널 자기의 bag 에 쓴다. 키는 컨트롤 이름 그대로에서 만들므로 이름이 `#` 로 시작하면 키도 `#` 로 시작하고, view 바인딩의 `source_control_name` 으로 그 컨트롤을 가리켜 읽을 수 있다. 두 쓰기 함수는 값이 바뀔 때만 리스너에 알린다. 실측(jui70-ka3-1): `#ka3sp` 스택이 넘쳐 `#ka3c2` 를 숨기자 `#ka3c2_invisible`, `#ka3sp_first_hidden_child_index` 를 읽는 라벨이 bag 기본값 `-` 에서 빈 글로 바뀌었다. 숨긴 적 없는 `#ka3c1_invisible` 는 `-` 로 남았다. 라벨 텍스트로 bool 과 int 는 빈 글로 보였다. jui70-ka3-4 에서 `#visible` 로 받으니 `#ka4c2_invisible` 은 true, `(#ka4sp_first_hidden_child_index = 1)` 은 true 였고, 스택이 80 폭으로 넓어져 `#ka4c2` 가 다시 보인 뒤에도 둘 다 그대로였다. 숨긴 적 없는 `#ka4c1_invisible` 은 쓰이지 않아 상자가 숨은 채였다.
 
 ## NB-670 stack_panel 속성 파싱: orientation 기본값 vertical
 - 함수: 0x145e45510 (0x145e4da46 부터), 0x140db4c20 (열거 파서), 0x140e79600 (스택 패널 자기 Width, Height 분기, 0x140e74f60 호출 두 곳)
@@ -238,7 +238,7 @@ Dynamic grid dimension(16): 항목 수 N = rescaling 이 horizontal, vertical �
 - `jump_to_bottom_on_update` 가 켜져 있으면 범위의 최대가 바뀔 때 위치와 목표를 끝으로 옮기고 속도를 0 으로 둔다. bag 의 `#force_scroll_to_end` 가 참이면 거짓으로 되돌리고 위치를 끝으로 옮긴다.
 - 프레임 시간은 0.25 초로 자르고 0.01 초 단위로 나눠 적분한다. 범위 안에서는 속도 반대 방향으로 초당 200 단위의 감속이 붙는다. 범위를 벗어나면 가장자리로 용수철 힘(거리 x 300, 감쇠 계수 34.64 = 2 x 루트 300)이 붙는다. 목표 위치가 있는 상태(+0xb8)에서는 목표로 용수철 힘(거리 x 1000, 감쇠 63.25 = 2 x 루트 1000)이 붙는다. 속도는 [-2000, 2000] 으로 자르고, 위치는 범위 밖으로 +0xa8 만큼까지만 나간다.
 - 내용 오프셋은 위치에 8 을 곱해 정수로 자른 값 x 0.125 의 음수다. 그래서 내용은 GUI 1/8 단위로 움직이고, 그 정수가 바뀐 프레임에만 오프셋을 다시 쓴다.
-- 결과 바인딩: 위치가 (내용 높이 - 뷰포트 높이, 축과 상관없이 세로 차이) 이상이면 `#scrollbar_hit_bottom` 을 참으로 쓰고, `#scrolled_to_end` 에는 (범위 최대 <= 위치)를 쓴다.
+- 결과 바인딩: 위치가 (내용 높이 - 뷰포트 높이, 축과 상관없이 세로 차이) 이상이면 `#scrollbar_hit_bottom` 을 참으로 쓰고, `#scrolled_to_end` 에는 (범위 최대 <= 위치)를 쓴다. 이 두 쓰기는 (위치 x 8)의 정수가 지난 프레임 위치(+0x8c)와 다른 프레임에만 한다. 그래서 움직이지 않은 뷰는 처음 쓴 값을 그대로 갖는다. jui70-ka3-4 에서 맨 위에 그대로 있는 뷰(내용 50, 뷰 20)도 `#scrolled_to_end` 가 참이었다. +0x8c 의 처음 값과 첫 쓰기 때의 범위 최대는 읽지 않았다(추론: 내용 크기가 풀리기 전 범위 최대 0 에서 한 번 쓴 값).
 - 휠 한 칸이 위치나 목표에 더하는 값을 만드는 곳은 NB-945 에 있다.
 
 ## NB-945 scroll_view 휠 이벤트는 위치를 바로 옮긴다

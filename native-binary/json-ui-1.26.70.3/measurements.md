@@ -202,6 +202,47 @@ kit 은 `golden-measure/cases/kc3-1.mjs` .. `kc3-4.mjs`, 사례별 예상은 같
 | kc3-4 npc dialogtext (HOST-21) | `#dialogtext` 로 내 패널만 보임, `scene_tag` 와 `text` 가 달라도 됨 (NB-851) | `kc3_plain` 은 바닐라만, `kc3_scene` (글 `KC3DLG main`) 은 내 자홍 패널. 운영자라 교사 화면이 열렸고 그 위에 내 패널 | 맞음 |
 | kc3-4 npc buttons (HOST-22) | 버튼 이름으로 모양, 누르면 `button.student_button` 으로 명령 실행 (NB-851) | 셀 순서 TabB 시안, TabA 노랑(파일 순서), `kc3_pressB` 클릭 뒤 화면 닫힘, 채팅 `kc3btn B`. 정리 뒤 `NPC 사망` | 맞음 |
 
+## 입력, 텍스트, 이미지, 애니메이션 jui70-kb3 (2026-12-12)
+
+kit 은 `golden-measure/cases/kb3-1.mjs` .. `kb3-8.mjs`, 사례별 예상은 같은 이름의 `.expect.md`, 단계는 `.steps.mjs` 다. kb3-3 은 행동 팩 ActionFormData 를 `/scriptevent jui:form go` 로 띄운다. 창은 1920 x 1057 (GUI 480 x 265). kb3-1 만 새로 켠 게임에서 재어 UI 로그 128 줄을 얻었고, kb3-2 .. kb3-8 은 게임을 다시 켜지 않아 UI 로그 줄이 없다. 그래서 팩을 불러올 때 나는 로그(kb3-5 의 companion 메시지, kb3-6 의 `.lang` 메시지)는 보지 못했고, 글꼴을 불러올 때 읽는 kb3-7 은 판정하지 않았다. kb3-5, kb3-7, kb3-8 화면에는 `하나 이상의 리소스 팩 또는 행동 팩을 불러오지 못했습니다.` 알림이 떠 있었다(원인은 찾지 않음). 46건 가운데 42건이 맞고, 2건은 예상과 달라 코드로 설명했으며(kb31-known-props 의 `use_last_focus`, kb31-wait-scaler 는 일부만), 1건은 일부만 판정했고(kb31-renderers 의 인형), 1건은 판정하지 않았다(kb3-7).
+
+| 사례 | 코드 예상 (NB) | 결과 | 판정 |
+| --- | --- | --- | --- |
+| kb31-nineslice-prop | `dialog_background_opaque` 40 x 40 에서 옆 json 과 `[0,0,0,0]` 은 흰 띠 2 GUI, `nineslice_size: 1` 은 약 5.4 GUI (NB-566, 572) | json 과 zero 띠 약 2 GUI, p1 약 5.5 GUI | 맞음. kb-2 의 남은 nineslice 사례를 닫음 |
+| kb31-fill-cover | `fill` 은 가운데를 잘라 채움. `sq` 30 x 30 은 uv [66,0] 30 x 30, `wide` 80 x 10 은 uv [0,4.875] 162 x 20.25 와 같음 (NB-569) | 두 쌍의 픽셀 차 평균 2 이하 (255 기준) | 맞음 |
+| kb31-parent-color | 부모 image `color` 는 자식에 곱해지지 않음 (NB-972) | 부모 빨강 (128,26,26), 자식 상자 (128,128,128) 로 다른 흰 상자와 같음, 글 `AB` (255,255,255) | 맞음 |
+| kb31-dur-zero | alpha `duration` 0, -1 은 바로 끝나 to 0, 1000 은 그대로 보임 (NB-605) | 0, -1 칸 검정, 1000 칸은 다른 상자와 같은 밝기, t0 .. t24 내내 | 맞음 |
+| kb31-wait-scaler | property_bag `wait_duration_scaler` 를 wait duration 에 곱함. plain 사라짐, slow(1 x 1000) 남음, fast(1000 x 0.001) 사라짐, w_alpha 투명 (NB-609, 606) | t0 트리에 plain, slow 없음. fast 는 끝(30 초 뒤)까지 남음. w_alpha 는 투명하고 트리에 남음 | 예상과 다름, 일부만 설명. 만들 때 준 property_bag 값은 wait 길이를 어느 쪽으로도 바꾸지 않았다. 곱하는 0x145e36650 은 wait, alpha 애니메이션 vtable 의 슬롯 4 인데 부르는 곳은 찾지 못했다. NB-609 와 ANI-60 을 고침 |
+| kb31-easing | offset 30 에서 180, 30 초. `out_back`, `out_elastic`, `in_out_elastic`(주기 0.3) 식 (NB-603, 605) | 흰 `e_lin` 의 x 로 t 를 구해 t = 0.29 .. 1.0 의 아홉 장을 비교. 차이 0.3 GUI 이하, t = 0.485 의 `in_out_elastic` 만 1.2 GUI (가파른 곳의 프레임 차). Penner 주기 0.45 열과는 맞지 않음 | 맞음 |
+| kb31-format-mn | `§m` 약 (238,34,44), `§n` 약 (200,115,99), `§z` 는 흰색이고 폭에 안 듦 (NB-528, 549) | `§m` (238,34,44), `§n` (200,115,99), 밑줄, 취소선 없음. `§zABCD` 와 `ABCD` 폭 같고 `z` 안 보임 | 맞음 |
+| kb31-renderers | 모르는 이름 두 줄 `Unrecognized renderer`, `background_renderer` 로그 없음, `rotation: AUTO` 는 `none`, 인형 def 에 `modelname`, `entity_identifier` Unknown (NB-616, 823, 350, 216) | 로그 두 줄과 Unknown 두 줄은 예상대로. 세 칸 모두 아무것도 안 그림. 두 인형도 HUD 에서 아무것도 그리지 않아(t0 .. t12 같은 화면) 회전은 판정 못 함 | 일부만 판정. 로그와 Unknown 은 맞음 |
+| kb31-parse-logs | 컨트롤별 한 줄, `kb31_fm_noid` 는 식별자 메시지만, `kb31_fc_blank`, `kb31_bm` 은 로그 없음 (NB-413, 416, 404) | 여덟 컨트롤의 메시지가 예상 문구 그대로 한 줄씩(두 번 불러와 두 번씩). `kb31_fc_blank`, `kb31_bm` 줄 없음. `kb31_fm_noid` 원소의 `focus_change_up` 이 `Unknown property` 로 한 번 더 나옴 | 맞음. 식별자가 없는 원소는 방향 키를 읽기 전에 건너뛰므로 그 키가 남은 키로 보고된다 |
+| kb31-known-props | 각 def 의 Unknown 이 `kb3_probe` 뿐, 인형은 `modelname`, `animation_looped` 를 더함 (NB-560, 416, 415, 404, 350, 216) | image, slider, tooltip_trigger, tts button 은 `kb3_probe` 뿐. 인형은 예상대로 셋. manager panel 은 `kb3_probe` 와 `use_last_focus` | 예상과 다름, 코드로 설명. 공통 파서 0x145e57650 은 `use_last_focus` 를 `focus_container` 가 참일 때의 분기 안에서만 읽는다(0x145e5af99). INP-56 을 고침 |
+| kb32 survival, adventure | HUD 핫바 `item_count` 는 `#stack_count_visible` 이 참일 때 보임 (NB-551) | `item_count` 폭 0, 24, 48, 24 px (1, 5, 64, 2), 화면에 5, 64, 2 | 맞음 |
+| kb32 creative | Creative 에서 `#stack_count_visible` 거짓 (NB-551) | `item_count` 가 트리에 없고 화면에 숫자 없음. 같은 게임의 인벤토리 화면 핫바(run-kb3-4)는 5, 64, 2 를 그림 | 맞음. TXT-25 의 HUD 사례를 닫음 |
+| kb3-3 a: `form_button` 행 1 | 바닐라 버튼은 `collection_details` 로 `#collection_index` 를 넘겨 그 행을 고름 (NB-843, 768) | 폼 닫힘, `{"selection":1,"canceled":false}` | 맞음 |
+| kb3-3 b: `kb33_nodetail` 행 1 | `collection_details` 가 없으면 응답 없이 닫힘 (NB-843) | 폼 닫힘, `{"canceled":true,"reason":"UserClosed"}` | 맞음 |
+| kb3-3 c: `kb33_nohandler` 행 1 | 처리기 없는 버튼 ID 는 아무 일도 없음 (NB-921) | 폼 그대로, Esc 뒤 `UserClosed` | 맞음 |
+| kb3-3 글: `gui.done` | `#form_button_text` 는 JSON 의 `text` 문자열 그대로, label 의 `localize` 가 번역 (NB-546) | `완료` (행 1 rawtext 도 `완료`) | 맞음. TXT-11 의 "bare 번역 키는 번역하지 않음" 과 다름. TXT-11 을 고침 |
+| kb3-3 글: `§cRed` | 색 코드 유지 (NB-528) | 빨강 `Red` | 맞음 |
+| kb3-3 글: `50%` | `%` 다음이 서식 문자가 아니면 `%` 를 지움 (NB-547) | `50` | 맞음 |
+| kb3-3 글: `Z` x 200 | 기록만 | 두 줄 뒤 `...` 로 잘림 | 기록 |
+| kb3-4 toggles | `toggle_on_button` 은 꺼졌을 때만 켬, `toggle_off_button` 은 켜졌을 때만 끔. 두 번째 누름이 500 ms 안이면 double (NB-815, 805) | 첫 클릭 232 ms, 두 번째는 첫 클릭 시작 뒤 453 ms 에 끝남. `kb34_dbl` 꺼짐, `kb34_ref`(double 매핑 없음) 켜짐, `kb34_slow`(800 ms) 켜짐 | 맞음 |
+| kb3-4 nosel-held | `handle_select: false` 면 눌러도 눌림 플래그를 세우지 않아 hover 색 (NB-812) | 노랑 | 맞음 |
+| kb3-4 nodesel-released, away, back | `handle_deselect: false` 면 뗀 뒤에도 눌림, hover 를 잃으면 지움 (NB-812) | 초록, 회색, 노랑 | 맞음 |
+| kb3-4 leave-held, leave-back-held | 누르는 동안 눌림, 누른 채 나갔다 돌아오면 hover (NB-812) | 초록, 노랑 | 맞음 |
+| kb3-4 edit-typed | `max_length` 3 edit box 의 `#item_name` 을 다른 label 이 읽음 (NB-539, 922) | 상자와 아래 label 모두 `abc` | 맞음 |
+| kb3-5 num | `nineslice_size: 2`, `base_size` 8 x 8 이면 테두리 2 GUI (NB-563, 572) | 빨강 테두리 약 2 GUI | 맞음 |
+| kb3-5 arr | `[2, 0, 0, 0]` 은 왼쪽 2, 오른쪽 약 12.7, 위아래 10 GUI (NB-563, 572) | 왼쪽 2.1, 오른쪽 12.8, 위아래 10 GUI | 맞음 |
+| kb3-5 bad, ase, none | 원소 둘인 배열, `meta` 객체, json 없음은 9-slice 없이 늘임, 테두리 10 GUI (NB-563, 572) | 세 칸 모두 테두리 10 GUI | 맞음 (화면만). companion 로그는 보지 못함 |
+| kb3-6 `kb36.ok`, `kb36.after` | 깨진 줄 뒤의 줄도 읽힘 (NB-548) | `KB36OK`, `AFTERX` | 맞음 |
+| kb3-6 `kb36.broken`, `kb36.tail` | `=` 없이 줄바꿈이나 파일 끝이 오면 그 줄은 저장되지 않음 (NB-548) | 키 그대로 | 맞음 (화면만). 로그는 보지 못함 |
+| kb3-6 `kb36.upper`, `KB36.Upper` | 파일의 `KB36.Upper` 키를 소문자로 저장 (NB-548, 546) | 둘 다 `UPPERX` | 맞음. 찾는 쪽 키도 대소문자를 가리지 않는 것은 기록 |
+| kb3-7 | `ascii_extended: false` 면 높이 8 표, 폭 16, 16, 24, 15 GUI (NB-524, 525, 526) | 폭 24.9, 8.9, 24.9, 22.8 GUI (바닐라 값), 글자 정상 | 판정 안 함. 게임을 다시 켜지 않아 글꼴을 새로 읽지 않았다. 새 게임에서 kb3-7 만 다시 잰다 |
+| kb3-8 `both` | 확장자 없는 경로는 `.tga` 를 `.png` 보다 먼저 찾음 (NB-562) | 빨강(tga) | 맞음 |
+| kb3-8 `tga_only`, `png_only` | 대조 | 빨강, 초록 | 맞음 |
+| kb3-8 `both.png`, `both.tga` | 기록만 | 초록, 빨강 | 기록. 확장자를 붙이면 그 파일을 쓴다 |
+
 ## 레시피와 디버그 jui70-kd (2026-12-12)
 
 kit 은 `golden-measure/cases/kd-1.mjs` .. `kd-4.mjs`, 사례별 예상은 같은 이름의 `.expect.md` 다. 25건 가운데 23건이 맞고, 1건은 처음 예상과 달라 일부만 설명했고, 1건은 kit 잘못으로 판정하지 못했다. kd-1 과 kd-2 는 UI 로그 줄이 없었다.
@@ -236,7 +277,7 @@ kit 은 `golden-measure/cases/kd-1.mjs` .. `kd-4.mjs`, 사례별 예상은 같�
 
 ## 레이아웃 해석, 폼, 팩토리 jui70-ka3 (2026-12-12)
 
-kit 은 `golden-measure/cases/ka3-1.mjs` .. `ka3-3.mjs`, 사례별 예상은 같은 이름의 `.expect.md` 다. GUI 480x265, 클라이언트 1920x1057 (배율 4). 19건 가운데 15건이 맞고, 3건은 일부만 판정했고, 1건은 예상과 달랐다. ka3-1 은 같은 UI 로그 7줄이 로드마다(두 번) 나왔고, ka3-2 와 ka3-3 은 unsolvable 줄이 로드마다 1줄씩이었다.
+kit 은 `golden-measure/cases/ka3-1.mjs` .. `ka3-4.mjs`, 사례별 예상은 같은 이름의 `.expect.md` 다. GUI 480x265, 클라이언트 1920x1057 (배율 4). ka3-1 .. ka3-3 의 19건 가운데 15건이 맞고, 3건은 일부만 판정했고, 1건은 예상과 달랐다. ka3-4 는 그 4건을 다시 재고 단위 없는 크기를 더했다. 5건 가운데 4건이 맞고 1건(`#scrolled_to_end` 의 맨 위 뷰)은 예상과 달랐다. ka3-1 은 같은 UI 로그 7줄이 로드마다(두 번) 나왔고, ka3-2 와 ka3-3 은 unsolvable 줄이 로드마다 1줄씩, ka3-4 는 `Dangling number` 1줄이 로드마다였다.
 
 | 사례 | 코드 예상 (NB) | 결과 | 판정 |
 | --- | --- | --- | --- |
@@ -253,12 +294,17 @@ kit 은 `golden-measure/cases/ka3-1.mjs` .. `ka3-3.mjs`, 사례별 예상은 같
 | ka3-lay83-dep | 순환 `100%c`/`100%` 와 그 값에 기대는 자식, 자기 `100%y`/`100%x` 가 한 줄에 (NB-312) | `'ka3cy_p', 'ka3cy_c', 'ka3cy_g', 'ka3cy_s'` 1줄, `, ...` 없음. 순환 컨트롤 폭 0, ok 상자 10 | 맞음 |
 | ka3-lay83-many | 6개 자식이 기대는 순환은 앞 5개와 `, ...` (NB-312) | `'ka3m_p', 'ka3m_c0' .. 'ka3m_c3', ...` | 맞음 |
 | ka3-lay76-nested | 가장 가까운 클립(60 폭)만 보므로 바깥 클립(20 폭) 밖 x 42 를 눌러도 토글, 가장 가까운 클립이 20 폭인 쪽은 안 눌림 (NB-614) | 위 토글 켜지고 ka3r1 초록 보임, 아래 토글과 ka3r2 그대로 | 맞음 |
-| ka3-lay85-follow | `follows_cursor` 는 가운데가 커서, `inside_parent` 는 커서 + 10 과 뒤집기, 문자열 `"true"` 는 고정 (NB-512, 313) | 네 커서 위치 모두 magenta, cyan, yellow 가 선언 위치 그대로 | 예상과 다름. 일반 image 에는 커서 이벤트가 오지 않는 것으로 보이나 코드로 확인하지 못했다(11 문서 남은 것). LAY-85 는 고치지 않았다 |
+| ka3-lay85-follow | `follows_cursor` 는 가운데가 커서, `inside_parent` 는 커서 + 10 과 뒤집기, 문자열 `"true"` 는 고정 (NB-512, 313) | 네 커서 위치 모두 magenta, cyan, yellow 가 선언 위치 그대로 | 예상과 다름. 다시 읽어 설명함: 커서 이동 이벤트는 입력 컴포넌트만 만들고 image 에는 입력 컴포넌트가 없다(11 NB-512). ka3-4-lay85-follow 로 확인 |
 | ka3-exp47-itemid | 정수 65536 과 `(#s - 0)`, `"0065536"`, `(('x65536' - 'x') - 0)` 는 돌, 글 `"65536"`, 실수, 그냥 `#s` 는 빈 칸 (NB-725, 734, 737, 896) | x 8 돌, 88 빈 칸, 168 빈 칸, 248 돌. 328 부터는 바닐라 인벤토리 창에 가려 보이지 않음 | 일부. 보인 4건은 맞다 |
 | ka3-col19-rows | label, button, divider, button 은 네 행, 두 버튼은 selection 0 과 1 (NB-776, 944) | 행 label, button, divider, button. f1 `{"selection":0,"canceled":false}`, f2 `{"selection":1,"canceled":false}` | 맞음 |
 | ka3-pat01-second | `main_screen_content` 에 넣은 두 번째 `server_form_factory` 도 같은 요청으로 컨트롤을 만듦 (NB-762, 840) | `ka3pat_host` 아래 `popup_dialog` (magenta 160x40 client px), 바닐라 `popup_dialog` 도 따로 생김 | 맞음. 만든 컨트롤 이름은 `popup_dialog` 였다 |
 | ka3-pat09-hidden | `max_children_size` 2 는 선언해 둔 숨은 자식도 세어 먼저 지움 (NB-761, 762) | `ka3mk` 없음, `chat_grid_item` 2개 | 맞음 |
 | ka3-lay83-self | 위 lay83-dep 과 같은 줄에 나옴 | `ka3cy_s` 폭 0x0, ok2 10 | 맞음 |
+| ka3-4-lay87-visible | `visible: false` 상자를 `#visible` 로 켬. s0 과 s1(자식 다시 보임) 모두 `#ka4c2_invisible` 참, `not` 거짓, `(#ka4sp_first_hidden_child_index = 1)` 참, `#ka4c1_invisible` 없음 (NB-669) | s0, s1 모두 ka4v_inv, ka4v_idx 만 보임. s1 스택 80 폭에 `#ka4c2` 보임 | 맞음. true 는 되돌려지지 않는다 |
+| ka3-4-lay79-visible | 켠 쪽 `#scrolled_to_end` 참, 끈 쪽(맨 위) 거짓 (NB-779) | 켠 쪽 참. 끈 쪽도 참(ka4e_n 보임, ka4e_nn 숨음), 뷰는 맨 위 그대로 | 예상과 다름. 다시 읽어 일부 설명함: 결과는 1/8 위치가 바뀐 프레임에만 쓰므로 움직이지 않은 뷰는 처음 값을 가진다(15 NB-779). 처음에 참이 쓰인 까닭은 읽지 못했다 |
+| ka3-4-lay82-unitless | `"100"` 은 폭 0 에 `Dangling number`, `"100px"` 는 100 에 경고 없음 (NB-303) | 0x16, 400x16 client px. 경고 1줄(ka4d_a) | 맞음 |
+| ka3-4-exp47-cells | `"0065536"` 과 `'x'` 표식 빼기는 돌, 그냥 `#s` 는 빈 칸 (NB-725, 734, 737, 896) | x 8 돌, 88 돌, 168 빈 칸 | 맞음 |
+| ka3-4-lay85-follow | 입력 컴포넌트가 있는 button, input_panel 만 움직임. 왼쪽 위 client px m1..m4: magenta (140,180) (200,180) (100,320) (220,500), yellow +8, cyan (200,240) (140,240) (160,260) (160,440). `"true"` 와 `hover_enabled: false` 는 고정 (NB-512, 800, 809, 313) | 모든 위치가 1 px 안에서 같음. green (288,176), white (288,232) 고정. `always_handle_pointer` 없는 orange 도 따라옴 | 맞음. orange 는 기록만(입력 목록 순서에 달림) |
 
 ## 식과 % 토큰 jui70-exp (2026-12-11)
 
