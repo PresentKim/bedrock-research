@@ -137,6 +137,77 @@
 
 +0x778 은 생성자의 여섯째 인자로 정해지고, 하나뿐인 생성 호출(0x1411b4447)이 상수 0 을 넘긴다. 그래서 1.26.70.3 은 내장 표시가 있는 팩의 DDUI 레이아웃만 읽는다. 이름공간 검사에는 `builtin packs must use the 'minecraft' namespace for DataDrivenUI documents` 와 `external packs must not use the 'minecraft' namespace for DataDrivenUI documents` 가 있어, 외부 팩을 읽는 방식이 코드에는 준비되어 있다.
 
+## NB-950 컨테이너 화면의 버튼 처리기와 입력 상태 기계
+
+- 함수: 0x14166c9f0 (컨테이너 화면 컨트롤러 공통 생성, vtable 0x15034c6d0, 호출자 20곳), 0x146409b70 (처리기 등록), 0x14640a5e0 (누름/뗌 처리기 등록), 0x1463d18b0 (상태 등록), 0x1463d1d20 (전이 등록), 0x14169fed0 (공통 버튼 처리기), 0x1463d3dc0 (상태 기계에 입력 넣기)
+- 확신도: 높음 (등록 구조와 해시), 중간 (상태 번호마다의 이름)
+
+- 상자, 인벤토리 등 컨테이너 화면 컨트롤러 20곳이 함께 부르는 0x14166c9f0 이 칸 버튼 ID 의 처리기를 등록한다. 버튼 ID 는 FNV-1a 해시로만 있다. 풀어 낸 해시: `button.container_take_all_place_all` 0xf58de832, `button.container_take_half_place_one` 0x5786b755, `button.container_auto_place` 0x7932d52a, `button.container_auto_place_one` 0xf528b51d, `button.drop_one` 0xc97404eb, `button.drop_all` 0xcc027878, `button.cursor_drop_one` 0x22641b66, `button.cursor_drop_all` 0x1fcb1a7d, `button.coalesce_stack` 0xa4d0f359, `button.shape_drawing` 0xcfe1af0f, `button.container_slot_hovered` 0xdf3a9a95, `button.container_reset_held` 0x598263ee.
+- 이 버튼들의 처리기는 대부분 같은 공통 처리기(0x14169fed0)다. 처리기는 매핑을 발동한 컨트롤의 property bag(22 NB-921)에서 `#collection_index` 를 정수로 읽고(없거나 정수가 아니면 -1), 컨트롤러 가상 함수로 그 컨트롤의 컬렉션 이름을 얻어, (버튼 해시, 누름 종류, 컬렉션 이름, 인덱스)를 컨트롤러 +0xd80 의 상태 기계에 넣는다. 그래서 칸 버튼은 `collection_details` 로 `#collection_index` 를 받은 컨트롤이어야 어느 칸인지가 전해진다.
+- 상태 기계는 상태(0x1463d18b0)와 전이(0x1463d1d20)로 이루어진다. 전이마다 조건 함수가 버튼 해시 몇 개를 들고 있고, 들어간 상태의 동작 함수가 실제 요청을 만든다. 시작 상태 1 에서의 전이 일부: `button.drop_one` 또는 `button.cursor_drop_one` 이면 상태 10(NB-951), `button.container_auto_place` 이면 11, `button.container_auto_place_one` 이면 12(NB-952), `button.shape_drawing` 이면 0x14(NB-954).
+- 같은 함수가 전역 바인딩 `#inventory_selected_item`(커서에 든 아이템, 0xb985c7f8)과 `#inventory_selected_armor_trim_material`, 칸 컬렉션 바인딩(20 NB-848)도 등록한다. 바닐라는 커서 아이템을 `common.inventory_selected_icon_button`(`follows_cursor: true`) 안의 item renderer 로 이 전역 바인딩을 읽어 그린다. 커서 아이템은 JSON UI 컨트롤이 그리는 것이다.
+
+## NB-951 버리기와 집기는 인벤토리 공간을 보지 않는다
+
+- 함수: 조건 0x1416a9610, 상태 10 동작 0x1416a7200, 칸에서 버리기 0x141677920, 커서에서 버리기 0x141677690, 집기 상태 동작 0x1416a5df0, 0x141675fd0
+- 확신도: 높음 (분기), 중간 (커서 아이템 검사 가상 함수 +0x28 을 "아이템 있음"으로 읽은 것)
+
+- 상태 10 으로 가는 조건은 누름 입력이고, 버튼이 `button.drop_one` 이거나, 커서에 아이템이 있을 때의 `button.cursor_drop_one` 이다.
+- 상태 10 의 동작은 커서에 아이템이 없으면 누른 칸(컬렉션 이름, `#collection_index`)에서, 있으면 커서에서 개수 1 을 버리는 요청을 컨테이너 관리자(컨트롤러 +0x12c0)에 넣는다. 한 번 누름에 요청 하나, 개수 1 이다.
+- 칸에서 버리기(0x141677920)가 확인하는 것은 플레이어 능력 표의 한 값뿐이다. 인벤토리에 빈자리가 있는지는 보지 않는다.
+- `button.container_take_all_place_all` 로 들어가는 집기 상태(상태 2, 0x1416a5df0)도 누른 칸을 0x141675fd0 에 넘기고 그 칸을 기록할 뿐, 인벤토리 공간을 보지 않는다.
+- 서버가 요청을 받아들이는지, 버린 뒤 서버나 스크립트에서 어떤 이벤트가 어떤 순서로 오는지는 클라이언트 코드 밖이다.
+
+## NB-952 빠른 이동은 놓을 자리 계획이 비면 요청을 보내지 않는다
+
+- 함수: 조건 0x1416a96d0, 상태 11 동작 0x1416a7300, 상태 12 동작 0x1416a7380, 빠른 이동 0x141676c90
+- 확신도: 높음 (분기), 중간 (컨테이너 관리자 가상 함수를 "놓을 자리 계획"으로 읽은 것)
+
+- `button.container_auto_place` 는 상태 11 에서 개수 0x7fffffff(전부), `button.container_auto_place_one` 은 상태 12 에서 개수 1 로 0x141676c90 을 부른다. 컨트롤러 +0xc04 값이 3 일 때는 커서에 아이템이 없을 때만 상태 11 로 간다.
+- 0x141676c90 은 누른 칸에 아이템이 있는지 확인한 뒤, 그 칸의 컬렉션 이름으로 컨트롤러 +0x1160 표에서 옮겨 갈 컨테이너 목록을 찾는다. 목록이 없으면 끝난다. 있으면 컨테이너 관리자 가상 함수에 (칸, 개수, 옮겨 갈 컨테이너 목록, 결과 목록)을 넘기고, 돌아온 결과 목록의 항목마다 옮기기 처리를 부른다.
+- 그래서 옮겨 갈 컨테이너에 놓을 자리가 하나도 없으면 결과 목록이 비고, 옮기기 처리도 요청도 없다. 인벤토리가 가득 찬 플레이어에게 빠른 이동 버튼이 아무 일도 하지 않는 것은 이 길이다.
+
+## NB-953 핫바 칸 버튼 `button.slot_1`..`button.slot_9` 와 hover 칸 기록
+
+- 함수: 0x14166c9f0 (등록 반복), 클로저 0x1416a1580 (vtable 0x15034f338), 컨트롤러 vtable +0x200 0x141679830, hover 누름 0x1416a1070, hover 뗌 0x1416a1310
+- 확신도: 높음 (등록, 기록과 지우기 조건), 중간 (0x141679830 의 앞쪽 조건 +0xc04, +0xfc8 의 뜻)
+
+- 0x14166c9f0 은 i = 0..8 에 대해 `button.slot_{}` 에 i + 1 을 넣은 이름을 FNV-1a 로 해시해 처리기를 등록한다. 클로저는 i 를 들고 있다. 그래서 `button.slot_N` 은 이 컨테이너 화면에서 알아듣는 ID 이고, 처리기는 N 마다 다르다.
+- 클로저는 컨테이너 이름 표(0x153a8b048)에서 컨테이너 번호 0x1c(28)의 이름과 칸 i 로 칸 참조를 만들고 컨트롤러 vtable +0x200(0x141679830)을 부른다. 목적지는 컨테이너 28 의 칸 N - 1 이다.
+- 0x141679830 은 "hover 칸 기록"(컨트롤러 +0x1098 이름, +0x10b8 인덱스)이 있어야 동작한다. 기록이 비었으면 아무것도 하지 않는다. 기록이 있으면 그 칸과 핫바 칸 사이의 옮기기를 하나 만든다. 인벤토리 공간은 보지 않는다. 컨트롤러 +0xc04 가 2 또는 3 이거나 다른 기록 칸(+0xfb8)이 차 있으면 동작하지 않는다. 휴대폰 터치에서 `button.slot_N` 만 요청이 없던 실측(INP-45)이 +0xc04 의 터치 입력 모드 값이라면 이 조건으로 설명되지만, 값의 뜻은 정하지 않았다.
+- 등록 반복은 1..9 뿐이므로 `button.slot_0` 은 처리기가 없다(INP-45 실측과 같다).
+- hover 칸 기록은 `button.container_slot_hovered` 의 누름 처리기(0x1416a1070)가 쓴다. 이 처리기도 NB-950 처럼 발동한 컨트롤의 bag 에서 `#collection_index` 와 컬렉션 이름을 읽는다. 뗌 처리기(0x1416a1310)는 기록이 **같은 컬렉션 이름과 같은 인덱스**일 때만 기록을 지운다.
+- 그래서 핫바 칸 버튼은 `collection_details` 바인딩과 `{"to_button_id": "button.container_slot_hovered", "mapping_type": "pressed"}` 매핑(원천 없는 매핑, 19 NB-803, NB-809)을 함께 가져야 한다. hover 가 시작되면 기록이 쓰이고, 그다음 `button.menu_select` 를 `button.slot_N` 으로 보내면 그 칸이 원천이 된다.
+- 같은 칸(같은 `#collection_index`)에 버튼 여럿을 붙여 두면, 포인터가 버튼 A 에서 B 로 넘어가는 한 번의 hover 계산에서 B 의 hover 시작(기록 씀)과 A 의 hover 끝(같은 칸이므로 기록 지움)이 함께 일어난다. 화면이 A 를 B 보다 뒤에 처리하면 기록이 지워진 채 남아 다음 누름이 아무것도 하지 않는다. 버튼 사이에 틈이 있으면 A 의 hover 끝이 앞 프레임에 끝나므로 이 일이 없다.
+
+## NB-954 shape_drawing 은 칸마다 한 번 더한다
+
+- 함수: 누름 0x1416ab3b0, 뗌 0x1416ab250, 칸 더하기 0x141677bd0
+- 확신도: 높음 (건너뛰는 조건), 중간 (컨트롤러 가상 함수를 "이미 더한 칸"으로 읽은 것)
+
+- `button.shape_drawing` 누름은 상태 기계에 들어간 뒤, 상태가 0x14 또는 7 이면 0x141677bd0 에 그 칸을 넘긴다. 시작 상태 1 에서 `button.shape_drawing` 으로 0x14 에 가고, 5 와 6 에서 7 로 간다.
+- 0x141677bd0 은 그 칸이 끌기를 시작한 원천 칸(+0x1048 기록)과 같으면 건너뛰고, 컨트롤러가 이미 그 모양에 있다고 답하는 칸도 건너뛴다. 아니면 원천 아이템을 그 칸에 나누는 요청을 만든다.
+- 그래서 끌며 지난 칸은 처음 지날 때 한 번만 더해지고, 같은 칸을 다시 지나도 바뀌지 않는다. 원천 칸 기록 없이 시작한 끌기와 터치 입력 모드의 차이는 읽지 않았다.
+
+## NB-955 화면 스택은 맨 위 화면과 always_accepts_input 화면에만 입력을 준다
+
+- 함수: 장면 스택 vtable 0x150310d90 의 두 슬롯 0x140ecda40, 0x140ecdad0, 화면 게터 vtable +0x150 (14 NB-615)
+- 확신도: 높음 (순회 조건), 중간 (콜백이 포인터와 hover 입력에 쓰인다는 것은 슬롯 위치로 판단)
+
+- 0x140ecdad0 은 맨 위 화면을 콜백에 넘긴 뒤, 스택을 위에서 아래로 돌며 맨 위가 아닌 화면 가운데 `always_accepts_input` 게터(+0x150)가 참인 화면만 같은 콜백에 넘긴다. 0x140ecda40 은 지정한 화면 하나를 빼고 같은 조건으로 넘긴다.
+- 그래서 다른 화면 아래에 깔린 HUD 는 `hud_screen` 에 `always_accepts_input: true` 가 있어야 입력을 받는다.
+- 터치 입력이 이 순회를 쓰는지, 게임 화면의 터치 처리가 먼저 가져가는지는 읽지 않았다.
+
+## NB-959 대안 규칙이 기대는 이름의 유무
+
+- 함수: 0x14157d310, 0x14157d430 (`vanilla.gameplay.furnace`), 0x14ee56270, 0x1479b0a90 (`pack://` 주소 만들기), 0x14191bce0, 0x14191b850 (Molang 색 값)
+- 확신도: 높음 (문자열 전체 검색과 참조), 중간 (Molang 색 함수가 스크립트 `setColorRGBA` 에서 불린다는 것은 따라가지 않았다)
+
+- 실행 파일 전체에서 `netease` 는 대소문자를 가리지 않고 0번이다. `modelname`, `modelsize`, `animation_looped`, `skeleton_model_name`, `entity_identifier`, `screen_scale`, `init_rot_x`, `freedom_gesture`, `RenderEntity`, `RenderSkeletonModel` 도 0번이다. 속성 이름은 문자열로 읽으므로 이 이름을 읽는 코드는 없다. `paper_doll_renderer` 는 통째 문자열은 없지만 custom 렌더러 이름 비교(19 NB-823)에서 16바이트 단위로 비교되어 인식된다.
+- `vanilla.gameplay.` 로 시작하는 facet 이름은 `vanilla.gameplay.furnace` 하나뿐이다. facet 메시지 접두사 `facet:updated:` 는 114곳에서 쓰인다.
+- `pack://` 주소는 세계 만들기 화면 그림(0x14ee56270)과 resourcePackOverrides CSS 의 `url("pack://{}")`(0x1479b0a90, NB-928)에서 만든다. `pack://` 요청을 어느 팩에서 푸는지는 따라가지 않았다.
+- 0x14191bce0 은 색 하나를 멤버 `.r`, `.g`, `.b`, `.a` 네 개를 가진 Molang 구조 값으로 만든다. 0x14191b850 은 `.r`, `.g`, `.b` 세 개다. 0x14191bce0 을 부르는 곳은 21곳이다.
+
 ## 남은 것
 
 - NB-930 Windows 클라이언트가 돌려주는 플랫폼 종류, 0x147961630 의 셋째 인자 배수, 0x141c1bf10 이 돌려주는 값의 뜻.
@@ -147,6 +218,11 @@
 - NB-926 사각형 목록을 받는 바깥 코드.
 - NB-927 `event_type` 문자열의 쓰임, 볼륨 0 요청을 소리 엔진이 어떻게 처리하는지.
 - NB-928 `focus_border` 에서 가져가는 정확한 속성 이름.
+- NB-950 상태 기계의 상태 번호 전부의 뜻. 상태 9(`button.drop_all`, `button.cursor_drop_all` 쪽)의 조건과 동작은 읽지 않았다.
+- NB-953 컨트롤러 +0xc04 값(2, 3)의 뜻과, 커서에 아이템이 들려 있을 때 `button.slot_N` 의 원천이 커서 아이템이 되는 길. 코드에서는 기록 칸 +0xfb8 이 차 있으면 동작하지 않는 것만 보았다.
+- NB-955 터치 입력이 화면 스택 순회를 쓰는지. 모바일에서 `always_accepts_input` HUD 버튼이 터치되지 않은 실측(INP-16)은 설명하지 못했다.
+- INP-46: 버리기 버튼이나 그 조상의 `#visible` 이 바인딩으로 정해질 때 창 전체 `#hover_text` 가 비는 것과, 버리기마다 창이 약 120 ms 그려지지 않는 것. 버리기 동작(NB-951)은 요청 뒤 컨트롤러의 기록 칸(+0x1208 등)을 비울 뿐이고, 화면을 숨기거나 칸 이름을 지우는 코드는 찾지 못했다.
+- NB-959 `pack://` 요청을 푸는 함수와, 그 길이 신뢰하지 않는 서버 팩을 쓰는지(ALT-12 실측).
 
 ## 실측 제안
 
@@ -154,3 +230,6 @@
 - S2 입력 글 위치: `common.text_edit_box` 를 쓰는 화면에 라벨 하나를 두고 view 바인딩 `source_control_name` 을 (a) 입력창 컨트롤 이름, (b) 라벨 자식 이름(`$text_edit_text_control` 를 고유 이름으로 바꾼 값)으로 두고 `#item_name` 을 `#text` 로 읽는다. NB-922 대로면 (b) 만 입력 글을 보인다.
 - S3 클릭 소리: 버튼 셋에 `sound_volume: 0`, `sound_name: ""`, `$pressed_button_name: "button.df_noop"` 을 각각 준다. NB-927 대로면 앞 둘은 소리가 없고 셋째는 소리가 난다.
 - S4 GUI 배율: 창 클라이언트 영역을 1280 x 720 으로 두고 GUI 배율 오프셋 0 에서 화면 루트 크기를 읽는다. NB-930 대로면 640 x 360(플랫폼 종류 0) 또는 427 x 240(320 x 210 기준)이다. 1920 x 1009 는 480 x 253 이어야 한다.
+- S5 hover 기록 없이 핫바 교환: 상자 칸 버튼 둘에 `button.menu_select` 를 `button.slot_1` 로 보내는 매핑을 주고, 하나에만 `button.container_slot_hovered` pressed 매핑을 준다. NB-953 대로면 매핑이 있는 버튼만 요청을 보내고, 없는 버튼은 아무 요청도 없다.
+- S6 같은 칸 버튼 사이의 틈: 같은 `#collection_index` 버튼 둘(`button.slot_1`, `button.slot_2`)을 붙여 두고, 화면 컨트롤 순서를 (a) 왼쪽 먼저, (b) 오른쪽 먼저로 바꿔 왼쪽에서 오른쪽으로 옮겨 누른다. NB-953 대로면 뒤에 처리되는 쪽이 옮겨 온 버튼일 때만 누름이 사라진다.
+- S7 빠른 이동과 빈자리: 인벤토리 36칸 가운데 1칸만 비우고 `button.container_auto_place` 로 16개 묶음을 누른다. NB-952 대로면 요청이 가고 그 칸(또는 같은 아이템 묶음)으로 옮겨진다. 0칸이면 요청이 없다.

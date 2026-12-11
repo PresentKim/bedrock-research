@@ -452,6 +452,16 @@ NB-543 의 측정기 구현은 vtable 0x150508ce0(슬롯 일곱 개)이다. 슬�
 
 렌더러는 자기 컨트롤 bag 의 `#hover_text` 를 0x1408ba700 으로 읽는다(문자열만, NB-936). 현지화 객체(0x1539a8038)를 부르지 않으므로 lang 키를 넣으면 키 글이 그대로 나온다. `hover_text_max_width`(+0x70)가 1 이상이면 측정기 0x1461ee9a0 을 최대 폭 = 그 값, 최대 높이 = 0x7fffffff 로 불러 단어 단위로 줄을 나눈다. 0 이하이면 측정기를 거치지 않으므로 글의 `\n` 에서만 줄이 바뀐다. 측정 옵션의 배율은 두 값의 곱(0x14e64156c)이다. 이 배율이 GUI 배율(4)이라면 폭 150 에 한글(7) 다섯 글자쯤이 들어가 TXT-22 의 실측과 맞지만, 두 값의 출처는 읽지 않았다.
 
+## NB-956 서버 폼 글은 텍스트 객체면 풀어서, 문자열이면 그대로 넣는다
+
+- 함수: 0x1465bd820 (폼 글 변환, 20 NB-840), 0x1465bd610, 텍스트 객체 읽기 0x1429315c0 (`rawtext` 를 읽는 0x142931710 을 부름), 텍스트 객체 풀기 0x14292fe30
+- 확신도: 높음 (분기), 중간 (조각 가상 함수가 번역된 글을 돌려준다는 것, 끝의 가상 함수 +0x6e8 의 뜻)
+
+- 0x1465bd610 은 폼 JSON 값을 먼저 텍스트 객체(`{"rawtext": [...]}`)로 읽어 본다. 읽히면 0x14292fe30 이 조각마다 가상 함수를 불러 얻은 글을 차례로 이어 붙인 한 문자열을 만든다. 읽히지 않으면 JSON 값을 문자열로 꺼내 그대로 쓴다. 문자열 경로에는 번역 호출이 없다.
+- 그 결과는 클라이언트 객체(컨트롤러 +0xbf0 의 +0x58)의 가상 함수 +0x6e8 을 한 번 거친 뒤 팩토리 요청(20 NB-840)에 들어간다. 이 가상 함수는 따라가지 않았다.
+- `§` 코드, 숫자로 시작하는 글, 글 길이를 거르는 코드는 이 경로에 없다.
+- 이 글을 그리는 label 은 NB-546 대로 `localize`(기본 켜짐)일 때 글 전체를 키로 한 번 더 찾는다. 바닐라 폼 버튼 label(`common_buttons.light_text_button` 계열)은 `localize` 를 주지 않는다. 그래서 코드대로면 글 전체가 lang 키와 같은 문자열은 label 에서 번역되어야 하는데, TXT-11 의 실측("bare 번역 키는 번역되지 않음")과 맞지 않는다. 가상 함수 +0x6e8 이 글을 바꾸는지, 실측이 옛 버전 것인지는 정하지 못했다(남은 것, kit T3d).
+
 ## 실측 제안
 
 모두 기본 글꼴, size 를 주지 않은 흰색 label 이고 부모는 충분히 넓은 panel 이다. rect 는 GUI px. 화면 높이 253 안에 들어가도록 세로로 12 px 간격으로 놓는다.
@@ -516,6 +526,26 @@ export const cases = [
 | nb936-bag-int | 아무것도 그리지 않는다 |
 | nb936-bag-string | `5`, 6 x 10 |
 
+kit T3d (lang 키 글의 번역, NB-546, NB-956, 네 개). 게임 언어는 English (United States). en_US.lang 에 `gui.done=Done` 이 있다.
+
+```js
+export const cases = [
+  { id: 'nb956-static-key', root: one('gui.done') },
+  { id: 'nb956-static-key-nolocalize', root: one('gui.done', { localize: false }) },
+  { id: 'nb956-bag-key', root: one('#v', { property_bag: { '#v': 'gui.done' } }) },
+  { id: 'nb956-bag-key-nolocalize', root: one('#v', { property_bag: { '#v': 'gui.done' }, localize: false }) },
+];
+```
+
+| id | 코드대로의 예상 |
+| --- | --- |
+| nb956-static-key | `Done` |
+| nb956-static-key-nolocalize | `gui.done` |
+| nb956-bag-key | `Done` (bag 글도 같은 갱신 경로로 번역, NB-546). `gui.done` 이면 바인딩 글은 번역되지 않는 것이고 TXT-11 이 label 쪽에서 설명된다 |
+| nb956-bag-key-nolocalize | `gui.done` |
+
+서버 폼에서 버튼 글을 `gui.done` 한 개로 보내 함께 본다. kit 가 `Done` 인데 폼이 `gui.done` 이면 폼 글 경로(가상 함수 +0x6e8)가 글을 바꾸는 것이다.
+
 ## 남은 것
 
 - 측정기 슬롯 2, 3, 6 의 뜻과 추가 값(인자 8)의 +0 실수(기본 -NaN)가 무엇을 정하는지. 줄 수 제한으로 보이지만 확인하지 않았다.
@@ -527,4 +557,4 @@ export const cases = [
 - .lang 파서의 `~` 표시(+0x70) 뜻.
 - label 갱신 함수(슬롯 16)가 불리는 주기.
 - 0x140e80200 이 넣는 항이 절대값 항인지 최종 확인.
-- 규칙 파일 rules/08 에서 코드로 묶지 못한 것: TXT-04 의 `NonAssertErrorLog` 와 마켓플레이스 제출 부분(0x140ede230 이 어느 로그로 가는지 못 읽음), TXT-11(서버 폼 글의 번역 경로).
+- 규칙 파일 rules/08 에서 코드로 묶지 못한 것: TXT-04 의 `NonAssertErrorLog` 와 마켓플레이스 제출 부분(0x140ede230 이 어느 로그로 가는지 못 읽음), TXT-11(텍스트 객체 경로는 NB-956 이지만, bare 키가 번역되지 않는 실측은 NB-546 의 label 번역과 맞지 않아 설명하지 못했다. 폼 글 변환 끝의 가상 함수 +0x6e8 을 읽어야 한다).

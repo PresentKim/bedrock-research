@@ -465,6 +465,24 @@ image의 texture를 읽을 때 정의에 `uv` 또는 `uv_size` 키가 있으면(
 - 설치된 클라이언트의 `resource_packs/vanilla/materials/ui.material` 은 이 두 재질에 `samplerStates` `textureFilter: "Bilinear"` 를 더한다. 그러나 Windows 렌더러가 실제로 쓰는 `renderer/materials/UISprite.material.bin` 에는 샘플러가 `s_MatTexture` 하나뿐이고 bilinear 변형 이름이 없다. 실행 파일이 `ui.material` 경로 문자열을 갖지 않아, 이 JSON 재질의 샘플러 설정이 적용되는지 코드로 확인하지 못했다.
 - 실측 i11 에서 9x9 하트를 40x40 으로 늘였을 때 bilinear 켬과 끔이 눈에 띄게 다르지 않았다. 샘플러 설정이 렌더러에서 쓰이지 않는다는 뜻으로 읽을 수 있지만 추론이다.
 
+## NB-957 NPC 외형 목록은 칸마다 초상 키를 다시 쓴다
+- 함수: 0x143a57100 (칸 bag 쓰기, 클로저 vtable 0x150446468), 0x143a12150 (scale, rotate, translate 아홉 값 쓰기), 등록 0x143a13750 (NPC 화면 컨트롤러 생성, 0x143a144d7)
+- 확신도: 높음 (쓰는 키와 값), 중간 (부르는 빈도)
+
+- NPC 화면 컨트롤러는 컬렉션 `skins_collection`(바닐라 `npc_interact_screen.json` 의 `skin_model` 이 쓰는 컬렉션) 바로 앞에 칸 bag 쓰기 함수 0x143a57100 을 등록한다.
+- 이 함수는 칸 인덱스(스크롤 위치 +0xd90 을 더한 값)가 외형 목록 범위 안이면 그 칸의 bag 에 다음을 쓴다: 외형 항목에 저장된 `scale_x/y/z`, `rotate_x/y/z`, `translate_x/y/z` 아홉 값, `skin`, `rotate_mode`, `actor_id`(지금 편집 중인 NPC 의 ID).
+- `rotate_mode` 는 그 칸이 hover 된 칸(+0xda0)이면 `auto`, 아니면 빈 글이다. NB-898 대로 `auto` 만 돌므로 hover 한 외형만 돈다.
+- `actor_id` 가 실제 NPC 이므로 초상은 그 NPC 의 상태를 따라 그려진다. 팩이 `property_bag` 에 적은 같은 이름의 키는 이 쓰기로 덮인다.
+
+## NB-958 트림 재료 바인딩은 아이템의 `Trim.Material` 글을 그대로 준다
+- 함수: 칸 값 0x1416a43a0 (클로저 vtable 0x15034f770), 전역 값 0x1416a2de0 (vtable 0x15034f560), 등록 0x14166c9f0 (컨테이너 화면, 문자열 컬렉션 0x146415c30, 문자열 전역 0x146410590), HUD 컨트롤러 0x14676ad10
+- 확신도: 높음
+
+- `#armor_trim_material`(0xe535d04e)은 컨테이너 화면 컨트롤러 공통 함수(22 NB-950)와 HUD 컨트롤러(0x14676ad10, 핫바)가 칸 컬렉션 문자열 바인딩으로 등록한다.
+- 칸 값 함수는 그 칸 아이템의 사용자 데이터에서 compound `Trim` 의 문자열 `Material` 을 꺼내 그대로 돌려준다. 없으면 빈 글이다. 재료 등록 표와 대조하거나 아이템 종류(갑옷인지)를 보는 코드는 없다.
+- `#inventory_selected_armor_trim_material`(0x9dc9c62d)은 컨테이너 화면 컨트롤러만 전역 문자열 바인딩으로 등록한다. 컨트롤러가 가진 플레이어(+0xd48)의 커서 아이템에서 같은 방식으로 꺼낸다. HUD 컨트롤러는 이 이름을 등록하지 않으므로 HUD 에서 이 전역을 읽으면 값을 주는 쪽이 없다(20 NB-849 와 같은 구조).
+- 바닐라 아이콘이 등록되지 않은 재료의 갑옷을 그리지 않는 것은 item renderer 쪽이라 여기서 보지 않았다.
+
 ## 남은 것
 
 - color 문자열 파서(0x140db2140)가 `#rrggbb` 형식을 받는지. 이름 색(`purple`, `cyan`, `nil` 등) 분기는 보이지만 문자열 변환 뒤 함수를 따라가지 않았다.
@@ -476,10 +494,9 @@ image의 texture를 읽을 때 정의에 `uv` 또는 `uv_size` 키가 있으면(
 - image_cycler, label_cycler: 이 문서에서 다시 보지 않았다. image_cycler는 09 문서 NB-415의 `images` 항목과 image 속성(IMG 파서)을 함께 받는다는 것까지만 안다.
 - uv, flip_book, aseprite_flip_book 애니메이션이 uv를 바꾸는 방식.
 - NB-895 를 부르는 쪽. 저장소 vtable 의 +0x70 칸으로만 불리고 호출 지점은 가상 호출이라 찾지 못했다. 월드에 들어갈 때 한 번이라는 것은 1.26.65.1 실측이다.
-- 흑백(grayscale) PNG 가 반투명하게 그려지는 실측(ANI-34): PNG 풀기와 텍스처 형식 변환은 UI 코드 밖이라 보지 않았다.
+- 흑백(grayscale) PNG 가 반투명하게 그려지는 실측(ANI-34): 실행 파일에는 libpng 와 stb_image 의 오류 문자열이 함께 있다. UI 텍스처가 어느 쪽으로 풀리는지, 회색 한 채널이나 회색 + 알파 두 채널을 어떤 텍스처 형식으로 올리는지는 보지 않았다.
 - 그리드 안 `next` 애니메이션 가속(ANI-18): 이번에도 원인 코드를 찾지 못했다.
-- `#armor_trim_material`(ANI-44): 0x1414e9e60 이 아이템 그리기 정보에 저장된 문자열을 그대로 이 키에 넣는 것까지 봤다. 0x1414e9e60 을 부르는 곳은 0x1412d5390 한 곳이다. 이 문자열은 실행 파일에서 0x14645ff80, 0x14676ad10, 0x14a523230, 0x14e6357f0 도 참조한다. 아이템 데이터에서 꺼내는 곳과 등록 표 대조 여부는 이 함수들 안을 보지 않아 정하지 못했다. `#inventory_selected_armor_trim_material` 은 문자열 그대로는 실행 파일에 없다(조립되거나 해시로 쓰이는 것으로 보인다).
-- NPC 화면이 초상 칸의 property bag 키를 다시 쓰는지(ANI-42).
+- `#armor_trim_material` 을 쓰는 나머지 함수(0x1414e9e60, 0x14a523230, 0x14e6357f0)의 쓰임. 컨테이너와 HUD 바인딩 값은 NB-958 이다.
 - bilinear 재질의 실제 샘플러 상태(NB-913).
 
 ## 실측 제안
@@ -553,3 +570,5 @@ export const cases = [
 
 - c-pbar-durability-vis, 코드(NB-897): a 는 그리지 않는다(`is_durability` 는 터치 키를 본다). b 는 검정 바탕에 주황 채움 37%. c 는 렌더러 기본 바탕과 채움 색.
 - c-item-glint-bit, 코드(NB-896): a 와 b 는 같은 숫자 ID 1 이고 데이터 값 0 이다. b 만 반짝임이 켜진다. 블록이 3D 로 그려질 때 반짝임이 보이는지가 ANI-23 의 남은 질문이다. 0x1010000 보다 작은 값이라 NB-895 다시 쓰기에 걸리지 않는다.
+
+ANI-34 는 바닐라에 없는 텍스처가 필요해 kit 가 아니라 팩으로 잰다. 같은 회색 그림을 PNG 색 형식만 바꾼 넷(회색 1채널, 회색 + 알파, RGB, RGBA, 모두 불투명 회색 128)을 32x32 image 로 흰 panel 위에 둔다. 코드 예상은 아직 없다(남은 것). 회색 1채널만 비치면 한 채널을 알파 쪽으로 올리는 것이고, 회색 + 알파도 비치면 두 채널 형식의 둘째 값을 알파로 쓰지 않는 것이다.
