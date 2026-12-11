@@ -163,15 +163,18 @@
 
 대화 파일(`minecraft:npc_dialogue` 의 `scenes`)을 읽을 때 장면의 버튼 수가 6보다 크면 `JSON: %s.json has an error: \n %s%i%s` 를 `Only a maximum number of `, 6, ` buttons are currently supported. Skipping scene...` 로 채워 남기고 그 장면만 건너뛴다. 같은 함수가 `scene_tag`, `text`, `name` 이 없는 장면과 버튼 오류도 각각의 메시지로 건너뛴다.
 
-## NB-914 HUD 타이틀을 지우는 것은 세 애니메이션 사슬의 destroy_at_end 다
-- 함수: 0x146756990 (HUD 컨트롤러, end_event 처리 등록), 0x1467c23a0 (`hud_title_text_complete` 처리), 0x1467c23b0 (`hud_actionbar_text_complete` 처리), 0x145e3d100 (14 NB-606)
-- 확신도: 높음 (처리 함수 본문, 해시 검색), 중간 (바닐라 파일은 1.26.50.4 판을 읽었다)
+## NB-914 HUD 타이틀을 지우는 것은 destroy_at_end 사슬과 `/title clear` 다
+- 함수: 0x146756990 (HUD 컨트롤러, end_event 처리 등록), 0x1467c23a0 (`hud_title_text_complete` 처리), 0x1467c23b0 (`hud_actionbar_text_complete` 처리), 0x145e3d100 (14 NB-606), 0x146765480 (타이틀 팩토리 요청), 0x1479f0ad0 (타이틀 패킷 처리), 0x146774b50 (HUD 컨트롤러 알림 처리)
+- 확신도: 높음 (처리 함수 본문, 해시 검색, 1.26.70.3 바닐라 파일), 중간 (0x146774b50 의 +0x80 호출을 팩토리 컨트롤 지우기로 본 것)
 
 - HUD 컨트롤러는 end_event 해시 0xbb292513(`hud_title_text_complete`)과 0xad539866(`hud_actionbar_text_complete`)에 처리 함수를 등록한다(14 NB-974 의 표). 두 처리 함수는 컨트롤러의 바이트 하나(+0xec7, +0xec8)를 0 으로 두고 끝난다. 컨트롤을 지우지 않는다. `hud_subtitle_text_complete`(0xc55ded27)는 실행 파일 어디에도 즉시값으로 없다.
-- 그래서 타이틀 컨트롤을 없애는 것은 애니메이션의 `destroy_at_end` 뿐이다. 14 NB-606 대로 `destroy_at_end` 는 애니메이션이 붙은 컨트롤에서 조상 쪽으로 같은 이름을 찾는다.
-- 바닐라 `hud_screen.json`(1.26.50.4)에서 `destroy_at_end: "hud_title_text"` 로 끝나는 사슬은 둘이다: `anim_title_text_alpha_in` 사슬(`hud_title_text` 의 `alpha`)과 `anim_title_background_alpha_in` 사슬(`title_background` 의 `alpha`). `subtitle_background` 는 `$subtitle_initially_visible` 이 참이면(타이틀과 부제를 함께 보냄) `anim_title_background_alpha_in` 을, 아니면 끝에 `destroy_at_end` 가 없는 `anim_subtitle_background_alpha_in` 을 쓴다.
-- 결과: `hud_title_text` 의 `alpha` 만 상수로 덮으면 `title_background` 사슬이 조상 `hud_title_text` 를 지운다. 세 컨트롤(`hud_title_text`, `title_background`, `subtitle_background`)의 `alpha` 를 모두 상수로 덮으면 지울 사슬이 없어 다음 타이틀 요청(18 NB-761 의 `exclusive`)이 올 때까지 남는다. 부제 없이 보낸 타이틀이면 앞의 둘만 덮어도 남는다.
-- +0xec7, +0xec8 바이트의 뜻은 읽지 않았다.
+- 타이틀 패킷 처리(0x1479f0ad0)는 종류 0(clear)일 때만 저장된 타이틀 글을 비우고 HUD 컨트롤러에 알림 0xd 를 보낸다. 0x146774b50 은 알림 0xd 에서 대기 글을 비우고 `hud_title_text_factory` 와 `hud_title_text` 를 넘겨 팩토리 컨트롤을 지운다. 종류 1(reset)은 글만 비우고 알림을 보내지 않으며, 종류 5(times)는 세 시간 값만 바꾼다. `hud_title_text_factory` 문자열을 쓰는 곳은 이 함수와 요청 함수 0x146765480 둘뿐이다.
+- 0x146765480 은 새 타이틀이 대기 중일 때만 팩토리 요청을 만들고 +0xec7 을 1 로 둔다. 시간이 지나면 타이틀을 지우는 타이머는 없다. 세 시간 값은 틱을 20 으로 나눈 초로 `$title_fade_in_time`, `$title_stay_time`, `$title_fade_out_time` 에 들어가고, `$subtitle_initially_visible` 은 요청할 때 부제 글이 있는지다.
+- 그래서 `/title clear` 가 아니면 타이틀 컨트롤을 없애는 것은 애니메이션의 `destroy_at_end` 뿐이다. 14 NB-606 대로 `destroy_at_end` 는 애니메이션이 붙은 컨트롤에서 조상 쪽으로 같은 이름을 찾는다.
+- 1.26.70.3 바닐라 `hud_screen.json`(설치 폴더 `data/resource_packs/vanilla/__brarchive/ui.brarchive` 안)은 1.26.50.4 와 같다. `destroy_at_end: "hud_title_text"` 로 끝나는 사슬은 둘이다: `anim_title_text_alpha_in` 사슬(`hud_title_text` 의 `alpha`)과 `anim_title_background_alpha_in` 사슬(`hud_title_text/title_frame/title_background` 의 `alpha`). `subtitle_background` 는 `$subtitle_initially_visible` 이 참이면(타이틀과 부제를 함께 보냄) `anim_title_background_alpha_in` 을, 아니면 끝에 `destroy_at_end` 가 없는 `anim_subtitle_background_alpha_in` 을 쓴다. 다른 컨트롤은 두 사슬을 쓰지 않는다.
+- 결과: `hud_title_text` 의 `alpha` 만 상수로 덮으면 `title_background` 사슬이 조상 `hud_title_text` 를 지운다. 세 컨트롤(`hud_title_text`, `title_background`, `subtitle_background`)의 `alpha` 를 모두 상수로 덮으면 지울 사슬이 없어 다음 타이틀 요청(18 NB-761 의 `exclusive`)이나 `/title clear` 가 올 때까지 남는다. 부제 없이 보낸 타이틀이면 앞의 둘만 덮어도 남는다.
+- 첫 실측(measurements.md 의 jui70-hudtitle)에서 타이틀이 사라진 것은 이 규칙과 어긋나지 않는다. 키트 도구 `kit.mjs` 가 `extraFiles` 의 `ui/hud_screen.json` 을 쓴 다음 키트를 끼우는 `ui/hud_screen.json` 으로 같은 파일을 덮어써서, 게임에 들어간 팩에는 alpha 덮기가 없었다(배포된 팩 파일로 확인). 바닐라와 같은 조건이었다.
+- +0xec7 은 타이틀 요청 때 1, `hud_title_text_complete` 때 0 이 되고, 1 이면 새로 온 부제를 떠 있는 타이틀에 붙인다(`anim_subtitle_text_alpha_in_play_event`). +0xec8 은 `hud_actionbar_text_complete` 때 0 이 되는 것만 읽었다.
 
 ## NB-916 슬라이더 assert 문구는 1.26.70.3 에 없다
 - 함수: 0x145e45510 (`slider_steps` 를 참조하는 컨트롤 생성, 0x145e4be05)
@@ -228,7 +231,7 @@ export const cases = [
 
 - c-static-slider, 코드(NB-916): 화면이 열리고 초록이 보이며 content log 에 `Assertion failed` 줄이 없다.
 
-HUD 타이틀 사슬(NB-914). HUD 를 바꾸므로 이 키트만 따로 돌리고, 월드 안에서 명령으로 타이틀을 보낸다.
+HUD 타이틀 사슬(NB-914). HUD 를 바꾸므로 이 키트만 따로 돌리고, 월드 안에서 명령으로 타이틀을 보낸다. 지금의 `kit.mjs` 는 키트를 끼우는 `ui/hud_screen.json` 을 `extraFiles` 다음에 써서 아래 덮기를 지운다. 돌리기 전에 `kit.mjs` 가 `extraFiles['ui/hud_screen.json']` 에 `root_panel` 의 `modifications` 를 합쳐 쓰게 고치고, 배포된 팩의 `ui/hud_screen.json` 에 `hud_title_text` 키가 있는지 본다.
 
 ```js
 import { box, root } from './lib/jui70.mjs';
@@ -246,4 +249,4 @@ export const cases = [
 ];
 ```
 
-- c-hud-title-two, 코드(NB-914, 14 NB-606): `/title @s title A` 만 보내면 페이드 시간이 지나도 A 가 남는다. `/title @s subtitle B` 다음에 `/title @s title C` 를 보내면 `subtitle_background` 가 `anim_title_background_alpha_in` 사슬을 써서 C 가 끝날 때 사라진다. 두 번째 경우에 남으면 1.26.70.3 바닐라 `hud_screen.json` 이 1.26.50.4 와 다른 것이다.
+- c-hud-title-two, 코드(NB-914, 14 NB-606): `/title @s title A` 만 보내면 페이드 시간이 지나도 A 가 남는다. `/title @s subtitle B` 다음에 `/title @s title C` 를 보내면 `subtitle_background` 가 `anim_title_background_alpha_in` 사슬을 써서 C 가 끝날 때 사라진다. 첫 경우 뒤에 `/title @s clear` 를 보내면 A 가 곧 사라진다(타이틀 패킷 clear). 첫 실측은 덮기가 팩에 들어가지 않아 판정에 쓰지 않는다.

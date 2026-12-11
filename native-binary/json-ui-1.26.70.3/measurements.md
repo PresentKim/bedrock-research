@@ -102,8 +102,10 @@ Unknown properties found in def[fade_activated] from namespace[jui70_animdef]
 
 | 경우 | 코드 예상 (NB-914) | 0.5 초 | 5.5 초 | 판정 |
 | --- | --- | --- | --- | --- |
-| `title AAAA` 만 | 페이드가 지나도 남음 | 배경과 함께 보임 | 사라짐. `hud_title_text_area` 에 자식이 없다 | 다름 |
-| `subtitle BBBB` 다음 `title CCCC` | 끝나면 사라짐 | 둘 다 보임 | 사라짐 | 맞음 |
+| `title AAAA` 만 | 페이드가 지나도 남음 | 배경과 함께 보임 | 남음 | 맞음 (NB-914) |
+| 이어서 `subtitle BBBB` 다음 `title CCCC` | 끝나면 사라짐 | `CCCC` 만 보이고 `subtitle` label 폭 0 | 남음 | 다름. 부제가 그려지지 않았다 |
+
+처음 실행은 무효다. kit.mjs 가 extraFiles 의 `ui/hud_screen.json` 을 kit 를 끼우는 같은 이름 파일로 덮어써서 alpha 덮기가 팩에 없었다(바닐라 조건에서 둘 다 사라짐). kit.mjs 를 고쳐 두 내용을 한 파일에 합친 뒤 다시 쟀고, 위 표는 그 결과다. 둘째 경우는 첫 타이틀이 남아 있는 상태에서 이어 보낸 것이다.
 
 ## 빈 곳 규칙 확인 jui70-k2 (2026-12-12)
 
