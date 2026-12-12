@@ -6,7 +6,7 @@ The meaning of the level marks (`measured`, `vanilla`, `working pack`, `code (so
 
 ## Evidence environment
 
-The "Evidence environment" cell of the chapter tables is the platform and version written in the rule's measurement or binary evidence. Only what the rule text and sources state is carried over; where a source abbreviation fixes the environment (`TP` and `DF` are Windows 1.26.52, `NB` is Android 1.26.52.3, `EML`, `E2048`, `HXC` and `IUC` are mobile 1.26.63), that environment is used. A rule with measurement or binary evidence but no stated environment shows `unknown`, and a rule without such evidence shows `-`. Versions are written in the form starting with `1.`, such as `1.26.65.1`. The game's `26.65` is the same as `1.26.65` ([Version scheme](../basics/versions.mdx)).
+The "Evidence environment" cell of the chapter tables is the platform and version written in the rule's measurement or binary evidence. Only what the rule text and sources state is carried over; where a source abbreviation fixes the environment (`TP` and `DF` are Windows 1.26.52, `NB` without a number is Android 1.26.52.3, `EML`, `E2048`, `HXC` and `IUC` are mobile 1.26.63), that environment is used. A rule with measurement or binary evidence but no stated environment shows `unknown`, and a rule without such evidence shows `-`. Versions are written in the form starting with `1.`, such as `1.26.65.1`. The game's `26.65` is the same as `1.26.65` ([Version scheme](../basics/versions.mdx)).
 
 ## ID prefixes
 
