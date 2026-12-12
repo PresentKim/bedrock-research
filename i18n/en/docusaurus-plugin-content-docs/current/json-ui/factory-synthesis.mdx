@@ -67,7 +67,7 @@ Below is a summary that gathers the information about factories (`factory`) in o
 
 - Vanilla also uses variables and expressions in `name`: `"name": "$factory_name"` (`store_common.json`), `"($grid_collection_prefix + '_row_factory')"`. It means the factory name can be turned into a template variable (VN).
 - Putting a variable in a `control_ids` value is uncertain. `"test@hud.$content"` gave `UI control reference not found: '$content'`, and the expression `"('test@hud.' + $content)"` was only proposed and not confirmed (community, open question).
-- There is a report that using `control_ids` where only a `control_name` factory is accepted gave `Unknown property [control_ids]`. The cause was not confirmed (community).
+- There is a report that using `control_ids` where only a `control_name` factory is accepted gave `Unknown property [control_ids]` (community). With `control_name` present the engine does not read `control_ids`, so having both leaves this warning [COL-28].
 
 ### What drives a factory
 
@@ -152,7 +152,7 @@ If you declare an engine factory of the same name at another location, a second 
 | --- | --- | --- | --- |
 | `ignored` | Once at creation | `$variable` only | Not created |
 | Factory `#collection_length` | Runtime, binding | `#binding` expression | Not created if 0 |
-| `visible` | Every frame | `#binding` expression | Creation and layout cost stay |
+| `visible` | Runtime, binding (every update with the `always` condition) | `#binding` expression | Creation and layout cost stay |
 
 ([COL-12])
 
@@ -180,7 +180,7 @@ It could not be settled what the story that "something new appeared in factories
 - The functions that use the three strings are all inside `store/servicecomponent/DescriptionComponent.cpp`, that is, the **description component of the store and marketplace detail screen.**
 - The tag and language functions read `tags_factory_first_hidden_child_index` (or `languages_…`) from the control's property bag as an integer, and if absent use the number of tags of that product. They give an array repeating `"tag"` that many times (`["tag", "tag", …]`) as the length binding value. This matches the `tags_factory` and `languages_factory` controls of vanilla `pdp_screen.json` and the `tag` and `language` kinds of `control_ids`.
 - The generic function reads a key made by appending `_first_hidden_child_index` after `"tag_row"` or `"language_row"` and pushes the items from that number onward to the next row. It is used to show tags folded into several rows.
-- In summary it is a store-internal value that decides "from which tag to hide when the description is folded". **It is not a feature to use in server form, HUD or chat factories.** Who writes this value into the bag was not found (0 uses in vanilla JSON).
+- In summary it is a store-internal value that decides "from which tag to hide when the description is folded". A `stack_panel` with `use_priority` writes this value to its own bag under its own name when it overflows. If the stack's name starts with `#`, a view binding on another screen can read it too [COL-46].
 - As a bonus, it was confirmed in the binary that the engine directly gives a factory's length binding an **array of kind names** (factories driven by `#collection_length`, [COL-27]).
 
 The same analysis also confirmed details of the factory resolution function (NB-13, [COL-45]): `type: factory` can also be resolved on the `factory` object side, and there is one factory per control. `control_name` builds the prototype right at resolution with the declaring scope, and `control_ids` stores only the kind and definition string. The `max_children_size` default is 0.
@@ -204,17 +204,14 @@ The same analysis also confirmed details of the factory resolution function (NB-
 | `JSON UI parse failure: factory_variables should all be strings of json variables created higher up the tree.` | A `factory_variables` item is not a string | NB-04 |
 | `Expected variable not found in ancestor tree: '%s'` | A created control read a variable that was not passed to it | NB chapter 4, [COL-41] |
 | `UI control reference not found: '%s'` | The definition of `control_ids` or `control_name` was not found (including the case of putting a variable in the name as is) | NB chapter 4, community |
-| `Unknown property [control_ids]` | `control_ids` was used where only `control_name` is accepted (cause unconfirmed) | Community |
+| `Unknown property [control_ids]` | `control_ids` was used where only `control_name` is accepted. With `control_name` also present, `control_ids` is not read and this warning is left | Community, [COL-28] |
 | `Unknown property [collection_name]` | `collection_name` was used on `panel` or `image` | [COL-01] |
 
 ### What is still unknown
 
-- Who writes the `_first_hidden_child_index` value into the property bag (`_first_hidden_child_index` analysis result). It is store-screen-only so the priority is low.
 - Whether data arrives if you place a factory with an engine factory name that vanilla lacks (factories the engine fills by name).
 - Whether expressions or variables can be used in `control_ids` values (keys the engine reads).
-- The game behavior of `insert_location: "front"` (0 uses in vanilla, only confirmed in the engine).
-- Whether exceeding `max_children_size` erases the oldest first or discards the new. The report on the chat limit of 50 says the front ones are pushed out (community).
-- The cause of inner factories being empty inside a server form layout [COL-40].
+- The cause in the one setup where an inner factory inside a server form layout was empty even with `always` [COL-40]. Bindings with the default condition being empty on the first open is solved by `always`, and the reason was inferred from the code [COL-47][COL-48].
 
 
 ## StarLibV2's key gates and 2D layout (SLB)
@@ -267,25 +264,17 @@ The change in commit `6bf7875` of 1.0.3.3 only renamed the second `padding` and 
 
 A button factory uses `{ "binding_name": "#form_button_length", "binding_name_override": "#collection_length" }` (binding type omitted = global), and a grid puts the same value into `#maximum_grid_items`. Vanilla 1.26.50 `server_form.json` does not use this binding and builds lists only with `collection_name` and factories. The EasyUIBuilder example and the community schema (Bugrock JSON UI Schemas) also list the same name. It is a global value the engine gives for "the number of action form buttons". On Windows 1.26.65.1, an action form with 35 buttons, 4 `label`, 3 `divider` and 2 `header` rows gave 44. It counts every row, not only buttons ([measurement record](../design/json-ui-claims.mdx)).
 
+#### Rules drawn from the methods above
 
-<details>
-<summary>Proposed rules</summary>
-
-The rules below lack evidence or are not adopted yet. Check the evidence before using them.
-
-- **[PAT-13]** (proposal) **A 2D layout made with keys.** For each vertical factory item, (1) turn on the left and right spacers of a horizontal stack with keys in the button string to push the button sideways, and (2) put the picture inside a zero-height panel and let a sizer that can be turned off by a key decide the item height, and the item after one carrying a "no height" key is placed on the same row. The server sends only an ordinary button list and the `selection` numbers do not change. Give horizontal spacers together so that the press areas of overlapping items do not overlap. `{working pack, inferred}` ([Source](../reference/source-abbreviations.mdx): SLB chapter 4, GrimUI key document)
-- **[FILE-39]** (proposal) Name siblings in the same `controls` array differently (the name before `@`). There are reports that from a version around April 2025 duplicate names cause JSON UI errors (StarLibV2 1.0.3.3), and none of the 5,084 `controls` arrays of vanilla 1.26.50 has a duplicate. Split a common name like `padding` into `padding_top` and `padding_bottom`. On Windows 1.26.65.1 the reported error does not occur. Two `dup` siblings in one `controls` array and two `re9dup@re9.tl` in the HUD were all created and shown side by side, and the Content Log had no line about that name ([claim measurements](../design/json-ui-claims.mdx)). The code agrees: building controls walks the `controls` array in order and only appends each child to the parent's child list without comparing names, and the executable has no message reporting a duplicate JSON UI control name. A name lookup picks only the first sibling. So the second sibling of a duplicate name becomes an ordinary control the button does not handle. With two siblings named `default_control` (`CD_A`, `CD_B` in that order) on a button in the HUD and on the chat screen, both are shown with no input; when the mouse is over the chat screen button, only `CD_A`, first in the array, is hidden and the hover control `re9ch` is shown, while `CD_B` stays shown regardless of the button state. When the mouse leaves, `CD_A` is shown again. `{working pack, vanilla, measured, code (binary)}` ([Source](../reference/source-abbreviations.mdx): SLB, bedrock-samples, 2026-11-18, 2026-11-24, 2026-11-25 Windows 1.26.65.1, 2026-11-24 decompilation)
-- **[COL-31]** (proposal) The action form row count is read through the global binding `#form_button_length`. Put it into the factory's `#collection_length` or the grid's `#maximum_grid_items` with `binding_name_override`. The vanilla 1.26.50 UI does not use this name. On Windows 1.26.65.1, a form with 35 buttons, 4 `label`, 3 `divider` and 2 `header` rows gave 44, so label, divider and header rows are counted too ([measurement record](../design/json-ui-claims.mdx)). `{working pack, measured}` ([Source](../reference/source-abbreviations.mdx): SLB chapter 8, EUB example)
+- **[PAT-13]** **A 2D layout made with keys.** For each vertical factory item, (1) turn on the left and right spacers of a horizontal stack with keys in the button string to push the button sideways, and (2) put the picture inside a zero-height panel and let a sizer that can be turned off by a key decide the item height, and the item after one carrying a "no height" key is placed on the same row. The server sends only an ordinary button list and the `selection` numbers do not change (in the code, the response number is picked by the cell's `#collection_index`). Give horizontal spacers together so that the press areas of overlapping items do not overlap. In the code, a hidden sizer has size 0 and takes no space, so the next item starts at the same y; when areas overlap, hover goes to only one control because of `consume_hover_events` (default true), and a `pressed` position mapping fires only on the control that has hover. So with overlapping areas only one of them is pressed. Only the layout was measured in game, not the presses or `selection`. `{working pack, code (binary), measured}` ([Source](../reference/source-abbreviations.mdx): SLB chapter 4, GrimUI key document, NB-333, NB-504, NB-507, NB-806, NB-809, NB-843 (Windows 1.26.70.3), measured: jui70-kd-1 (Windows 1.26.70.3, 2026-12-12, layout only))
+- **[FILE-39]** Name siblings in the same `controls` array differently (the name before `@`). There are reports that from a version around April 2025 duplicate names cause JSON UI errors (StarLibV2 1.0.3.3), and none of the 5,084 `controls` arrays of vanilla 1.26.50 has a duplicate. Split a common name like `padding` into `padding_top` and `padding_bottom`. On Windows 1.26.65.1 the reported error does not occur. Two `dup` siblings in one `controls` array and two `re9dup@re9.tl` in the HUD were all created and shown side by side, and the Content Log had no line about that name ([claim measurements](../design/json-ui-claims.mdx)). The code agrees: building controls walks the `controls` array in order and only appends each child to the parent's child list without comparing names, and no content log message reports a duplicate. The only duplicate check runs while processing a pack copy of a vanilla path: after all `modifications` operations of the copy are applied, overlapping child names record pack error 1 (`uiPackError.invalidChildNames`; the vanilla English text is `Child controls must have unique names` followed by a warning that such files will fail to load in the future) as a warning. This warning does not discard the copy, does not reach the content log, and both siblings are still created. A name lookup picks only the first sibling. So the second sibling of a duplicate name becomes an ordinary control the button does not handle. With two siblings named `default_control` (`CD_A`, `CD_B` in that order) on a button in the HUD and on the chat screen, both are shown with no input; when the mouse is over the chat screen button, only `CD_A`, first in the array, is hidden and the hover control `re9ch` is shown, while `CD_B` stays shown regardless of the button state. When the mouse leaves, `CD_A` is shown again. `{working pack, vanilla, measured, code (binary)}` ([Source](../reference/source-abbreviations.mdx): SLB, bedrock-samples, 2026-11-18, 2026-11-24, 2026-11-25 Windows 1.26.65.1, 2026-11-24 decompilation, NB-407, NB-693, NB-888 (Windows 1.26.70.3))
+- **[COL-31]** The action form row count is read through the global binding `#form_button_length`. Put it into the factory's `#collection_length` or the grid's `#maximum_grid_items` with `binding_name_override`. The vanilla 1.26.50 UI does not use this name. On Windows 1.26.65.1, a form with 35 buttons, 4 `label`, 3 `divider` and 2 `header` rows gave 44, so label, divider and header rows are counted too ([measurement record](../design/json-ui-claims.mdx)). In the code, the client puts every element of the received form into an internal `buttons` array whatever its type, and `#form_button_length` counts the entries of that array each time it is read. `{working pack, measured, code (binary)}` ([Source](../reference/source-abbreviations.mdx): SLB chapter 8, EUB example, NB-777, NB-944 (Windows 1.26.70.3))
 
 **List of items needing measurement**
 
 
-1. If two siblings with the same name are put in the same `controls` array, what is left in the Content Log in 1.26.50 and whether both are created (FILE-39).
-2. ~~Whether binding `#form_button_length` to a label gives the action form button count (and whether label, header and divider rows are included, COL-19).~~ (COL-31) Measured (Windows 1.26.65.1): label, header and divider rows are counted too (35 buttons + 9 rows = 44)
-3. Whether `#item_name`, read by another control with `source_control_name` while typing in a `common.text_edit_box`, updates per character and is emptied when the form is reopened (INP-25). Not measured on Windows 1.26.65.1: the measurement tool's keyboard input did not reach a `common.text_edit_box` inside an ActionForm window, and the cause was not separated
-4. Whether a button that overflows a zero-height panel can be pressed (the input hit test of the overflowing area, PAT-13).
-
-</details>
+1. Whether another control reads the text typed in a `common.text_edit_box` inside an ActionForm window, and whether it is emptied when the form is reopened (INP-25). On the inventory screen it was read through the label's `#item_name` (Windows 1.26.70.3), and by the code the engine writes that key each time the text changes (NB-922). It could not be measured in an ActionForm because the measurement tool's keyboard input did not reach the box
+2. Whether a button that overflows a zero-height panel can be pressed (PAT-13). The clipping test in the code looks only at the nearest `clips_children` ancestor (NB-614, NB-806), so without such an ancestor it is expected to be pressable; this was not measured in game
 
 ## How evidence is marked and source abbreviations
 

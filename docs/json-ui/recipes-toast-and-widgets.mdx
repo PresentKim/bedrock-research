@@ -1,6 +1,6 @@
 ---
 title: "패턴 레시피 (2): 탭, 토스트, 진행 막대, 아이콘, 호버"
-description: "라디오 토글 탭, HUD 타이틀 토스트, 채팅 토스트 쌓기, 진행 막대, 아이콘, 호버 내용 추가 등 조합 예제 6개와 제안 규칙."
+description: "라디오 토글 탭, HUD 타이틀 토스트, 채팅 토스트 쌓기, 진행 막대, 아이콘, 호버 내용 추가 등 조합 예제 6개와 상자형 서버 폼 규칙."
 sidebar_position: 11.5
 sources:
   - repo-guide
@@ -17,7 +17,7 @@ sources:
 
 ## 레시피 7. 스크립트 없는 탭 (라디오 토글)
 
-- **[PAT-07]** 라디오 토글 그룹의 각 토글 `checked` 상태 컨트롤 안에 탭 내용을 넣고, 8개 상태와 토글 매핑을 모두 준다. `{실측}` ([출처](../reference/source-abbreviations.mdx): BC-S4, BC 5장, BC-samples tabbed.document.json)
+- **[PAT-07]** 라디오 토글 그룹의 각 토글 `checked` 상태 컨트롤 안에 탭 내용을 넣고, 8개 상태와 토글 매핑을 모두 준다. 토글은 현재 상태에 맞는 상태 컨트롤 하나만 보이게 하므로 꺼진 탭의 내용은 숨는다. 같은 `toggle_name`의 다른 인덱스 토글은 하나가 켜질 때 꺼진다. `{실측, 코드(바이너리)}` ([출처](../reference/source-abbreviations.mdx): BC-S4, BC 5장, BC-samples tabbed.document.json, NB-814, NB-815, NB-816, NB-818 (Windows 1.26.70.3))
 
 근거: INP-10~13
 
@@ -94,7 +94,7 @@ sources:
 
 ## 레시피 8. HUD 타이틀로 토스트 띄우기
 
-- **[PAT-08]** HUD 내 레이어에 `hud_title_text_factory`를 하나 더 두어 토스트를 만들고, 바닐라 타이틀은 내 접두사일 때 숨긴다. 타이틀을 보낼 때마다 컨트롤이 새로 생겨 애니메이션이 처음부터 재생된다. `{작동팩}` ([출처](../reference/source-abbreviations.mdx): BA 6장, AP 4.1, AP-samples hud_screen.json)
+- **[PAT-08]** HUD 내 레이어에 `hud_title_text_factory`를 하나 더 두어 토스트를 만들고, 바닐라 타이틀은 내 접두사일 때 숨긴다. 타이틀을 보낼 때마다 컨트롤이 새로 생겨 애니메이션이 처음부터 재생된다. 엔진은 요청을 이름이 같은 팩토리마다 보내므로 두 팩토리가 모두 만든다. `{작동팩, 코드(바이너리), 실측}` ([출처](../reference/source-abbreviations.mdx): BA 6장, AP 4.1, AP-samples hud_screen.json, NB-762, NB-850 (Windows 1.26.70.3), 실측: jui70-kd-2 (Windows 1.26.70.3, 2026-12-12))
 
 근거: COL-14, HOST-26~28, ANI-12, MOD-04
 
@@ -161,7 +161,7 @@ system.runTimeout(() => { for (const p of world.getPlayers()) toast(p, "welcome"
 
 ## 레시피 9. 채팅으로 여러 토스트 쌓기
 
-- **[PAT-09]** 내 레이어에 `chat_item_factory`를 하나 더 두고(최대 개수 지정), 내 접두사 메시지만 보이게 한다. 원래 채팅에서는 `chat_screen.json`의 `messages_text`와 HUD `chat_grid_item` 두 곳에서 숨긴다. 사라질 때 `size` 애니메이션으로 높이를 0으로 줄이면 스택이 당겨진다. `{작동팩}` ([출처](../reference/source-abbreviations.mdx): AP 4.5, AP-samples hud_screen.json·chat_screen.json)
+- **[PAT-09]** 내 레이어에 `chat_item_factory`를 하나 더 두고(최대 개수 지정), 내 접두사 메시지만 보이게 한다. 원래 채팅에서는 `chat_screen.json`의 `messages_text`와 HUD `chat_grid_item` 두 곳에서 숨긴다. 사라질 때 `size` 애니메이션으로 높이를 0으로 줄이면 스택이 당겨진다. 코드로는 채팅 요청이 같은 이름의 팩토리마다 가고, `max_children_size`는 컨테이너의 전체 자식 수(숨은 자식 포함)가 한도를 넘는 동안 오래된 자식을 지운다. 내 접두사가 아니어서 숨긴 줄도 개수에 들어간다. `size` 애니메이션은 크기 식을 대체하고 다시 계산하게 하므로 스택이 따라온다. 다만 Windows 1.26.70.3에서는 `chat_text_grid` 컬렉션에서 `#chat_text`를 받는 내 항목에 글이 들어오지 않았다(빈 줄 3개가 보였다). 이 판의 코드에는 `#chat_text`와 `chat_text_grid`가 문자열로도 FNV-1a 해시로도 없고, 채팅 요청은 줄 글을 요청 JSON의 `#text` 키에 싣는다. 최대 개수 부분은 실측과 맞았다. 팩토리 컨테이너에 `controls`로 미리 둔 숨은 자식도 개수에 들어가 먼저 지워졌다. `{실측, 작동팩, 코드(바이너리)}` ([출처](../reference/source-abbreviations.mdx): AP 4.5, AP-samples hud_screen.json·chat_screen.json, NB-761, NB-762, NB-604, NB-453 (Windows 1.26.70.3), 실측: jui70-kd-2, jui70-ka3-3 (Windows 1.26.70.3, 2026-12-12))
 
 근거: COL-14, COL-16, HOST-29, MOD-07, ANI-13, BND-15
 
@@ -221,7 +221,7 @@ world.sendMessage("myhud:c:업적 달성");     // 채팅에 보내면 토스트
 
 ## 레시피 10. 진행 막대
 
-- **[PAT-10]** 막대 이미지에 `clip_direction`을 주고 `#clip_ratio`(잘라낼 비율, 0~1)를 바인딩한다. 소수가 필요하므로 정수 값은 `(#v * .01)`처럼 점으로 시작하는 실수 리터럴을 곱해 0~1로 만든다(EXP-18). `(#v / 100)`은 정수다. `{바닐라, 실측}` ([출처](../reference/source-abbreviations.mdx): VN, BC-facts, BC-S14, BA 3.2)
+- **[PAT-10]** 막대 이미지에 `clip_direction`을 주고 `#clip_ratio`(잘라낼 비율, 0~1)를 바인딩한다. 소수가 필요하므로 정수 값은 `(#v * .01)`처럼 점으로 시작하는 실수 리터럴을 곱해 0~1로 만든다(EXP-18). `(#v / 100)`은 두 정수의 나눗셈이라 0쪽으로 잘린 정수다. `{바닐라, 실측, 코드(바이너리)}` ([출처](../reference/source-abbreviations.mdx): VN, BC-facts, BC-S14, BA 3.2, NB-571, NB-736 (Windows 1.26.70.3))
 
 ```jsonc
 "bar_fill": { "type": "image", "texture": "textures/myui/bar_fill", "size": [ 100, 5 ],
@@ -262,7 +262,7 @@ world.sendMessage("myhud:c:업적 달성");     // 채팅에 보내면 토스트
 
 ## 레시피 11. 아이콘: 텍스처 경로 또는 아이템
 
-- **[PAT-11]** 변수 하나로 텍스처 경로와 숫자 아이템 ID를 함께 받고, `$v > 'a'`/`$v > 0`으로 이미지와 아이템 렌더러 중 하나만 생성한다. 런타임 문자열이면 앞 9바이트가 `textures/`인지로 고른다. `{작동팩}` ([출처](../reference/source-abbreviations.mdx): AP 4.5·4.7)
+- **[PAT-11]** 변수 하나로 텍스처 경로와 숫자 아이템 ID를 함께 받고, `$v > 'a'` 하나로 이미지와 아이템 렌더러 중 하나만 생성한다. 이미지는 `ignored: "(not ($v > 'a'))"`, 아이템 렌더러는 `ignored: "($v > 'a')"`로 둔다. `$v > 0`은 쓰지 않는다: 한쪽만 문자열인 `>`는 크기가 아니라 참거짓을 비교해 비어 있지 않은 문자열도 참이므로, 텍스처 경로에서도 아이템 렌더러가 생긴다. 숫자는 `5 > 'a'`가 거짓이다. 런타임 문자열이면 `(('%.9s' * #v) = 'textures/')`처럼 앞 9바이트가 `textures/`인지로 고른다. `{작동팩, 코드(바이너리), 실측}` ([출처](../reference/source-abbreviations.mdx): AP 4.5·4.7, NB-731, NB-732, NB-735, NB-260 (Windows 1.26.70.3), 실측: jui70-kd-1 (Windows 1.26.70.3, 2026-12-12))
 
 근거: FILE-16, FILE-19, ANI-06
 
@@ -311,7 +311,7 @@ world.sendMessage("myhud:c:업적 달성");     // 채팅에 보내면 토스트
 
 ## 레시피 12. 바닐라 버튼 템플릿에 호버 내용 추가
 
-- **[PAT-12]** 바닐라 버튼 템플릿에 기본값이 꺼진 슬롯을 추가해 필요한 버튼만 호버 툴팁을 갖게 한다. MOD-10 예제를 그대로 쓴다. `{작동팩}` ([출처](../reference/source-abbreviations.mdx): AP 4.8)
+- **[PAT-12]** 바닐라 버튼 템플릿에 기본값이 꺼진 슬롯을 추가해 필요한 버튼만 호버 툴팁을 갖게 한다. MOD-10 예제를 그대로 쓴다. `$이름|default` 값은 모든 범위에서 `$이름`을 못 찾았을 때만 쓰이므로, 그 변수를 넘기지 않은 바닐라 버튼은 꺼진 기본값을 받는다. `{작동팩, 코드(바이너리), 실측}` ([출처](../reference/source-abbreviations.mdx): AP 4.8, NB-230, NB-231, NB-260 (Windows 1.26.70.3), 실측: jui70-kd-1 (Windows 1.26.70.3, 2026-12-12))
 
 근거: MOD-10
 
@@ -352,17 +352,13 @@ world.sendMessage("myhud:c:업적 달성");     // 채팅에 보내면 토스트
 2. 내 버튼이 `$show_hover_content: true`와 `$hover_content: "myui.tooltip"`을 주면 그 버튼의 `focus_border`에서 `hover_slot`이 생성되고 `content@$hover_content`가 `$hover_state or $pressed_state`일 때 보인다.
 3. 변수 이름은 바닐라 버튼 템플릿 버전에 따라 다를 수 있으니 `ui_template_buttons.json`에서 확인한다.
 
-## 제안 규칙
+## 2차원 배치와 목록 검색
 
-<details>
-<summary>제안 규칙</summary>
-
-아래는 근거가 모자라거나 아직 채택하지 않은 제안 규칙이다. 쓰기 전에 근거를 확인한다.
-
-- **[PAT-13]** (제안) **키로 짜는 2차원 배치.** 세로 팩토리 항목마다 (1) 가로 스택의 왼쪽과 오른쪽 spacer를 버튼 문자열 키로 켜서 버튼을 옆으로 밀고, (2) 그림은 높이 0 패널 안에 두고 항목 높이는 키로 끌 수 있는 sizer가 정하게 하면, "높이 없음" 키가 붙은 항목 다음 항목이 같은 줄에 놓인다. 서버는 평범한 버튼 목록만 보내고 `selection` 번호는 바뀌지 않는다. 겹친 항목끼리 눌림 영역이 겹치지 않도록 가로 spacer를 같이 준다. `{작동팩, 추론}` ([출처](../reference/source-abbreviations.mdx): SLB 4장, GrimUI 키 문서)
-- **[PAT-14]** (제안) 상자형 서버 폼 레시피: 제목 플래그(HOST-34)로 크기를 고르고, 크기별 템플릿은 전역 변수 `ignored`로 쓰는 것만 생성한다. 칸은 `grid` + `collection_name: form_buttons`로 만들고, 칸마다 `'%.8s' = 'textures'`로 이미지와 `inventory_item_renderer`를 가른다(PAT-11). 수량과 내구도는 버튼 텍스트의 고정 폭 머리말로 보내고(EXP-11), hover에 툴팁을 둔다(INP-28). 숫자 ID는 `(#v - 0)`으로 넣는다. `{작동팩}` ([출처](../reference/source-abbreviations.mdx): Chest-UI)
-- **[INP-25]** (제안) 입력창의 글자는 바닐라 `common.text_edit_box`의 `property_bag` `"#property_field": "#item_name"`에 따라 그 입력창 컨트롤의 `#item_name`에 들어간다. 다른 컨트롤은 `source_control_name`(입력창 이름 = `$text_box_name`)과 `source_property_name: "#item_name"`으로 읽는다. 액션 폼 버튼을 이 값으로 포함 검사해 숨기면 서버 왕복 없는 검색 필터가 된다. 확인하지 않은 것: 게임에서의 동작. Windows 1.26.65.1 측정에서는 측정 도구의 키 입력이 액션 폼 창 안의 `common.text_edit_box`에 들어가지 않았고, 도구 탓인지 화면 탓인지 나누지 못했다([실측 기록](../design/json-ui-claims.mdx)). `{바닐라, 작동팩, 미검증}` ([출처](../reference/source-abbreviations.mdx): VN ui_common.json:1416 외 11회, SLB 6장)
+- **[PAT-13]** **키로 짜는 2차원 배치.** 세로 팩토리 항목마다 (1) 가로 스택의 왼쪽과 오른쪽 spacer를 버튼 문자열 키로 켜서 버튼을 옆으로 밀고, (2) 그림은 높이 0 패널 안에 두고 항목 높이는 키로 끌 수 있는 sizer가 정하게 하면, "높이 없음" 키가 붙은 항목 다음 항목이 같은 줄에 놓인다. 서버는 평범한 버튼 목록만 보내고 `selection` 번호는 바뀌지 않는다(코드: 응답 번호는 셀의 `#collection_index`로 고른다). 겹친 항목끼리 눌림 영역이 겹치지 않도록 가로 spacer를 같이 준다. 코드로는 숨은 sizer가 크기 0으로 자리를 차지하지 않아 다음 항목이 같은 y에서 시작하고, 영역이 겹치면 hover는 `consume_hover_events`(기본 참)로 컨트롤 하나에만 가고 `pressed` 위치 매핑은 hover를 가진 컨트롤에서만 발동한다. 그래서 영역이 겹치면 한쪽만 눌린다. 게임에서는 배치만 쟀고 눌림과 `selection`은 재지 않았다. `{작동팩, 코드(바이너리), 실측}` ([출처](../reference/source-abbreviations.mdx): SLB 4장, GrimUI 키 문서, NB-333, NB-504, NB-507, NB-806, NB-809, NB-843 (Windows 1.26.70.3), 실측: jui70-kd-1 (Windows 1.26.70.3, 2026-12-12, 배치만))
+- **[INP-25]** 입력창의 글자는 입력창 컨트롤이 아니라 `text_control`로 지정한 라벨 자식의 property bag에 들어간다. 라벨의 `text`가 `#`으로 시작하면 엔진은 입력 글을 그 키에 쓰므로, 바닐라 `common.text_edit_box`에서는 이름이 `$text_edit_text_control`(기본 `display_text`)인 라벨의 `#item_name`이다. `property_bag`의 `"#property_field": "#item_name"`은 placeholder를 보이고 숨기는 구독에만 쓰인다. 다른 컨트롤은 `source_control_name`을 그 라벨 이름으로 두고 `source_property_name: "#item_name"`으로 읽는다. `display_text`는 입력창마다 같은 이름이므로 `$text_edit_text_control`을 고유한 이름으로 바꾸고 그 이름을 쓴다. 액션 폼 버튼을 이 값으로 포함 검사해 숨기면 서버 왕복 없는 검색 필터가 된다. Windows 1.26.65.1 측정에서는 측정 도구의 키 입력이 액션 폼 창 안의 `common.text_edit_box`에 들어가지 않았고, 도구 탓인지 화면 탓인지 나누지 못했다([실측 기록](../design/json-ui-claims.mdx)). Windows 1.26.70.3 인벤토리 화면에서는 입력이 들어갔고, 라벨을 읽은 컨트롤은 `abc`, 입력창을 읽은 컨트롤은 처음 값 그대로였다. `{바닐라, 작동팩, 코드(바이너리), 실측}` ([출처](../reference/source-abbreviations.mdx): VN ui_common.json:1416 외 11회, SLB 6장, NB-922, NB-923, NB-103 (Windows 1.26.70.3), 실측: jui70-kb-4 (Windows 1.26.70.3, 2026-12-12))
 
 INP-25의 목록 검색은 이렇게 짠다: `common.text_edit_box`에 `$text_edit_text_control: "<이름>"`을 주고, 행 셀이 `source_control_name: "<이름>"`, `source_property_name: "#item_name"`으로 입력을 읽어 `((not ((#name - #item_name) = #name)) or (#item_name = ''))`를 `#visible`에 넣는다. 비교 전 이름에서 특수문자를 빼 둔다. 숨긴 행의 공간은 COL-10을 따른다(출처: SP, LG).
 
-</details>
+## 상자형 서버 폼
+
+- **[PAT-14]** 상자형 서버 폼 레시피: 제목 플래그(HOST-34)로 크기를 고르고, 크기별 템플릿은 `$` 변수를 읽는 `ignored`로 쓰는 것만 생성한다. 칸은 `grid` + `collection_name: form_buttons`로 만들고, 칸마다 `'%.8s' = 'textures'`로 이미지와 `inventory_item_renderer`를 가른다(PAT-11). 수량과 내구도는 버튼 텍스트의 고정 폭 머리말로 보내고(EXP-11), hover에 툴팁을 둔다(INP-28). 숫자 ID는 `(#v - 0)`으로 넣는다. 코드로는 `('%.8s' * #v)`가 앞 8바이트를 잘라 문자열 `=`로 비교되고, 문자열에서 0을 빼면 지우는 글자가 없이 결과만 다시 분류되어 `'12'`가 정수 12가 된다. 잘라낸 수량도 정수가 되어 label에 그려지지 않으므로 `('x' + 수량)`처럼 글자를 붙인다(TXT-06). `'05'`는 `x5`로 보인다. 내구도를 자르는 식에 `* .01`을 한 식으로 이으면 막대가 늘 가득 찬다: `((('%.14s' * #t) - ('%.12s' * #t)) * .01)`에서 `))`는 묶음 하나만 닫으므로 곱하기가 뺄셈 안으로 들어가 결과가 글자가 되고, `#clip_ratio`는 글자를 0으로 읽는다(EXP-04, ANI-50). 잘라낸 값을 먼저 다른 속성에 쓰고 다음 바인딩에서 `(#wear * .01)`로 곱한다. 두 바인딩은 같은 컨트롤에 두어도 된다. 한 식으로 쓰려면 상수를 앞에 둔다: `(.01 * (('%.14s' * #t) - ('%.12s' * #t)))`. HUD에 둔 막대에서 머리말 `stack#07dur#40`을 재니 곱하기를 뒤에 이은 식은 가득 찼고, 두 단계와 상수를 앞에 둔 식은 0.4만큼 잘렸다. Windows 1.26.70.3 로컬 월드의 ActionForm(3 x 2칸)에서 제목 플래그, 이미지와 아이템 가르기, 수량, 머리말을 뺀 툴팁이 맞았고, 칸 4와 칸 1을 누르면 `selection`이 4와 1이었으며, 플래그 없는 폼은 바닐라 모양으로 남았다. 재지 않은 것: 한 팩에서 여러 크기를 제목으로 바꾸기, 전역 변수 파일에 둔 `ignored` 값. `{작동팩, 코드(바이너리), 실측}` ([출처](../reference/source-abbreviations.mdx): Chest-UI, NB-241, NB-722, NB-732, NB-734, NB-735, NB-737 (Windows 1.26.70.3), 실측: jui70-kd-1 (식만), jui70-kc6-4, jui70-kc6-5 (Windows 1.26.70.3, 2026-12-12))
