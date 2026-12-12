@@ -100,8 +100,44 @@ const CODE_KINDS = { source: { ko: '코드(소스)', en: 'code (source)' }, bina
 const BINARY_EVIDENCE = /\bNB\b|NB-\d|역컴파일|바이너리|디컴파일/;
 const RECONSTRUCTION = /\bCN\b|CN-|Cinnabar|재구성/;
 
+const EXTERNAL_SOURCE = /^(BC|BA|AP|MJ|BW|CN|NE|ML|CU|UP|SP|SLB|ASJ|JEN|JF|UIS|LG|WZ|DI|OUC)(?!\w)|^(ms-learn|NetEase|upgrader|EasyUIBuilder|EUB|jsonui-lsp|GrimUI|Chest-UI|JsonForge|w1zardz|Cinnabar|AsaJS|JsonEncryptor|커뮤니티|community)/;
+const OWN_MEASUREMENT = /실측|measure|jui70|^(TP|DF|FFR|EML|E2048|HXC|IUC|CPR|UKP|UII|SG|HSB|MPP)(?!\w)|^20\d\d-\d\d-\d\d(?!.*(역컴파일|decompil))/;
+const OWN_SOURCE = /^(NB|VN|MS|OL|0x\w+|k[a-d]\w*-|ani19-|r\d|20\d\d-|Windows|1\.26|Preview|모바일|mobile|휴대폰|phone|설치본|installed|messages\.json|properties\.json|bedrock-samples|부록B|Appendix B|값 사전|value dictionary|충돌|conflict|[A-Z]+-\d)/;
+const CLIENT_CODE = /NB-[1-9]\d\d/;
+const TEXT_MEASUREMENT = /Windows 1\.26\.[\d.]+[^.]{0,30}(실측|쟀|잰)/;
+
+function splitSources(sources) {
+  const items = [''];
+  let depth = 0;
+  for (const c of sources) {
+    if (c === '(') depth++;
+    if (c === ')') depth--;
+    if (c === ',' && depth === 0) items.push('');
+    else items[items.length - 1] += c;
+  }
+  return items.map((s) => s.trim()).filter(Boolean);
+}
+
+export function isVerified(r) {
+  const items = splitSources(r.ko.sources ?? '');
+  return r.level.includes('measured') && items.some((s) => CLIENT_CODE.test(s))
+    && (items.some((s) => !EXTERNAL_SOURCE.test(s) && OWN_MEASUREMENT.test(s)) || TEXT_MEASUREMENT.test(r.ko.text));
+}
+
+export function shownSources(r, lang) {
+  const sources = r[lang].sources ?? '';
+  if (!isVerified(r)) return sources;
+  let external = false;
+  return splitSources(sources).filter((s) => {
+    if (EXTERNAL_SOURCE.test(s)) external = true;
+    else if (OWN_SOURCE.test(s) || OWN_MEASUREMENT.test(s)) external = false;
+    return !external;
+  }).join(', ');
+}
+
 export function codeKinds(r) {
   if (!r.level.includes('code')) return [];
+  if (isVerified(r)) return ['binary'];
   const evidence = `${r.ko.text} ${r.ko.sources}`;
   const binary = BINARY_EVIDENCE.test(evidence);
   const source = !binary || RECONSTRUCTION.test(evidence);
@@ -144,11 +180,12 @@ const numOf = (id) => Number(id.split('-')[1]);
 export function renderBullet(r, lang, depth = 1) {
   const t = TEXT[lang];
   const mark = r.status === 'proposed' ? `${t.proposedMark} ` : '';
-  const src = r[lang].sources ? rebase(` ([${t.sourceLabel}](../reference/source-abbreviations.mdx): ${r[lang].sources})`, depth) : '';
+  const sources = shownSources(r, lang);
+  const src = sources ? rebase(` ([${t.sourceLabel}](../reference/source-abbreviations.mdx): ${sources})`, depth) : '';
   return `- **[${r.id}]** ${mark}${rebase(r[lang].text, depth)} \`{${levelText(r, lang)}}\`${src}`;
 }
 
-const row = (r, lang) => `| ${r.id} | ${cell(rebase(r[lang].text, 2))} | ${levelText(r, lang)} | ${environmentText(r, lang)} | ${cell(rebase(r[lang].sources ?? '', 2))} |`;
+const row = (r, lang) => `| ${r.id} | ${cell(rebase(r[lang].text, 2))} | ${levelText(r, lang)} | ${environmentText(r, lang)} | ${cell(rebase(shownSources(r, lang), 2))} |`;
 
 function frontmatter(title, description, position) {
   return ['---', `title: ${JSON.stringify(title)}`, `description: ${JSON.stringify(description)}`, `sidebar_position: ${position}`, 'sources:', '  - repo-guide', '  - private-research', '---', ''].join('\n');
