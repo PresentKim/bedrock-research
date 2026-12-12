@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { renderBullet, renderChapterPage, syncBullets, validateRuleData, gaps, rebase, codeKinds, environments } from './gen-rules.mjs';
+import { renderBullet, renderChapterPage, syncBullets, validateRuleData, gaps, rebase, codeKinds, environments, shownSources } from './gen-rules.mjs';
 
 const rule = (over = {}) => ({
   id: 'BND-01',
@@ -47,6 +47,19 @@ test('splits code evidence into source and binary', () => {
   assert.deepEqual(codeKinds(rule({ ko: { text: 'x', sources: 'NB-02' } })), ['binary']);
   assert.deepEqual(codeKinds(rule({ ko: { text: 'Cinnabar 재구성', sources: '2026-11-24 역컴파일' } })), ['source', 'binary']);
   assert.deepEqual(codeKinds(rule({ level: ['vanilla'] })), []);
+});
+
+test('a rule with client code and an own measurement shows no external source', () => {
+  const sources = 'BC-S8, AP 4.8, hud_screen.json:3, VN server_form.json:9, 20, CN, NB-205 (Windows 1.26.70.3), 실측: jui70-ka-1 (Windows 1.26.70.3, 2026-12-12)';
+  const verified = rule({ level: ['code', 'measured'], ko: { text: 'x', sources } });
+  assert.equal(shownSources(verified, 'ko'), 'VN server_form.json:9, 20, NB-205 (Windows 1.26.70.3), 실측: jui70-ka-1 (Windows 1.26.70.3, 2026-12-12)');
+  assert.deepEqual(codeKinds(verified), ['binary']);
+});
+
+test('a rule measured only by an external source keeps that source', () => {
+  for (const sources of ['BC-S8, NB-205', 'BC-S8, 2026-11-20 Windows 1.26.65.1 역컴파일, NB-205', 'TP, BC-S8, NB-12']) {
+    assert.equal(shownSources(rule({ level: ['code', 'measured'], ko: { text: 'x', sources } }), 'ko'), sources);
+  }
 });
 
 test('collects evidence environments from text and source abbreviations', () => {
