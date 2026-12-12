@@ -76,25 +76,25 @@ Three files (`chest_server_form.json`, `chest_inventory_system.json`, `furnace_s
 
 `#form_button_texture` is a numeric string the script puts in (diamond `'20054016'` = 306 x 65536, `'20086784'` if enchanted).
 
-### 2.2 What this expression actually does `{code}` `{inferred}`
+### 2.2 What this expression actually does `{code (binary)}`
 
-These are the results from running the Cinnabar evaluator (code evidence reconstructed from the 26.30 native client, not game measurement. It was run only for noncommercial research purposes under the PolyForm Noncommercial license).
+These results are computed with the expression rules of the Windows 1.26.70.3 client code (`NB-720` to `NB-741`). The expressions were not measured one by one in the game.
 
 | Expression | Result | How to read it |
 | --- | --- | --- |
-| `((#t - (#t % 65536)) / 65536)` | `Int(20054016)` | The whole original value, not the ID (306). The outer `/ 65536` was not applied |
+| `((#t - (#t % 65536)) / 65536)` | `Int(20054016)` | The whole original value, not the ID (306). `))` closes only one group, so `/ 65536` attaches to the `%` group that became null (NB-722) |
 | The same expression on the enchanted value | `Int(20086784)` | The enchant bit (32768) also stays as it is |
 | `(#t % 65536)` | `Json(Null)` | `%` is not an operator (EXP-02) |
 | `(#t - (#t % 65536))` | `Int(20054016)` | string - null: the original value is reinterpreted as a number |
-| `((#t - (#t % 65536)) / 2)` | `Int(20054016)` | The outer operation disappears regardless of the divisor |
+| `((#t - (#t % 65536)) / 2)` | `Int(20054016)` | Whatever the divisor, the null divided by it is 0 and that 0 is subtracted |
 | `(((#t - (#t % 65536)) / 65536) + 1)` | `Int(20054017)` | `+ 1` is applied, only `/ 65536` is missing |
 | `((#t - #missing) / 65536)` | `Int(306)` | Comparison: subtracting a missing property (null) leaves the division normal |
 | `((#t - 0) / 65536)` | `Int(306)` | Comparison |
 | `(#fbt_num * 1)` | `Text("")` | The expression Chest-UI used before 2026-01. string `*` number is an empty string (EXP-31) |
 | `(#fbt_num - 0)` | `Int(20054016)` | Recommended conversion |
-| `(#fbt_num / 65536)` | `Int(1)` | string `/` number is 1 (EXP-32) |
+| `(#fbt_num / 65536)` | freeze | string `/` number freezes the client (EXP-49, NB-736) |
 
-Conclusion: when the `%` group becomes null, the operation right outside it is dropped too, so the whole expression becomes `ID x 65536 (+ 32768)` as it is. This matches the vanilla `#item_id_aux` convention (ID x 65536 + data), so the pack works. In other words, it is not evidence that "`%` works"; it is a numeric conversion that happens to equal `(T - 0)` (EXP-38). Because the reason is accidental and a development build may hit an `Invalid expression` assert, use the proper expression that gives the same result, `(#form_button_texture - 0)` (EXP-16).
+Conclusion: the `%` group becomes null and `/ 65536` attaches to that null, so the whole expression becomes `ID x 65536 (+ 32768)` as it is. This matches the vanilla `#item_id_aux` convention (ID x 65536 + data), so the pack works. In other words, it is not evidence that "`%` works"; it is a numeric conversion that happens to equal `(T - 0)` (EXP-38). Because the reason is accidental and a development build may hit an `Invalid expression` assert, use the proper expression that gives the same result, `(#form_button_texture - 0)` (EXP-16).
 
 ### 2.3 When the `* 1` expression broke
 

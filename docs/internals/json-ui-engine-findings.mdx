@@ -91,7 +91,7 @@ JSON UI 엔진은 리소스팩의 `ui/*.json`을 읽어 화면을 만든다. 공
 - **일반형 처리**: 접두어에 `_first_hidden_child_index`를 붙여 키를 만들고 주머니에서 정수로 읽는다. 쓰는 곳은 둘이고 접두어는 `"tag_row"`, `"language_row"`다. 그 번호부터 뒤의 항목을 떼어 다음 줄로 옮긴다. 태그·언어를 여러 줄로 접어 보이는 데 쓰는 것으로 보인다.
 - **뜻**: "설명을 접었을 때 몇 번째 태그부터 숨기거나 다음 줄로 넘길지"를 정하는 **상점 화면 내부 값**이다. 일반 JSON UI 팩토리 기능이 아니며, 서버 폼·HUD·채팅 팩토리와는 관계없다.
 - **누가 이 값을 쓰는지는 찾지 못했다.** 바닐라 UI JSON은 한 번도 쓰지 않는다. 엔진의 레이아웃이 넘친 자식 번호를 기록하는 것으로 보이지만 확인하지 않았다.
-- **덤**: 엔진이 팩토리의 길이 바인딩에 **종류 이름 배열**을 직접 준다는 실제 예다. `#collection_length`가 종류 이름 배열을 받는다는 COL-27(`CN`)을 바이너리로 뒷받침한다.
+- **덤**: 엔진이 팩토리의 길이 바인딩에 **종류 이름 배열**을 직접 준다는 실제 예다. `#collection_length`가 종류 이름 배열을 받는다는 COL-27을 뒷받침한다(NB-763).
 
 
 ## 3. 바인딩과 변수
@@ -111,7 +111,7 @@ JSON UI 엔진은 리소스팩의 `ui/*.json`을 읽어 화면을 만든다. 공
 - view형의 찾는 범위는 `source_control_name`이 **비어 있으면 자기 자신**(컨트롤 이름으로 자기를 가리킨다), 있으면 기본 범위·형제 범위(`resolve_sibling_scope`)·조상 범위(`resolve_ancestor_scope`) 셋 중 하나다. 둘 다 참이면 `resolve_ancestor_scope and resolve_sibling_scope cannot both be set!`를 남기고 **형제 범위**로 동작한다.
 - `binding_condition`은 문자열이어야 하고(아니면 `- expected a string.`), 값은 `none`, `once`, `always`, `always_when_visible`, `visible`, `visibility_changed` 여섯 가지다. **생략하거나 모르는 값이면 `none`**이다.
 
-`binding_type` 문자열을 위 네 타입으로 바꾸는 함수와 생략 시 기본값은 읽지 않았다(BND-02, BND-22의 "생략·모르는 값은 `global`"은 CN 근거 그대로다).
+`binding_type`을 생략하거나 모르는 값을 주면 `global`이다(Windows 1.26.70.3, NB-141, BND-02, BND-22).
 
 ### NB-10 `ignored`와 `variables`의 순서
 
@@ -121,7 +121,7 @@ JSON UI 엔진은 리소스팩의 `ui/*.json`을 읽어 화면을 만든다. 공
 - 참이면 그 뒤 처리(`variables` 적용 등)를 하지 않는다.
 - 거짓일 때만 그 컨트롤의 `variables`를 적용한다. `variables`는 객체 하나 또는 객체 배열을 받고, 배열 안의 객체가 아닌 항목은 건너뛴다.
 
-`ignored`가 자기 `variables`보다 먼저 계산되므로, 자기 `variables`(조건부 변수 포함)로 정한 값은 자기 `ignored`에 닿지 않는다. FILE-34(CN)를 뒷받침한다. 정의 안의 `$x|default` 선언이 어느 단계에서 들어가는지는 확인하지 않았다.
+`ignored`가 자기 `variables`보다 먼저 계산되므로, 자기 `variables`(조건부 변수 포함)로 정한 값은 자기 `ignored`에 닿지 않는다. FILE-34를 뒷받침한다. `$x|default`는 모든 범위에서 `$x`를 찾지 못했을 때만 쓰인다(Windows 1.26.70.3, NB-230).
 
 
 ## 4. 입력: `#hyperlink`
@@ -212,9 +212,7 @@ JSON UI는 아니지만 같은 바이너리로 확인했다. 질문은 "장비 �
 ## 10. 남은 것
 
 
-- `grid_rescaling_type`, `propagate_alpha`, `clip_direction`, `Expected variable not found in ancestor tree`, `UI control reference not found`는 쓰는 곳을 찾지 못했다. 다른 방식(리터럴 풀, 해시된 속성 이름표 등)으로 접근하는 것으로 보인다. LAY-32(`vertical` 크래시), LAY-33은 그대로 미검증이다.
-- `binding_type` 문자열 해석 함수, 정의 안 `$x|default`가 들어가는 단계, `#hyperlink` 접두사 목록의 조건 함수는 아직 읽지 않았다.
+- Android 판에서 찾지 못한 `grid_rescaling_type`(NB-321), `propagate_alpha`(NB-964), `clip_direction`(NB-571), `binding_type` 문자열 해석(NB-141), `$x|default`를 찾는 순서(NB-230, NB-231), `#hyperlink` 허용 목록(NB-822), 바인딩 식 평가기(NB-720~NB-741)는 Windows 1.26.70.3 코드에서 읽었다.
 - 종이 인형의 두 속성 출처가 각각 어느 속성을 읽는지, `use_selected_skin`·`camera_tilt_degrees`·`starting_rotation`의 기본값은 함수를 읽지 않아 모른다(NB-12).
-- 바인딩 식 평가기(`not`, `and`, `%`, `'%.Ns'` 등)는 오류 문구가 거의 없어 이번 방법으로는 찾지 못했다. 식 규칙(5장)은 여전히 `CN`과 실측이 근거다.
 - 장비 컨테이너가 6번째 칸을 저장하는지, 착용물 처리 두 곳이 무엇을 그리는지는 읽지 않았다(NB-15).
 - 이 판정은 모두 `코드` 수준이다. 게임 동작과 다르면 실측을 따른다.
