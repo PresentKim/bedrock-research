@@ -11,6 +11,20 @@ const isEn = process.env.DOCUSAURUS_CURRENT_LOCALE === 'en';
 
 const repoUrl = 'https://github.com/PresentKim/bedrock-research';
 const commit = process.env.GITHUB_SHA ?? execSync('git rev-parse HEAD', { cwd: __dirname, encoding: 'utf8' }).trim();
+const commitTime = (() => {
+  try {
+    const iso = execSync(`git show -s --format=%cI ${commit}`, { cwd: __dirname, encoding: 'utf8' }).trim();
+    const timeZone = isEn ? 'UTC' : 'Asia/Seoul';
+    const parts = Object.fromEntries(
+      new Intl.DateTimeFormat('en-CA', {
+        timeZone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+      }).formatToParts(new Date(iso)).map((p) => [p.type, p.value]),
+    );
+    return `${parts.year}-${parts.month}-${parts.day} ${parts.hour}:${parts.minute} ${isEn ? 'UTC' : 'KST'}`;
+  } catch {
+    return null;
+  }
+})();
 
 const ruleLocales = [
   path.resolve(__dirname, 'docs'),
@@ -72,7 +86,7 @@ const config: Config = {
           'aria-label': 'GitHub',
           items: [
             { href: repoUrl, label: repoUrl.replace('https://', '') },
-            { href: `${repoUrl}/commit/${commit}`, label: `commit ${commit.slice(0, 7)}` },
+            { href: `${repoUrl}/commit/${commit}`, label: `commit ${commit.slice(0, 7)}${commitTime ? ` · ${commitTime}` : ''}` },
           ],
         },
       ] },
