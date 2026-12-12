@@ -249,7 +249,7 @@ kit 은 `golden-measure/cases/kc5-1.mjs` .. `kc5-3.mjs`, 예상은 `.expect.md`,
 
 ## 닫을 수 없는 폼, 자르기 방향 값, 상자형 폼 jui70-kc6 (2026-12-12)
 
-kit 은 `golden-measure/cases/kc6-1.mjs` .. `kc6-4.mjs`, 예상은 `.expect.md`, 단계는 `.steps.mjs`, 폼 스크립트는 `lib/kc6.mjs` 다. 창 1920 x 1009, GUI 480 x 253, 배율 4, 로컬 월드. 폼 결과 줄은 kit 마다 새로 켠 게임의 content log(13-02-50, 13-04-40, 13-00-26, 13-06-28)에서 읽었다. `[UI]`, `[Json]` 줄은 네 로그 모두 없다. `closing` 은 스크립트가 `closeAllForms` 를 부르기 바로 전에 남기는 줄이다. Esc, X, `closeAllForms` 는 모두 `UserClosed` 이므로 이 줄로 가른다.
+kit 은 `golden-measure/cases/kc6-1.mjs` .. `kc6-6.mjs`, 예상은 `.expect.md`, 단계는 `.steps.mjs`, 폼 스크립트는 `lib/kc6.mjs` 다. 창 1920 x 1009, GUI 480 x 253, 배율 4, 로컬 월드. 폼 결과 줄은 kit 마다 새로 켠 게임의 content log(13-02-50, 13-04-40, 13-00-26, 13-06-28)에서 읽었다. `[UI]`, `[Json]` 줄은 네 로그 모두 없다. `closing` 은 스크립트가 `closeAllForms` 를 부르기 바로 전에 남기는 줄이다. Esc, X, `closeAllForms` 는 모두 `UserClosed` 이므로 이 줄로 가른다.
 
 | 사례 | 코드 예상 (NB) | 결과 | 판정 |
 | --- | --- | --- | --- |
@@ -259,12 +259,16 @@ kit 은 `golden-measure/cases/kc6-1.mjs` .. `kc6-4.mjs`, 예상은 `.expect.md`,
 | kc6-1 X (INP-29) | 화면에 준 `$show_close_button: false` 는 `control_ids` 로 만든 폼에 닿지 않아 X 가 남고, X 는 `button.menu_exit` 를 바로 보내 닫음 | X 가 보임. 누르자 `closing` 없이 `UserClosed` | 맞음 |
 | kc6-2 표식 있는 제목 (INP-29) | 숨은 `input_panel` 의 `global` 매핑은 발동하지 않아 Esc 에 남음. 폼 쪽 `$show_close_button: false` 로 X 가 없음 | 두 폼 모두 X 없음, Esc 뒤 폼이 남음. 둘째 버튼은 `selection` 1, 스크립트 닫기는 `closing` 뒤 `UserClosed` | 맞음 |
 | kc6-2 표식 없는 제목 Esc, X (INP-29) | 보이는 `input_panel` 의 `global` 매핑으로 Esc 가 닫고, X 도 닫음 | 둘 다 `closing` 없이 `UserClosed` | 맞음 |
-| kc6-2 표식 없는 제목 버튼 (INP-29) | 둘째 버튼 `selection` 1 | `selection` 0, 폼 닫힘 | 예상과 다름. 버튼은 답했지만 답은 화면에서 강조되어 있던 첫 버튼의 번호다. 같은 좌표가 kc6-1, kc6-3, kc6-4 에서는 1 이었다. 원인은 찾지 못함 |
+| kc6-2 표식 없는 제목 버튼 (INP-29) | 둘째 버튼 `selection` 1 | `selection` 0, 폼 닫힘 | 측정 방식 탓. 포인터가 앞 폼에서 누른 좌표에 그대로 있어 첫 버튼의 강조가 바뀌지 않았다. kc6-6 의 N 대조에서 재현됨 |
 | kc6-3 자르기 방향 (DBG-24) | `down` 과 `left` 는 절반, `dwn`, `top`, `bottom`, 방향 없음은 전체. 로그 없음 (NB-571) | 같음 | 맞음 |
 | kc6-3 바닐라 대조 (INP-29) | Esc, X, 버튼, 스크립트가 모두 닫음 | Esc 는 `closing` 없이 `UserClosed`, 버튼 `selection` 1, 스크립트 닫기 됨. X 누름 뒤에는 폼이 남아 안전 닫기로 닫힘 | X 는 판정 못 함. 누른 뒤의 화면을 찍지 않아 원인을 모름. X 가 닫는다는 것은 kc6-1, kc6-2 에서 쟀다 |
 | kc6-4 모양 (PAT-14) | 플래그 있는 제목은 상자만, `kc6_grid2` 만 생성, 칸 2 와 5 는 그림, 나머지는 돌과 다이아몬드 (NB-732, 734, 735, 737) | 같음 | 맞음 |
 | kc6-4 수량 (PAT-14) | 잘라낸 정수만 쓴 label 은 비고 `('x' + 수량)` 은 보임 (NB-737) | 정수 label 폭 0, 나머지 `x5`, `x64`, `x12`, `x7`, `x33`, `x99`. 머리말 정확 일치 점은 칸 3 에만 | 맞음 |
-| kc6-4 내구도 막대 (PAT-14) | kit 예상은 0, 0.25, 0.5, 0.4, 0.75, 0.99 만큼 잘림 | 여섯 칸 모두 가득 참 | kit 식의 잘못. `((('%.14s' * #t) - ('%.12s' * #t)) * .01)` 의 `))` 가 묶음 하나만 닫음 (NB-722). 고친 식은 재지 않음 |
+| kc6-4 내구도 막대 (PAT-14) | kit 예상은 0, 0.25, 0.5, 0.4, 0.75, 0.99 만큼 잘림 | 여섯 칸 모두 가득 참 | kit 식의 잘못. `((('%.14s' * #t) - ('%.12s' * #t)) * .01)` 의 `))` 가 묶음 하나만 닫음 (NB-722). 고친 식은 kc6-5 |
+| kc6-5 막대 식 (PAT-14) | HUD 막대 100 x 6, 머리말 `stack#07dur#40`. 곱하기를 뒤에 이으면 가득, 나머지 세 꼴은 60 (NB-722, 734, 735, 737) | 곱하기를 뒤에 이은 식 100. 다른 컨트롤에 자른 값을 둔 꼴, 같은 컨트롤의 두 바인딩, `(.01 * (...))` 은 모두 60 | 맞음 |
+| kc6-6 표식 없는 폼의 Esc 자리 넷 (INP-29) | 두 번째 팩토리 안 `input_panel`(크기 100%, [0, 0]), `main_screen_content` 맨 앞의 형제, 폼 가지 안. 네 꼴 모두 Esc 로 닫히고 둘째, 셋째 버튼이 `selection` 1, 2 | 네 꼴 모두 같음 | 맞음 |
+| kc6-6 매핑 없는 대조 N (INP-29) | Esc 에 남고, 포인터를 옮긴 누름은 1, 2, 포인터를 움직이지 않은 누름은 0 | 같음. 움직이지 않은 폼에서는 첫 버튼이 강조됨 | 맞음 |
+| kc6-6 표식 있는 폼 (INP-29) | X 없음, Esc 에 남음, 셋째 버튼 `selection` 2 | 같음 | 맞음 |
 | kc6-4 툴팁과 누름 (PAT-14) | 머리말 없는 이름과 설명, 누른 칸 번호 | `Four`, `One` 과 둘째 줄. `selection` 4, 1 | 맞음 |
 | kc6-4 플래그 없는 제목 (PAT-14) | 바닐라 폼, 둘째 버튼 1 | 바닐라 모양, `selection` 1 | 맞음 |
 

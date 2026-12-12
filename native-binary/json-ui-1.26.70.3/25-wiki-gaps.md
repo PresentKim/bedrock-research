@@ -29,7 +29,7 @@
 | 번호 | 제안 규칙 | NB | 확신도 | 실측 | kit | 규칙 |
 | --- | --- | --- | --- | --- | --- | --- |
 | G03 | `modifications` 항목에 `array_name` 과 `control_name` 이 모두 없거나(코드 5), `operation` 이 없거나(8) 표에 없는 이름이거나(9), insert 계열과 `replace` 에 `value` 가 없거나 null 이면(7) 그 팩 파일 사본 전체(다른 정의 덮기 포함)가 버려진다. content log 에는 아무것도 남지 않는다. 번역 문장은 `en_US.lang` 의 `uiPackError.*` 다. | NB-888, NB-881, NB-885, NB-887 | 높음 | jui70-kc-7 | 예 (같은 파일의 다른 덮기가 사라지는지로) | MOD-26 |
-| G04 | 팩 오류가 기록되면 월드 입장 때 채팅에 `At least one of your resource or behavior packs failed to load.`(`%multiplayer.packErrors`)가 나온다. 이 판정은 팩 저장소가 팩을 읽을 때 만든 보고서를 보며 UI 사본 오류는 들어가지 않는다. 경고와 같은 uuid 의 팩 둘은 세지 않는다. | NB-673, NB-677, NB-902, NB-909 | 높음 | jui70-kc kc-packerror-join, jui70-kc4-6 (판정 못 함) | 예 | MOD-27 (proposed) |
+| G04 | 팩 오류가 기록되면 월드 입장 때 채팅에 `At least one of your resource or behavior packs failed to load.`(`%multiplayer.packErrors`)가 나온다. 이 판정은 팩 저장소가 팩을 읽을 때 만든 보고서를 보며 UI 사본 오류는 들어가지 않는다. 경고와 같은 uuid 의 팩 둘은 세지 않는다. | NB-673, NB-677, NB-902, NB-909 | 높음 | jui70-kg1 (팩 폴더 이분 탐색) | 예 | MOD-27 |
 
 ## 03 컨트롤과 레이아웃 (LAY)
 
