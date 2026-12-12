@@ -130,7 +130,55 @@ The role of each key of the entity file (`materials`, `textures`, `geometry`, `r
 
 ## Player related
 
-- Editing the player client entity (`player.entity.json`) turns off persona skins and everyone becomes Steve (imported and Marketplace skins are exceptions, and adding a min engine version supports custom skins).
+### Editing the player while keeping skins
+
+Adding `player.entity.json` to a pack shows persona (Character Creator) skins as default Steve, even when the content equals vanilla. Adding `"min_engine_version": "1.13.0"` to `description` brings the skin back `{measured, code}` (Windows 1.26.70.3, NB-657 to 659, NB-646 to 649).
+
+```json
+{
+  "format_version": "1.10.0",
+  "minecraft:client_entity": {
+    "description": {
+      "identifier": "minecraft:player",
+      "min_engine_version": "1.13.0"
+    }
+  }
+}
+```
+
+The example shows only the line that changes. The real file must be the whole current vanilla `player.entity.json` of the installed game plus this line.
+
+- The vanilla definition has no `min_engine_version`, so it counts as 0.0.0. With an equal value the two definitions are merged and persona skins are blocked. With a higher value the pack file replaces the whole vanilla definition and skins are applied `{code}`.
+- `min_engine_version` is not read when `format_version` is lower than 1.8.0 `{code}`.
+- The file is dropped when its value is higher than the manifest `min_engine_version` of the top pack. In a pack with manifest `[1, 21, 0]`, `"1.26.0"` left the edit unapplied and `"1.13.0"` applied it `{measured, code}`.
+- Two or more packs with the same value are merged again, which blocks persona skins `{code}`.
+- Classic skins, which are not persona, are applied to a merged definition too `{code}`.
+
+A skin brings its own geometry, so each way of changing the model gives a different result `{measured, code}`. The measured skin is a persona skin.
+
+| Pack content | Skin | Model |
+| --- | --- | --- |
+| Only a geometry file that redefines `geometry.humanoid.custom` | Kept | Unchanged |
+| `geometry.default` set to a new geometry | Steve | Changed |
+| The same with `min_engine_version` | Kept | Unchanged. The skin's geometry overwrites `geometry.default` |
+| `min_engine_version`, a full body geometry under a new key, a render controller that draws it with `Texture.default` | Garbled | Changed. The layout of a persona texture differs from the standard UV |
+| `min_engine_version`, a part geometry under a new key, its own texture and an extra render controller | Kept | The part is added |
+| `min_engine_version`, changed `scripts.scale` | Kept | The size changes |
+
+To add a shape while keeping the skin, use the fifth setup. The part geometry has bones with the same names and parents as vanilla, and only the cubes to add.
+
+```json
+"geometry": { "default": "geometry.humanoid.custom", "extra": "geometry.my.extra" },
+"textures": { "default": "textures/entity/steve", "extra": "textures/entity/my_extra" },
+"render_controllers": [
+  { "controller.render.my_extra": "!variable.is_first_person" }
+]
+```
+
+Keep the other vanilla entries of `geometry`, `textures` and `render_controllers`. The extra render controller uses `Geometry.extra`, `Material.default` and `Texture.extra`.
+
+### Other player facts
+
 - There are reports that the latest bedrock-samples player client entity (1.21.130.3) is broken or outdated, so use the file in the installed game folder.
 - Entities cannot use player skins and add-ons cannot read skins. Custom player skins per event are impossible.
 - A custom server can read the face from the skin data it receives on join and draw it in UI. It reads the 8x8 head front (hat layer included): with a skin geometry (Persona or a custom model) from the first cube's box UV of the `head` and `hat` bones, otherwise from the standard positions (on a 64 px skin, head (8,8), hat (40,8)). When the face is empty, it falls back to vanilla `textures/ui/icon_steve`. The face was read wrong on some clients, so it was dropped in the end, and the cause was not found `{recorded}`.

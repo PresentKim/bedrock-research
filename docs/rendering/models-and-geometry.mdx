@@ -130,7 +130,55 @@ sources: [private-research, bedrock-wiki, ms-learn]
 
 ## 플레이어 관련
 
-- 플레이어 클라이언트 엔티티(`player.entity.json`)를 고치면 페르소나 스킨이 꺼져 모두 Steve가 된다(임포트·Marketplace 스킨은 예외이고, min engine version을 추가하면 커스텀 스킨이 지원된다).
+### 스킨을 유지하면서 플레이어 고치기
+
+팩에 `player.entity.json`을 넣으면 내용이 바닐라와 같아도 페르소나(캐릭터 생성기) 스킨이 기본 Steve로 보인다. `description`에 `"min_engine_version": "1.13.0"`을 넣으면 스킨이 돌아온다 `{실측, 코드}`(Windows 1.26.70.3, NB-657~659, NB-646~649).
+
+```json
+{
+  "format_version": "1.10.0",
+  "minecraft:client_entity": {
+    "description": {
+      "identifier": "minecraft:player",
+      "min_engine_version": "1.13.0"
+    }
+  }
+}
+```
+
+위 예는 바뀌는 줄만 보인다. 실제 파일은 설치된 게임의 현재 바닐라 `player.entity.json` 전체에 이 줄을 더한 것이어야 한다.
+
+- 바닐라 정의에는 `min_engine_version`이 없어 0.0.0으로 친다. 값이 같으면 두 정의가 합쳐지고 페르소나 스킨이 막힌다. 값이 더 높으면 팩의 파일이 바닐라 정의를 통째로 바꾸고 스킨이 입혀진다 `{코드}`.
+- `format_version`이 1.8.0보다 낮으면 `min_engine_version`을 읽지 않는다 `{코드}`.
+- 값이 맨 위 팩의 매니페스트 `min_engine_version`보다 높으면 파일이 버려진다. 매니페스트가 `[1, 21, 0]`인 팩에 `"1.26.0"`을 적으니 수정이 적용되지 않았고, `"1.13.0"`은 적용됐다 `{실측, 코드}`.
+- 같은 값을 적은 팩이 둘 이상이면 다시 합쳐져 페르소나 스킨이 막힌다 `{코드}`.
+- 페르소나가 아닌 클래식 스킨은 합쳐진 정의에도 입혀진다 `{코드}`.
+
+스킨은 자기 지오메트리도 함께 가져오므로, 모델을 바꾸는 방법마다 결과가 다르다 `{실측, 코드}`. 측정한 스킨은 페르소나다.
+
+| 팩의 구성 | 스킨 | 모델 |
+| --- | --- | --- |
+| `geometry.humanoid.custom`을 다시 정의한 지오메트리 파일만 | 유지 | 바뀌지 않음 |
+| `geometry.default`를 새 지오메트리로 바꿈 | Steve | 바뀜 |
+| 같은 구성에 `min_engine_version` | 유지 | 바뀌지 않음. 스킨의 지오메트리가 `geometry.default`를 덮는다 |
+| `min_engine_version`, 새 열쇠에 둔 전신 지오메트리, `Texture.default`로 그리는 렌더 컨트롤러 | 무늬가 깨짐 | 바뀜. 페르소나 텍스처의 배치가 표준 UV와 다르다 |
+| `min_engine_version`, 새 열쇠에 둔 부품 지오메트리, 부품용 텍스처와 추가 렌더 컨트롤러 | 유지 | 부품이 더해짐 |
+| `min_engine_version`, `scripts.scale` 변경 | 유지 | 크기가 바뀜 |
+
+스킨을 유지하며 모양을 더하려면 다섯째 구성을 쓴다. 부품 지오메트리는 바닐라와 같은 이름과 부모의 본을 두고 더할 큐브만 넣는다.
+
+```json
+"geometry": { "default": "geometry.humanoid.custom", "extra": "geometry.my.extra" },
+"textures": { "default": "textures/entity/steve", "extra": "textures/entity/my_extra" },
+"render_controllers": [
+  { "controller.render.my_extra": "!variable.is_first_person" }
+]
+```
+
+`geometry`, `textures`, `render_controllers`의 나머지 바닐라 항목은 그대로 둔다. 추가 렌더 컨트롤러는 `Geometry.extra`, `Material.default`, `Texture.extra`를 쓴다.
+
+### 그 밖의 플레이어 정보
+
 - 최신 bedrock-samples 플레이어 클라이언트 엔티티(1.21.130.3)가 깨졌거나 오래됐다는 보고가 있으니 설치된 게임 폴더의 파일을 쓴다.
 - 엔티티는 플레이어 스킨을 쓸 수 없고 애드온은 스킨을 읽을 수 없다. 이벤트별 커스텀 플레이어 스킨은 불가능하다.
 - 커스텀 서버는 접속 때 받은 스킨 데이터에서 얼굴을 직접 읽어 UI에 그릴 수 있다. 머리 앞면 8x8(모자 레이어 포함)을 읽는데, 스킨 지오메트리(페르소나나 커스텀 모델)가 있으면 `head`, `hat` 본의 첫 큐브 박스 UV에서, 없으면 표준 위치(64 px 스킨에서 머리 (8,8), 모자 (40,8))에서 가져온다. 얼굴이 비어 있으면 바닐라 `textures/ui/icon_steve`로 대신한다. 다만 클라이언트에 따라 얼굴이 잘못 읽혀 결국 쓰지 않았고 원인은 밝히지 못했다 `{기록}`.
