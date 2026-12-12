@@ -133,12 +133,15 @@
 - `#item_durability_max` 는 등록되어 있지 않다(해시 0x409e960c 가 실행 파일 어디에도 없다).
 
 ## NB-849 사이드바와 HUD 바인딩은 HUD 와 일시 정지 화면에만 있다
-- 함수: 0x146875890 (사이드바 등록), 0x146756990 (HUD 컨트롤러, vtable 0x15053f4c0), 0x143a21380 (일시 정지 컨트롤러), 0x14676f340, 0x14691cc70
+- 함수: 0x146875890 (사이드바 등록), 0x146756990 (HUD 컨트롤러, vtable 0x15053f4c0), 0x143a21380 (일시 정지 컨트롤러), 0x14676f340, 0x1467734d0, 0x14691cc70
 - 확신도: 높음 (부르는 곳), 중간 (전역 바인딩이 자기 화면 컨트롤러에서만 찾아진다는 것은 등록 구조로 판단)
 
 - 사이드바 등록 함수는 전역 정수 `#scoreboard_sidebar_size`, 전역 문자열 `#objective_sidebar_name`, 컬렉션 `scoreboard_players` 의 `#player_name_sidebar`, 컬렉션 `scoreboard_scores` 의 `#player_score_sidebar` 등을 등록한다. 이 함수를 부르는 곳은 HUD 컨트롤러와 일시 정지 컨트롤러 둘뿐이다.
 - `#scoreboard_sidebar_size` 는 컨트롤러 안 사이드바 줄 목록(항목 0x50 바이트)의 개수다.
 - `#hud_title_text_string`, `#hud_subtitle_text_string`, `#hud_visible`, `#hud_alpha`, `#hud_propagate_alpha` 는 HUD 컨트롤러의 바인딩 함수(0x14676f340, vtable +0x90)만 등록한다.
+- `#hud_visible` 은 옵션 객체(vtable 0x15043b800)의 +0x2e8 함수(0x142a676f0, 옵션 번호 0x1a5)가 돌려준 값의 부정이다. 이 값이 F1 을 따르는 것은 실측 jui70-kc-5 다.
+- `#hud_alpha` 는 컨트롤러 +0xec4 가 켜져 있으면 +0xec0 의 값이고, 아니면 0x1467734d0 이 같은 옵션 객체에서 읽는 수다. 읽는 함수는 bool 하나에 따라 +0x340(0x142a67e60, 옵션 번호 0x1a9) 또는 +0x350(0x142a67fc0, 옵션 번호 0x1aa)이다. 옵션 등록 함수 0x1437b39a0 에서 0x1a9 는 `gfx_interface_opacity`, 0x1aa 는 `gfx_splitscreen_interface_opacity` 다. 이 bool 을 주는 함수와 +0xec4 를 켜는 곳은 읽지 않았다. 설정을 바꿔 재지는 않았다.
+- `#hud_propagate_alpha` 는 늘 true 다.
 - 컨테이너 화면 컨트롤러(NB-848 을 부르는 곳)는 이 함수들을 부르지 않는다. 그래서 상자 화면에서 이 이름을 전역으로 읽으면 값을 주는 쪽이 없다.
 
 ## NB-850 HUD 팩토리 요청의 팩토리 이름
