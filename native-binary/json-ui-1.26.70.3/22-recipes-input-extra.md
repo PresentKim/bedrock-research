@@ -362,6 +362,7 @@
 - `button.menu_cancel` 의 FNV-1a 32 해시 0xf9fbc001 은 실행 파일 어디에도 즉시값으로 없다. 문자열 `button.menu_cancel` 을 쓰는 곳 11곳은 모두 0x1413bd000..0x141487000 의 입력 이름 표 함수이고, 같은 함수들이 `button.menu_ok`, `button.menu_up`, `button.controller_select`, `button.pause` 같은 이름을 함께 넣는다. 그래서 Esc 와 게임패드 B 같은 취소 입력은 `button.menu_cancel` 버튼 입력으로 화면에 들어오지만, 그 ID 로 처리기를 등록한 화면 컨트롤러는 없다(NB-921 의 표에 없음).
 - `button.menu_exit` 의 해시 0x06f20107 은 화면 컨트롤러 함수 23곳에 즉시값으로 있다. 바닐라 화면은 `button.menu_cancel` 을 `button.menu_exit`(또는 `button.try_menu_exit`)로 보내는 `button_mappings` 로 닫힌다(`server_form.json` 의 `third_party_server_screen`, `inventory_screen.json` 의 `inventory_screen_base`).
 - 그래서 화면의 `button_mappings` 를 이 매핑 없이 다시 선언하면 Esc 와 B 로는 그 화면이 닫히지 않는다. 다른 매핑(인벤토리의 `button.menu_inventory_cancel` 같은 것)이나 화면 안의 닫기 버튼, 엔진이 화면을 빼는 경로는 그대로다. Android 뒤로가기도 같은 이름으로 들어온다(NB-656).
+- 실측 jui70-kc6-1, kc6-2 (로컬 월드 ActionForm): `third_party_server_screen` 의 `button_mappings` 를 `[]` 로 두자 Esc 뒤에도 폼이 남았고 X, 폼 버튼, `closeAllForms` 는 폼을 닫았다. 같은 화면에서 두 번째 팩토리에 둔 `input_panel` 의 `global` 매핑은 보일 때 Esc 로 폼을 닫았고, `#visible` 로 숨었을 때는 닫지 않았다.
 
 ## NB-656 Android 뒤로가기는 `button.menu_cancel` 로 들어온다
 - 함수(Android 1.26.52.3 `libminecraftpe.so`, 주소는 파일 주소 + 0x100000): JNI `nativeBackPressed` 0x862e618, `nativeKeyHandler` 0x862fdd8, 그 안의 작업 0x863a970, 0x86381dc, 큐에 넣기 0x1160ad38, `DeviceButtonMapper` 의 매핑 싣기 0x1160a878 과 틱 0x1160aa28, `ClientInputMappingFactory` 슬롯 5 0xa11c504. Windows 1.26.70.3: 0x1413bdc10
@@ -393,7 +394,8 @@
 - NB-681 파티클 uv 식을 실행 중 다시 계산하는 곳. NB-683 차원 쪽 보내기의 받는 사람 범위. NB-684 개발 팩 폴더 검사를 부르는 때. NB-685 입력 갱신을 부르는 주기.
 - NB-452 비트 0x5a 를 켜는 0x14a53bdd0, 0x14e6357f0, 0x1479f70e0 이 어느 렌더러인지.
 - NB-453 요청의 `#text` 가 만든 채팅 항목에 닿는 길과, 1.26.70.3 바닐라 `chat_label` 이 무엇을 바인딩하는지. 바인딩 값이 속성 묶음에 없을 때 view 식이 `#visible` 을 쓰는지.
-- PAT-01, PAT-14 의 서버 폼 부분과 PAT-13 의 hover 겹침은 HUD kit 로 잴 수 없다(서버 폼 요청이 없고, HUD 는 입력을 받지 않는다).
+- PAT-01 의 서버 폼 부분과 PAT-13 의 hover 겹침은 HUD kit 로 잴 수 없다(서버 폼 요청이 없고, HUD 는 입력을 받지 않는다).
+- PAT-14 의 내구도 막대를 두 바인딩으로 나눈 꼴의 서버 폼 실측. 한 식으로 이은 꼴은 막대가 가득 찼다(NB-722, jui70-kc6-4).
 
 ## 실측 제안
 

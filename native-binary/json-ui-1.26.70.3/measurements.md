@@ -247,6 +247,27 @@ kit 은 `golden-measure/cases/kc5-1.mjs` .. `kc5-3.mjs`, 예상은 `.expect.md`,
 | kc5-2 입력 기본값 (HOST-36) | `absorbs_input` true 인 폼에서는 변화 없음 (NB-679) | `before` 와 `after` 가 같음 | 맞음 |
 | kc5-3 입력 (HOST-36) | `absorbs_input: false` 면 위치나 칸이, `should_steal_mouse: true` 면 시선이 바뀔 수 있음 (NB-679) | `before` 와 `after` 가 같음 (`-1.9 11.3 2.3 0.0 slot 6`) | 예상과 다름. 두 속성만으로는 폼이 떠 있는 동안 입력이 플레이어에 닿지 않음. 막는 조건은 읽지 않음. 폼 없이 같은 입력을 보내는 대조는 없음 |
 
+## 닫을 수 없는 폼, 자르기 방향 값, 상자형 폼 jui70-kc6 (2026-12-12)
+
+kit 은 `golden-measure/cases/kc6-1.mjs` .. `kc6-4.mjs`, 예상은 `.expect.md`, 단계는 `.steps.mjs`, 폼 스크립트는 `lib/kc6.mjs` 다. 창 1920 x 1009, GUI 480 x 253, 배율 4, 로컬 월드. 폼 결과 줄은 kit 마다 새로 켠 게임의 content log(13-02-50, 13-04-40, 13-00-26, 13-06-28)에서 읽었다. `[UI]`, `[Json]` 줄은 네 로그 모두 없다. `closing` 은 스크립트가 `closeAllForms` 를 부르기 바로 전에 남기는 줄이다. Esc, X, `closeAllForms` 는 모두 `UserClosed` 이므로 이 줄로 가른다.
+
+| 사례 | 코드 예상 (NB) | 결과 | 판정 |
+| --- | --- | --- | --- |
+| kc6-1 Esc (INP-29) | 화면의 `button_mappings` 가 `[]` 면 Esc 로 닫히지 않음 (NB-351) | 두 폼 모두 Esc 뒤 `third_party_server_screen` | 맞음 |
+| kc6-1 버튼 (INP-29) | 둘째 버튼이 답함 | `selection` 1, 폼 닫힘 | 맞음 |
+| kc6-1 스크립트 닫기 (INP-29) | `closeAllForms` 는 매핑과 상관없이 닫음 | `closing` 뒤 `UserClosed`, `hud_screen` | 맞음 |
+| kc6-1 X (INP-29) | 화면에 준 `$show_close_button: false` 는 `control_ids` 로 만든 폼에 닿지 않아 X 가 남고, X 는 `button.menu_exit` 를 바로 보내 닫음 | X 가 보임. 누르자 `closing` 없이 `UserClosed` | 맞음 |
+| kc6-2 표식 있는 제목 (INP-29) | 숨은 `input_panel` 의 `global` 매핑은 발동하지 않아 Esc 에 남음. 폼 쪽 `$show_close_button: false` 로 X 가 없음 | 두 폼 모두 X 없음, Esc 뒤 폼이 남음. 둘째 버튼은 `selection` 1, 스크립트 닫기는 `closing` 뒤 `UserClosed` | 맞음 |
+| kc6-2 표식 없는 제목 Esc, X (INP-29) | 보이는 `input_panel` 의 `global` 매핑으로 Esc 가 닫고, X 도 닫음 | 둘 다 `closing` 없이 `UserClosed` | 맞음 |
+| kc6-2 표식 없는 제목 버튼 (INP-29) | 둘째 버튼 `selection` 1 | `selection` 0, 폼 닫힘 | 예상과 다름. 버튼은 답했지만 답은 화면에서 강조되어 있던 첫 버튼의 번호다. 같은 좌표가 kc6-1, kc6-3, kc6-4 에서는 1 이었다. 원인은 찾지 못함 |
+| kc6-3 자르기 방향 (DBG-24) | `down` 과 `left` 는 절반, `dwn`, `top`, `bottom`, 방향 없음은 전체. 로그 없음 (NB-571) | 같음 | 맞음 |
+| kc6-3 바닐라 대조 (INP-29) | Esc, X, 버튼, 스크립트가 모두 닫음 | Esc 는 `closing` 없이 `UserClosed`, 버튼 `selection` 1, 스크립트 닫기 됨. X 누름 뒤에는 폼이 남아 안전 닫기로 닫힘 | X 는 판정 못 함. 누른 뒤의 화면을 찍지 않아 원인을 모름. X 가 닫는다는 것은 kc6-1, kc6-2 에서 쟀다 |
+| kc6-4 모양 (PAT-14) | 플래그 있는 제목은 상자만, `kc6_grid2` 만 생성, 칸 2 와 5 는 그림, 나머지는 돌과 다이아몬드 (NB-732, 734, 735, 737) | 같음 | 맞음 |
+| kc6-4 수량 (PAT-14) | 잘라낸 정수만 쓴 label 은 비고 `('x' + 수량)` 은 보임 (NB-737) | 정수 label 폭 0, 나머지 `x5`, `x64`, `x12`, `x7`, `x33`, `x99`. 머리말 정확 일치 점은 칸 3 에만 | 맞음 |
+| kc6-4 내구도 막대 (PAT-14) | kit 예상은 0, 0.25, 0.5, 0.4, 0.75, 0.99 만큼 잘림 | 여섯 칸 모두 가득 참 | kit 식의 잘못. `((('%.14s' * #t) - ('%.12s' * #t)) * .01)` 의 `))` 가 묶음 하나만 닫음 (NB-722). 고친 식은 재지 않음 |
+| kc6-4 툴팁과 누름 (PAT-14) | 머리말 없는 이름과 설명, 누른 칸 번호 | `Four`, `One` 과 둘째 줄. `selection` 4, 1 | 맞음 |
+| kc6-4 플래그 없는 제목 (PAT-14) | 바닐라 폼, 둘째 버튼 1 | 바닐라 모양, `selection` 1 | 맞음 |
+
 ## 입력, 텍스트, 이미지, 애니메이션 jui70-kb3 (2026-12-12)
 
 kit 은 `golden-measure/cases/kb3-1.mjs` .. `kb3-8.mjs`, 사례별 예상은 같은 이름의 `.expect.md`, 단계는 `.steps.mjs` 다. kb3-3 은 행동 팩 ActionFormData 를 `/scriptevent jui:form go` 로 띄운다. 창은 1920 x 1057 (GUI 480 x 265). kit 마다 새로 켠 게임에서 재고 끝나면 게임을 닫는다. kb3-5, kb3-7, kb3-8 게임은 content log 파일을 하나도 만들지 않았다(로그 줄이 한 줄도 없었다). kb3-6 게임의 `ContentLog2026-12-12_04-07-23_1.txt` 에는 `[Localization][warning]` 줄만 있어 `[UI]`, `[Json]` 만 남기는 `ui_log.txt` 에서는 빠졌다. kb3-5, kb3-7, kb3-8 화면에는 `하나 이상의 리소스 팩 또는 행동 팩을 불러오지 못했습니다.` 알림(`%multiplayer.packErrors`)이 떠 있었다. 이 알림은 플레이어 입장 알림 함수 0x14765e8e0 이 팩 목록 검사 0x142eb7320 에서 어느 팩의 오류 목록(+0x78)이 비어 있지 않을 때 띄운다. 이 목록은 팩 저장소가 폴더의 팩을 읽을 때 만든 보고서이고(NB-673), `ui/` 파일만 가진 kf-1, kb3-4 화면에도 알림이 있으므로 `textures/`, `font/` 는 원인이 아니다. 알림이 없는 화면(kb3-6)은 늦게 찍은 한 장이라 근거로 쓰지 않는다. 46건 가운데 42건이 맞고, 3건은 예상과 달라 코드로 설명했으며(kb31-known-props 의 `use_last_focus`, kb31-wait-scaler 는 일부만, kb3-7), 1건은 일부만 판정했다(kb31-renderers 의 인형). kb3-5 의 companion 로그가 나오지 않은 것은 따로 적는다.
@@ -718,6 +739,15 @@ TXT-11 의 "bare 번역 키는 번역되지 않음" 은 이 label 경로에서�
 | 75 | false | 왼쪽 300 px | 맞음 |
 | 100 | false | 400 px 전체 | 맞음 (ANI-50) |
 | 100 | true | 가운데 32 px 정사각형 하나 | 맞음 (ANI-50) |
+
+같은 kit로 월드 입장 때의 `%multiplayer.packErrors` 문장(MOD-27)도 쟀다. 개발 팩 폴더의 시험 팩 281개를 옮겨 가며 매번 새로 켠 게임으로 들어갔다. 이 팩들은 월드에 켜지 않은 것이다.
+
+| 폴더에 둔 시험 팩 | 문장 |
+| --- | --- |
+| 전부 | 나옴 |
+| 없음 | 나오지 않음 |
+| 모듈 종류가 `app_script`인 동작 팩 하나 | 나옴 |
+| 그 팩만 뺀 280개 | 나옴. 원인 팩이 더 있다 |
 
 ## 플레이어 스킨 jui70-kh1 ~ kh10 (2026-12-12)
 
