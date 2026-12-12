@@ -843,6 +843,69 @@ TXT-11 의 "bare 번역 키는 번역되지 않음" 은 이 label 경로에서�
 
 `MinecraftTen`의 `A가B`와 줄바꿈이 있는 글은 화면에서도 비트맵 글꼴이었고 크기도 비트맵 글꼴의 값과 같다. 다른 이름의 `ABCD`는 SmoothSmall 84 x 40, MinecraftTenEmoticon 92 x 60, SmoothWithEmoticons와 SmoothFontLatin 84 x 53, unicode 64 x 40, rune 84 x 40이었다.
 
+## HUD 정적 사례 jui70-kn-1 (2026-12-12)
+
+크기는 GUI px다.
+
+| 사례 | 구성 | 결과 | 판정 |
+| --- | --- | --- | --- |
+| file10 | `"$kn_title"`, `"Title: $kn_title"`, `"$kn_title tail"` | `TITLE`, 나머지는 적힌 그대로. `$`로 시작하는 글은 변수 경고 | 맞음 (NB-209) |
+| file15 | `$gate\|default` 호스트를 `$gate` 둘과 기본값으로 참조 | 셋 다 그려짐 | 맞음 (NB-234) |
+| lay07 | `100%cm` 상자, `100%sm` 배경, 행 6과 10 | 16, 큰 행을 숨기면 6, 아래 컨트롤이 올라옴 | 맞음 (NB-304, NB-671) |
+| lay08 | `100%cm` 패널의 라벨과 버튼 `100%sm` / `100%c` | 48 x 10 / 버튼과 패널 0 x 0, `unsolvable layout rule set` | `100%c`는 순환이라 풀리지 않는다 |
+| txt07 | `''`와 `§r`, `default` 크기 | 0 x 10 | 맞음 (NB-534, NB-536) |
+| lay69 | 형제 60, `max_size` 40인 상속 컨트롤 / 80과 30이 둘 다 상속 | 60 / 80, 80 | `max_size`는 다시 걸리지 않는다 (NB-310) |
+| lay80 | `[3, 1]`에 자식 둘 / `[2, 1]`에 자식 셋 | 자식, 자식, 템플릿 / 셋째 자식이 x -14에 그려짐 | 칸 수를 넘는 자식도 그려진다 (NB-667) |
+| bnd09 | 정적 `visible: false`에 `(#n >= 2)` / `(#nothing * 1)` | 보임, `Invalid expression` / 숨은 그대로 | 앞은 맞음 (NB-617) |
+| bnd27 | `#visible`에 실수 0.0, `#enabled`에 정수 0과 거짓 | 보임, 켜짐, 잠김 | 맞음 (NB-617) |
+| exp48 | `Info: a`, `nancy`, `0x12`, `inf`, `infinityx` / `§rInfo: a`, `Innerx` | 빈칸 / 보임 | 맞음 (NB-724, NB-737) |
+| exp46 | 306 x 65536에 `(#n - (#n % 65536))`을 `#item_id_aux`로 | 다이아몬드가 그려짐, `Invalid expression` | 맞음 (NB-722) |
+| bnd24 | global 없는 view 바인딩으로 `#hud_title_text_string` / global을 앞에 둠 | 빈칸 / 값 | 맞음 (NB-145) |
+| ani38 | 아이템 렌더러 실효 레이어 97, 98, 99 / 100 / 101 | 그려짐 / 작은 조각 / 없음 | 경계 100 (NB-687) |
+
+`alignment`, `use_place_holder`, `vr_mode`, `use_player_paperdoll`, `precached_grid_item_count`, `focus_container_custom_down`은 panel과 label에서 모두 `Unknown property`였다. kn-5에서 grid, input_panel, edit_box, custom, stack_panel, image에 적어도 같았다.
+
+## HUD 팩토리와 채팅 jui70-kn-2, kn-5 (2026-12-12)
+
+| 사례 | 구성 | 결과 | 판정 |
+| --- | --- | --- | --- |
+| col29 | 액션바 호스트 1(`factory_variables`, 값 `one`), 호스트 2(값 `two`, 적지 않음), 채팅 호스트(적지 않음) | `one`, `one`, 채팅은 기본값이다가 액션바 뒤에 `one` | 다른 인스턴스의 값이 보인다. NB-761의 읽기로는 설명되지 않는다 |
+| lay12 | 길이를 식으로 계산한 팩토리 셀의 `#size_binding_x`, `#anchored_offset_value_x`, `#alpha` | 정적 컨트롤과 같음 | 맞음 (NB-771, NB-772) |
+| ani14 | 채팅 줄의 `destroy_at_end`를 `chat_grid_item` / `chat_item` / 정의 이름으로 | 지워짐 / 남음 / 남음 | 맞음 (NB-606) |
+| bnd30 | 글자 수 6에서 18까지의 길이 세기 | 16까지 로그 없음, 17과 18에서 2줄 | 맞음 (NB-643, NB-645) |
+| pat09 | 항목 안 라벨 `(#text - 'myhud:c:')` | 접두사를 뺀 글 | 맞음 (NB-453) |
+| pat09-visible | 접두사 조건 `#visible`을 뿌리에(`always` 포함) / 안쪽 패널에 걸고 뿌리 `100%c` | 일반 메시지도 보임 / 숨고 자리도 없음 | 안쪽 패널에 건다 |
+| pat09-anim | 4초 기다린 뒤 `size` 높이 11에서 0, `destroy_at_end: "chat_grid_item"` | 줄이 접히고 지워짐 | 맞음 (NB-604, NB-606) |
+| dbg32 | `(#s = 'a/*x*/b')`, `#s`가 `a/*x*/b` / `ab` | 참 / 거짓, 로그 없음 | 따옴표 안 주석은 글자다 (NB-721) |
+| mod | `(#n - (#n % 65536))`, 65539 | 65539, `Invalid expression` | 맞음 (NB-722) |
+| lay58 | 레이어 합이 같은 바탕과 글자, 바탕 먼저 / 글자 먼저 | 글자 보임 / 바탕이 덮음 | 맞음 (NB-774) |
+
+## 서버 폼 jui70-kn-3 (2026-12-12)
+
+| 사례 | 구성 | 결과 | 판정 |
+| --- | --- | --- | --- |
+| bnd04 | 버튼의 `#form_button_text` 바인딩, 두 단계 아래 라벨 | 빈칸. 직접 바인딩한 라벨은 보임 | 맞음 (NB-149) |
+| bnd37 | grid 칸에서 컬렉션, view 순서와 거꾸로 | 둘 다 채워짐 | 맞음 (NB-104) |
+| col26 | 팩토리 항목의 `('i' + #collection_index)`, `collection_details` 없음 / 있음 | 빈칸 / `i0`~`i3` | 맞음 (NB-767, NB-768) |
+| inp25 | 입력창에 `ap`, 버튼 글 포함 검사로 `#visible` | 네 줄에서 두 줄로, Esc 뒤에도 유지 | 맞음 (NB-922) |
+| pat14 | 제목 `KN3x2` / `KN2x4`, `_global_variables.json`의 `$`로 `ignored` | 6칸 / 8칸, 맞는 쪽만 생김 | 맞음 (NB-241) |
+| lay42 | 내용 6381, 뷰포트와 트랙 239 (클라이언트 px) | 박스 24 | 하한 0.1 (NB-779) |
+
+버튼 29개에 `button.menu_*` ID 하나씩을 `global`로 걸고 입력마다 폼의 `selection`을 읽었다. 폼이 첫 ID에서 닫히므로 먼저 발동한 ID만 나온다.
+
+| 입력 | 먼저 발동한 ID |
+| --- | --- |
+| Q | `menu_inventory_drop` |
+| E | `menu_inventory_cancel` |
+| Tab | `menu_right` |
+| 화살표 위, 아래 | `menu_textedit_up`, `menu_textedit_down` |
+| 화살표 왼쪽, 오른쪽 | `menu_left`, `menu_right` |
+| Enter | `menu_ok` |
+| `[`, `]` | `menu_tab_left`, `menu_tab_right` |
+| 오른쪽 클릭, 가운데 클릭 | `menu_secondary_select`, `menu_tertiary_select` |
+
+스페이스, Delete, 백스페이스, Home, End, Page Up, Page Down, Z, X, C, R, F, B, 1~4, W, A, S, D, 쉼표, 마침표에서는 폼이 열린 채였다. 측정 도구가 보낸 Ctrl과 Shift 조합은 조합으로 들어가지 않아 판정하지 않았다.
+
 ## 레이아웃 해결기 r2 (2026-12-11)
 
 `11-layout-solver.md` 의 실측 제안으로 만든 팩. 모두 가로 또는 세로 stack_panel, panel 안의 단색 image 다. 값은 GUI px.

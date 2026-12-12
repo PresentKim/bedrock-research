@@ -39,7 +39,7 @@ Windows 1.26.70.3 클라이언트(Minecraft.Windows.exe) 정적 분석. 02, 07, 
 2. 요청의 `name` 을 읽는다. 요청의 `exclusive` 가 true 면 이 팩토리가 만든 컨트롤 가운데 이름이 같은 것을 모두 없앤다(0x145ea8b50).
 3. 붙일 컨테이너: 팩토리를 가진 컨트롤. +0xc0 이 1이면(직접 형태의 `type: factory`) 그 컨트롤의 부모.
 4. 원형(`control_name`)이 있으면 원형을 복제해 컨테이너에 붙인다. `insert_location` 이 뒤(1)면 자식 배열 끝에, 그 밖은 맨 앞에 넣는다.
-5. 원형이 없으면(`control_ids`) 요청의 `control_id` 를 표에서 찾는다. 없으면 로그 여부가 켜졌을 때 `FactoryComponent::create - {} was not found in the control_id list!` 를 남기고 아무것도 만들지 않는다. 있으면 새 JSON 객체를 만들어 요청에서 `$` 로 시작하는 키를 넣고, `factory_variables` 쌍을 그 위에 덮어쓴 뒤, 컨테이너의 문맥(+0x130)과 함께 정의를 만들어 붙인다. 이 변수 객체는 생성할 때마다 새로 만든다.
+5. 원형이 없으면(`control_ids`) 요청의 `control_id` 를 표에서 찾는다. 없으면 로그 여부가 켜졌을 때 `FactoryComponent::create - {} was not found in the control_id list!` 를 남기고 아무것도 만들지 않는다. 있으면 새 JSON 객체를 만들어 요청에서 `$` 로 시작하는 키를 넣고, `factory_variables` 쌍을 그 위에 덮어쓴 뒤, 컨테이너의 문맥(+0x130)과 함께 정의를 만들어 붙인다. 이 변수 객체는 생성할 때마다 새로 만든다. 실측에서는 `factory_variables` 를 적지 않은 호스트에도 다른 팩토리 인스턴스의 값이 보였다(jui70-kn-2 col29). 값은 이 객체가 아닌 곳, 아마 함께 넘기는 컨테이너 문맥(+0x130)에서 남는 것으로 추론하며 그 경로는 확인하지 않았다.
 6. 요청 `name` 이 비어 있지 않으면 새 컨트롤 이름을 그것으로 바꾸고, 만든 컨트롤 목록에 넣는다.
 7. `max_children_size` 가 0보다 클 때만: 컨테이너의 전체 자식 수(선언한 자식, 숨은 자식 포함)가 한도보다 큰 동안 뒤 삽입이면 첫 자식을, 앞 삽입이면 마지막 자식을 없앤다. 0 이하는 한도 없음.
 
