@@ -428,7 +428,7 @@ kit 은 `golden-measure/cases/kd6-1.mjs` .. `kd6-4.mjs`, 사례별 예상은 같
 | kd6-4 화로 query (ALT-14) | `subscribed` 와 `litProgress`, `burnProgress` (NB-689) | 닫은 때와 연 때 모두 두 값이 옴 | 맞음 |
 | kd6-4 화로 값 (ALT-14) | 타는 화로를 연 동안 `updated` (NB-689, 중간 확신) | `furnace_screen` 을 연 4초 동안 0, 0 그대로이고 `updated` 없음. 사진에서는 불꽃과 화살표가 진행 중 | 예상과 다름. 값을 채우는 코드는 읽지 않아 까닭은 모름 |
 
-kd6-1 의 `paper-selected` 상자는 pitch 60 에서 기울었다(NB-688). 상자가 한 색이라 yaw 는 재지 못했다.
+kd6-1 의 `paper-selected` 상자는 pitch 60 에서 기울었다(NB-688). 이 상자는 한 색이라 yaw 는 jui70-kn-15 에서 쟀다.
 
 ## 레이아웃 해석, 폼, 팩토리 jui70-ka3 (2026-12-12)
 
@@ -905,6 +905,50 @@ TXT-11 의 "bare 번역 키는 번역되지 않음" 은 이 label 경로에서�
 | 오른쪽 클릭, 가운데 클릭 | `menu_secondary_select`, `menu_tertiary_select` |
 
 스페이스, Delete, 백스페이스, Home, End, Page Up, Page Down, Z, X, C, R, F, B, 1~4, W, A, S, D, 쉼표, 마침표에서는 폼이 열린 채였다. 측정 도구가 보낸 Ctrl과 Shift 조합은 조합으로 들어가지 않아 판정하지 않았다.
+
+## 파티클 알파 경계와 대화 태그 jui70-kn-8 (2026-12-12)
+
+- 256x64 그림에서 가로 픽셀 x 의 알파를 x 로 두고 그렸다. `particles_alpha` 는 가로 가운데(x 128)부터 오른쪽을 불투명하게 그렸고 왼쪽은 그리지 않았다. `particles_blend` 는 알파대로 이어지는 투명도로 그렸다(ALT-05).
+- 대화 장면 a 를 Esc 로 닫은 기록은 `open_a close_a cleanup_a` 였다. 탭 버튼(태그 붙이기, `dialogue open b`)을 누르고 b 를 Esc 로 닫은 기록은 `open_a close_a open_b close_b cleanup_b` 였다. 닫힘 명령 마지막에 태그를 지우므로 두 경우 모두 끝난 뒤 태그가 없었다(HOST-23).
+- 이 게임 실행에는 패킷 캡처가 붙지 않아 `spawnParticle` 패킷 수(ALT-08)는 재지 못했다.
+
+## 엔티티 보관함 창 jui70-kn-4 (2026-12-12)
+
+- 우클릭으로 연 화면(HOST-16): `container`(`private: false`), `inventory`, `minecart_chest`, `chest_boat` 는 `small_chest_screen`, `hopper` 와 `minecart_hopper` 는 `hopper_screen`. `container` 에 `private: true`, `none`, `horse` 는 열리지 않았다.
+- 수동 라디오(INP-14): 인덱스 0, 1, 0, 2 인 토글 넷(a, b, c, d)을 a, b, c, a, d 순서로 누르면 켜진 것은 a, b, c, a 와 c, d 였다.
+- `button.drop_one`(INP-46, INP-17): 누르는 동안 세 칸의 `#hover_text` 가 모두 비고 떼면 돌아왔다. 칸 `#hover_text` 로 `#visible` 을 정한 버튼도 같았고 3초 뒤에도 이름이 있었다. 스크립트 이벤트는 같은 틱에 `entitySpawn minecraft:item`, `entityItemDrop minecraft:player` 순서였다.
+- `#item_custom_color`(EXP-23): `0x123456` 으로 염색한 커스텀 아이템 -15584170, 염색하지 않은 가죽 모자 -6265536, 막대기 -1.
+- 상자 화면에서 `$gate|default` 를 선언한 호스트 하나를 `$gate` 둘과 기본값으로 세 번 참조하자 셋 다 그려졌다(FILE-15).
+- 빈 칸을 2틱마다 다이아몬드 5개로 채우게 하고 그 칸을 집자 합계가 5에서 10이 됐다(HOST-20).
+
+## 서버 폼 jui70-kn-6, kn-9, kn-10, kn-13 (2026-12-12)
+
+- 버튼 60개 폼의 버튼 목록 y 는 처음 253, 스크롤 막대 아래쪽을 누른 뒤 -6794, 닫고 다시 열면 253 이었다(HOST-10).
+- `third_party_server_screen` 의 `button_mappings` 를 비운 모달 폼은 Esc 로 닫히지 않았고 제출과 `closeAllForms` 는 동작했다(INP-29).
+- 토글, 머리글, 라벨, 구분선, 드롭다운 폼의 `formValues` 는 `[false,null,null,null,0]` 이었다.
+- 높이 0 패널을 넘친 버튼 넷은 눌렸고 `selection` 은 0, 1, 2, 3 이었다(PAT-13).
+- 측정 도구의 휠 입력은 `feed`, `post` 어느 쪽으로도 스크롤을 움직이지 못해 LAY-71 의 한 칸 거리는 재지 못했다.
+- `button_mappings` 에 `insert_back` 한 `global` 매핑(`button.menu_inventory_drop` 에서 `button.menu_exit`)으로 Q 가 폼을 닫았다(MOD-03).
+- 두 팩의 `replace`(MOD-13): `chat_screen_content` 의 `new_messages_button` 을 둘 다 같은 이름으로 바꾸면 위 팩 것이 남고 두 팩의 `insert_back` 은 모두 들어갔다. `pause_screen_content` 의 `skin_panel` 을 아래 팩이 다른 이름으로 바꾸면 위 팩의 `replace` 와 `insert_back` 이 모두 빠졌고 content log 에는 줄이 없었다.
+
+## HUD 마우스 입력 jui70-kn-7, kn-7b (2026-12-12)
+
+- `hud_screen` 에 `always_accepts_input: true` 를 준 kn-7 과 주지 않은 kn-7b 의 결과가 같았다. HUD 가 맨 위일 때 포인터를 버튼에 두면 `hover_control`, 누르고 있어도 `hover_control` 이었다(INP-16).
+- 채팅과 인벤토리를 열면 두 팩 모두 HUD 에 넣은 컨트롤이 화면에 없었다.
+
+## Ore UI 문서의 팩 그림 jui70-kn-16 (2026-12-12)
+
+- `gameplay.html` 문서에 `background-image: url("pack://textures/...png")` 칸 넷을 넣었다. Ore UI 화면이 없는 HUD 에서는 그려지지 않았고, `CustomForm` 을 띄우자(`/gameplay/data-driven`) 그려졌다.
+- 월드 리소스팩이 바꾼 `items/apple` 은 팩의 자홍색, 팩에만 있는 `kn14/own` 은 초록색, 바닐라 `items/stick` 은 막대기, 없는 `kn14/none` 은 빈 칸이었다(ALT-12).
+
+## 기본 인형의 카메라 회전 jui70-kn-15 (2026-12-12)
+
+- 기본 `paper_doll_renderer` 인형의 머리 위 상자 뼈를 `query.camera_rotation` 으로 돌렸다. 플레이어 yaw 0, 45, 90, 180, -90 에서 앞을 본 면은 빨강, 빨강과 노랑, 노랑, 초록, 파랑이었다(ALT-17).
+
+## 블록 ID, 작은 창 jui70-kn-11, kn-12 (2026-12-12)
+
+- `#item_id_aux` 로 그린 -1235 부터 -1274 까지의 칸은 커스텀 블록이 없을 때와 3개 있을 때가 같았다. -1247, -1248, -1251 부터 -1255 까지는 두 경우 모두 빈 칸이다. 커스텀 블록은 c, b, a 순서로 -9745, -9746, -9747 이었다(ANI-24).
+- 창 안쪽을 376x250 이하로 줄이려 하면 Windows 가 464x231 에서 멈췄다. 464x250 에서 GUI 464x252, 464x240 에서 464x240, 464x231 에서 464x231 이었다(LAY-47).
 
 ## 레이아웃 해결기 r2 (2026-12-11)
 

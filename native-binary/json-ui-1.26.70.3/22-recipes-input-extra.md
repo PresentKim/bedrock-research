@@ -333,7 +333,7 @@
 - `hud_player_renderer` 는 플레이어의 몸과 머리 회전만 바꾸고 이 컴포넌트는 그대로 둔다. 그래서 카메라 값을 읽는다. `live_horse_renderer` 로 플레이어가 아닌 엔티티를 그릴 때도 같을 것으로 보지만 재지 않았다.
 - 뼈 애니메이션은 엔티티마다 한 프레임에 한 번만 계산된다. 애니메이션 컴포넌트는 마지막으로 계산한 프레임 번호를 +0x378 에 두고, 전역 프레임 번호보다 작을 때만 다시 계산한다. 렌더 문맥의 표시 바이트 하나가 켜져 있으면 다시 계산하지만, UI 렌더러가 이 바이트를 켜는지는 읽지 않았다. 그래서 같은 프레임에 같은 엔티티를 여러 번 그리면 첫 그리기가 정한 뼈 값을 나머지가 함께 쓴다. render controller 조건은 여기에 들지 않고 그릴 때마다 계산된다(`query.is_in_ui` 가 인형마다 다르게 나온 실측과 맞음).
 - 실측(jui70-kd6-1, 뼈 회전 `[query.camera_rotation(0), query.camera_rotation(1), 0]`, 1인칭): 가만히 서 있을 때 `live_player_renderer`, `use_live_player: true` 인형, 플레이어를 그린 `live_horse_renderer` 의 상자는 yaw 0, 90, 180, -90 과 pitch 60 에서 모두 같은 면을 보였다. 웅크려 바닐라 HUD 인형과 kit 의 `hud_player_renderer` 가 함께 그려지는 동안에는 yaw 0 과 90 에서 다른 면을 보였고, 앞의 세 인형도 함께 바뀌었다. 바닐라 HUD 인형이 먼저 그려져 카메라 값으로 계산한 뼈를 나머지가 쓴 것으로 읽힌다.
-- `use_live_player` 없는 `paper_doll_renderer` 는 플레이어의 회전 컴포넌트를 건드리지 않는다. 같은 실측에서 이 인형의 상자는 pitch 60 에서 기울었고, 웅크리는 것과 상관없었다. 상자가 한 색이라 yaw 는 재지 못했다.
+- `use_live_player` 없는 `paper_doll_renderer` 는 플레이어의 회전 컴포넌트를 건드리지 않는다. 같은 실측에서 이 인형의 상자는 pitch 60 에서 기울었고, 웅크리는 것과 상관없었다. 면마다 색이 다른 상자로 잰 jui70-kn-15 에서는 yaw 도 따라 돌았다.
 
 ## NB-689 게임 화면 자료는 facet 이 아니라 engine query 로 등록된다
 - 함수: 0x1414fda10 (query 목록 등록), 0x14156c6a0 (query 하나 등록), 0x14157d310, 0x14157d430 (`vanilla.gameplay.furnace`), 0x14ef11340, 0x14eef7e40 (facet `vanilla.screenTechStack`, `vanilla.resourcePackOverrides`), 0x1471f0c70
