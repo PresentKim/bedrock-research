@@ -29,7 +29,7 @@
 | 번호 | 제안 규칙 | NB | 확신도 | 실측 | kit | 규칙 |
 | --- | --- | --- | --- | --- | --- | --- |
 | G03 | `modifications` 항목에 `array_name` 과 `control_name` 이 모두 없거나(코드 5), `operation` 이 없거나(8) 표에 없는 이름이거나(9), insert 계열과 `replace` 에 `value` 가 없거나 null 이면(7) 그 팩 파일 사본 전체(다른 정의 덮기 포함)가 버려진다. content log 에는 아무것도 남지 않는다. 번역 문장은 `en_US.lang` 의 `uiPackError.*` 다. | NB-888, NB-881, NB-885, NB-887 | 높음 | 없음 | 예 (같은 파일의 다른 덮기가 사라지는지로) | MOD-26 |
-| G04 | 팩 오류가 기록되면 월드 입장 때 채팅에 `At least one of your resource or behavior packs failed to load.`(`%multiplayer.packErrors`)가 나올 수 있다. UI 사본 오류가 이 판정에 들어가는지는 코드로 정하지 못했다. | NB-902, NB-909 | 낮음 | jui70-kc kc-packerror-join (판정 못 함) | 예 | MOD-27 (proposed) |
+| G04 | 팩 오류가 기록되면 월드 입장 때 채팅에 `At least one of your resource or behavior packs failed to load.`(`%multiplayer.packErrors`)가 나온다. 이 판정은 팩 저장소가 팩을 읽을 때 만든 보고서를 보며 UI 사본 오류는 들어가지 않는다. 경고와 같은 uuid 의 팩 둘은 세지 않는다. | NB-673, NB-677, NB-902, NB-909 | 높음 | jui70-kc kc-packerror-join, jui70-kc4-6 (판정 못 함) | 예 | MOD-27 (proposed) |
 
 ## 03 컨트롤과 레이아웃 (LAY)
 
@@ -102,10 +102,10 @@
 | G39 | 팩이 정한 `end_event` 이름으로 같은 화면의 다른 애니메이션 `play_event` 를 시작할 수 없다. `end_event` 는 화면 컨트롤러로만 가므로 그 이름을 등록한 컨트롤러(HUD 의 `hud_title_text_complete` 등)가 있을 때만 의미가 있다. 이어 붙이려면 `next` 를 쓴다. | NB-974 | 중간 | jui70-anim ani-next-event | 예 | ANI-57 |
 | G40 | `easing` 공식은 Penner 계열이지만 `in_elastic`, `out_elastic`, `in_out_elastic` 의 주기는 0.3 이고, `in_expo` 는 t = 0 에서 약 0.001, `out_expo` 는 t = 1 에서 약 0.999 다(끝 프레임은 `to` 로 쓴다). `spring` 은 iTween 꼴이다. back 과 elastic 은 from..to 밖으로 나간다. | NB-603 | 높음 | 없음 | 예 (여러 시점 스크린숏) | ANI-58 |
 | G41 | 애니메이션 `duration` 이 0 이하면 0.01 초로 본다. `play_event` 가 있으면 그 이벤트를 받을 때까지, 없고 `wait_until_rendered_to_play` 가 true 면 처음 그려질 때까지 기다린다. | NB-605 | 높음 | 없음 | 예 | ANI-59 |
-| G42 | 컨트롤 `property_bag` 의 `wait_duration_scaler`(기본 1.0)는 `anim_type: wait` 의 `duration` 에 곱해진다. 다른 종류에는 쓰이지 않는다. | NB-609, properties.json property_bag | 높음 (읽기), 중간 (시점) | 없음 | 예 | ANI-60 |
+| G42 | 컨트롤 `property_bag` 의 `wait_duration_scaler`(기본 1.0)는 팩토리가 만든 컨트롤에서만 `anim_type: wait` 의 `duration` 에 곱해진다. 다른 종류에는 쓰이지 않는다. | NB-609, NB-650, properties.json property_bag | 높음 (읽기, 부르는 자리) | jui70-kb3 kb31-wait-scaler (정의 컨트롤에서 곱해지지 않음), jui70-kb4r kb4r-3 (팩토리 컨트롤에서 곱해짐) | 예 | ANI-60 |
 | G43 | `inventory_item_renderer` 는 bag 의 `#charged_item` 이 0 보다 크면 위 8비트를 숫자 ID, 아래 8비트를 데이터로 보고 장전된 아이템을 따로 그린다. `#disabled_filter_visible`, `#item_pickup_time` 도 읽는다. | NB-896 | 높음 | 없음 | 예 | ANI-61 |
 | G44 | `grayscale: true` 는 `color` 틴트를 먼저 곱한 뒤 0.3 R + 0.59 G + 0.11 B 로 흑백을 만든다(빨강 `[1, 0.2, 0.2]` 은 회색 112). ANI-31 의 "확인하지 않은 것" 을 채운다. | NB-986 | 높음 | jui70-e e8 | 예 | ANI-31 넓힘 |
-| G45 | 텍스처 옆 `.json`(nineslice, base_size)을 해석하지 못하면 `Failed to resolve companion texture info for '%s'. ...`, nine-slice 값이 없으면 `Companion texture info for '%s' does not contain nine-slice insets. ...` 오류(UI error)가 난다. | messages.json (NB 번호 없음) | 중간 | 없음 | 예 (로그) | ANI-62 |
+| G45 | 텍스처 옆 `.json`(nineslice, base_size)을 해석하지 못하면 `Failed to resolve companion texture info for '%s'. ...`, nine-slice 값이 없으면 `Companion texture info for '%s' does not contain nine-slice insets. ...` 오류(UI error)가 난다. JSON UI image 의 길이 아니라 facet `vanilla.resourcePackOverrides` 의 길에서만 난다. | NB-651, messages.json | 높음 | jui70-kb3 kb3-5 (image 에서는 나지 않음) | 예 (로그) | ANI-62 |
 
 ## 10 화면 호스트와 데이터 (HOST)
 

@@ -206,9 +206,32 @@ kit 은 `golden-measure/cases/kc3-1.mjs` .. `kc3-6.mjs`, 사례별 예상은 같
 | kc3-4 npc dialogtext (HOST-21) | `#dialogtext` 로 내 패널만 보임, `scene_tag` 와 `text` 가 달라도 됨 (NB-851) | `kc3_plain` 은 바닐라만, `kc3_scene` (글 `KC3DLG main`) 은 내 자홍 패널. 운영자라 교사 화면이 열렸고 그 위에 내 패널 | 맞음 |
 | kc3-4 npc buttons (HOST-22) | 버튼 이름으로 모양, 누르면 `button.student_button` 으로 명령 실행 (NB-851) | 셀 순서 TabB 시안, TabA 노랑(파일 순서), `kc3_pressB` 클릭 뒤 화면 닫힘, 채팅 `kc3btn B`. 정리 뒤 `NPC 사망` | 맞음 |
 
+## 화면 속성, 두 팩, 서버 폼, 입장 문장 jui70-kc4 (2026-12-12)
+
+kit 은 `golden-measure/cases/kc4-1.mjs` .. `kc4-6.mjs`, 사례별 예상은 같은 이름의 `.expect.md`, 단계는 `.steps.mjs` 다. 창 1920 x 1009, GUI 480 x 253, 배율 4. kc4-1, 2 는 `lib/kc4.mjs` 를 함께 쓰고 화면 속성만 다르다. kc4-3 은 kit 팩 아래에 시험 팩 하나를 더 켠다. kc4-4 는 조준이 빗나가 전부, kc4-5 는 인벤토리 재정의 때문에 뒤쪽 두 사례(stage, 대화)를 재지 못했다. 다시 재는 kit 은 시선을 고친 kc4-4 와, 인벤토리 재정의가 없는 kc4-7 이다.
+
+| 사례 | 코드 예상 (NB) | 결과 | 판정 |
+| --- | --- | --- | --- |
+| kc4-1 pause (HOST-36, 38) | `render_only_when_topmost: false` 와 `$screen_animations: []` 를 준 HUD 는 일시 정지 아래에 보이고, `$screen_bg_content` 의 표시는 나가기 페이드로 사라짐 (NB-672, 960, 976) | 자홍과 핫바가 일시 정지 배경에 어둡게 덮인 채 보임, 시안 없음, 닫으면 둘 다 돌아옴. 주황은 자홍과 겹치지 않는 자리에 놓여 겹친 순서는 보지 못함 | 맞음 |
+| kc4-2 pause (HOST-36) | 기본값 HUD 는 일시 정지 아래에 그려지지 않음 (NB-408, 960) | 자홍 없음, 주황과 게임 월드는 보임 | 맞음 |
+| kc4-1 hurt (HOST-36) | kit 예상은 `close_on_player_hurt: true` 인 서버 폼이 피해에 닫힘. 쓰는 코드는 찾지 못함 | 서바이벌에서 `applyDamage(1)` 이 true, 폼은 그대로 남고 Esc 로 닫을 때 `UserClosed`. 기본값인 kc4-2 도 같음 | 예상과 다름, 코드로 설명 못 함. HOST-36 을 고침 |
+| kc4-3 감싸기 (MOD-09) | 래퍼는 어느 팩에 있든 모든 사본을 합친 뒤의 정의를 받음 (NB-204, 894) | 위 팩 래퍼에 아래 팩의 파랑, 아래 팩 래퍼에 위 팩의 시안, `visible: false` 래퍼는 보이지 않음 | 맞음 |
+| kc4-3 화면 재선언 (MOD-12) | 같은 속성은 위 팩, 다른 속성은 합쳐짐 (NB-212, 515) | `$screen_bg_content` 는 위 팩의 초록만, 아래 팩만 준 `render_game_behind: false` 도 적용되어 단색 배경 | 맞음 |
+| kc4-3 `controls` 와 `modifications` (MOD-21) | 배열은 위 팩 것만, `modifications` 는 둘 다 (NB-212, 515, 885) | `long_form` 자식은 위 팩의 것만, 넣은 노랑과 파랑은 둘 다 있음 | 맞음 |
+| kc4-4 엔티티 컨테이너 (HOST-52) | `restrict_to_owner` 에 따라 열림 (NB-917) | 세 번 모두 `hud_screen`. 플레이어가 하늘을 보아 조준점이 엔티티에 닿지 않음. `kc4 left 0` | 판정 못 함, kit 잘못 |
+| kc4-5 레코드 (HOST-08) | `k012`, `t3`, `n8`, 한글 한 글자 (NB-734, 735, 737) | `k012`, `t3`, 빈 글, `가` | 셋 맞음. `n8` 칸은 식 안의 `))` 뒤 항이 앞 문자열을 버리는 규칙(NB-722)을 빠뜨린 kit 예상 잘못 |
+| kc4-5 토큰 (HOST-09) | `~Fo`, `~Xb` 만 참, 대소문자 구분 (NB-732, 734) | 초록과 파랑만 | 맞음 |
+| kc4-5 접두사 (HOST-15) | 접두사 하나로 바닐라와 내 표시를 반대로 켬 (NB-849, 735) | 접두사 있음: 시안만. 없음: 바닐라 타이틀 `PLAIN` 만 | 맞음 |
+| kc4-5 동적 속성 (HOST-20) | 쌓이는 아이템은 1개여도 오류 (NB-675) | 돌은 `Cannot set dynamic properties on stackable items.` 가 든 오류, 다이아몬드 검은 ok | 맞음 |
+| kc4-5 폼 둘 (HOST-10) | 둘째는 바로 `UserBusy`, 쌓아 두지 않음 (NB-674) | `SECOND` 는 `UserBusy`, 화면에는 `FIRST`, 닫으면 `UserClosed` | 맞음 |
+| kc4-5 인벤토리 위 폼 (HOST-10) | `is_showing_menu: false` 인 화면 위에는 폼이 열림 (NB-674) | `inventory_screen` 다음 `third_party_server_screen` | 맞음 |
+| kc4-5 스크롤 (HOST-10) | 다시 열면 맨 위 (NB-779) | 목록이 내려가지 않고 강조만 `LONG_2` 로 옮겨 감. 다시 열면 `LONG_0` 강조 | 판정 못 함 |
+| kc4-5 stage, 대화 (HOST-40, 23) | 기록하는 사례 (NB-676) | `is_showing_menu: false` 를 준 인벤토리에서 Esc 가 인벤토리를 닫지 않아 그 뒤 단계가 모두 `pause_screen` 에서 돌았음 | 판정 못 함, kit 잘못 |
+| kc4-6 입장 문장 (MOD-27) | UI 사본 오류는 문장을 더하지 않음 (NB-673) | 사본 오류가 났다는 로그 있음. 입장 문장은 UI 오류가 없는 kb4r-1, kb4r-2 에도, 매니페스트가 엄격한 JSON 이 아닌 폴더 둘을 치우기 전과 뒤에도 나옴 | 판정 못 함. 원인 팩을 찾지 못함 (NB-677) |
+
 ## 입력, 텍스트, 이미지, 애니메이션 jui70-kb3 (2026-12-12)
 
-kit 은 `golden-measure/cases/kb3-1.mjs` .. `kb3-8.mjs`, 사례별 예상은 같은 이름의 `.expect.md`, 단계는 `.steps.mjs` 다. kb3-3 은 행동 팩 ActionFormData 를 `/scriptevent jui:form go` 로 띄운다. 창은 1920 x 1057 (GUI 480 x 265). kit 마다 새로 켠 게임에서 재고 끝나면 게임을 닫는다. kb3-5, kb3-7, kb3-8 게임은 content log 파일을 하나도 만들지 않았다(로그 줄이 한 줄도 없었다). kb3-6 게임의 `ContentLog2026-12-12_04-07-23_1.txt` 에는 `[Localization][warning]` 줄만 있어 `[UI]`, `[Json]` 만 남기는 `ui_log.txt` 에서는 빠졌다. kb3-5, kb3-7, kb3-8 화면에는 `하나 이상의 리소스 팩 또는 행동 팩을 불러오지 못했습니다.` 알림(`%multiplayer.packErrors`)이 떠 있었다. 이 알림은 플레이어 입장 알림 함수 0x14765e8e0 이 팩 목록 검사 0x142eb7320 에서 어느 팩의 오류 목록(+0x78)이 비어 있지 않을 때 띄운다. 오류는 팩 보고서에 쌓이고 content log 에는 쓰이지 않아, 어떤 오류인지는 찾지 못했다. kb3-6(`texts/` 만 담음)에는 알림이 없었고 세 kit 은 `textures/` 나 `font/` 에 파일을 담았다. 46건 가운데 42건이 맞고, 3건은 예상과 달라 코드로 설명했으며(kb31-known-props 의 `use_last_focus`, kb31-wait-scaler 는 일부만, kb3-7), 1건은 일부만 판정했다(kb31-renderers 의 인형). kb3-5 의 companion 로그가 나오지 않은 것은 따로 적는다.
+kit 은 `golden-measure/cases/kb3-1.mjs` .. `kb3-8.mjs`, 사례별 예상은 같은 이름의 `.expect.md`, 단계는 `.steps.mjs` 다. kb3-3 은 행동 팩 ActionFormData 를 `/scriptevent jui:form go` 로 띄운다. 창은 1920 x 1057 (GUI 480 x 265). kit 마다 새로 켠 게임에서 재고 끝나면 게임을 닫는다. kb3-5, kb3-7, kb3-8 게임은 content log 파일을 하나도 만들지 않았다(로그 줄이 한 줄도 없었다). kb3-6 게임의 `ContentLog2026-12-12_04-07-23_1.txt` 에는 `[Localization][warning]` 줄만 있어 `[UI]`, `[Json]` 만 남기는 `ui_log.txt` 에서는 빠졌다. kb3-5, kb3-7, kb3-8 화면에는 `하나 이상의 리소스 팩 또는 행동 팩을 불러오지 못했습니다.` 알림(`%multiplayer.packErrors`)이 떠 있었다. 이 알림은 플레이어 입장 알림 함수 0x14765e8e0 이 팩 목록 검사 0x142eb7320 에서 어느 팩의 오류 목록(+0x78)이 비어 있지 않을 때 띄운다. 이 목록은 팩 저장소가 폴더의 팩을 읽을 때 만든 보고서이고(NB-673), `ui/` 파일만 가진 kf-1, kb3-4 화면에도 알림이 있으므로 `textures/`, `font/` 는 원인이 아니다. 알림이 없는 화면(kb3-6)은 늦게 찍은 한 장이라 근거로 쓰지 않는다. 46건 가운데 42건이 맞고, 3건은 예상과 달라 코드로 설명했으며(kb31-known-props 의 `use_last_focus`, kb31-wait-scaler 는 일부만, kb3-7), 1건은 일부만 판정했다(kb31-renderers 의 인형). kb3-5 의 companion 로그가 나오지 않은 것은 따로 적는다.
 
 | 사례 | 코드 예상 (NB) | 결과 | 판정 |
 | --- | --- | --- | --- |
@@ -216,7 +239,7 @@ kit 은 `golden-measure/cases/kb3-1.mjs` .. `kb3-8.mjs`, 사례별 예상은 같
 | kb31-fill-cover | `fill` 은 가운데를 잘라 채움. `sq` 30 x 30 은 uv [66,0] 30 x 30, `wide` 80 x 10 은 uv [0,4.875] 162 x 20.25 와 같음 (NB-569) | 두 쌍의 픽셀 차 평균 2 이하 (255 기준) | 맞음 |
 | kb31-parent-color | 부모 image `color` 는 자식에 곱해지지 않음 (NB-972) | 부모 빨강 (128,26,26), 자식 상자 (128,128,128) 로 다른 흰 상자와 같음, 글 `AB` (255,255,255) | 맞음 |
 | kb31-dur-zero | alpha `duration` 0, -1 은 바로 끝나 to 0, 1000 은 그대로 보임 (NB-605) | 0, -1 칸 검정, 1000 칸은 다른 상자와 같은 밝기, t0 .. t24 내내 | 맞음 |
-| kb31-wait-scaler | property_bag `wait_duration_scaler` 를 wait duration 에 곱함. plain 사라짐, slow(1 x 1000) 남음, fast(1000 x 0.001) 사라짐, w_alpha 투명 (NB-609, 606) | t0 트리에 plain, slow 없음. fast 는 끝(30 초 뒤)까지 남음. w_alpha 는 투명하고 트리에 남음 | 예상과 다름, 일부만 설명. 만들 때 준 property_bag 값은 wait 길이를 어느 쪽으로도 바꾸지 않았다. 곱하는 0x145e36650 은 wait, alpha 애니메이션 vtable 의 슬롯 4 인데 부르는 곳은 찾지 못했다. NB-609 와 ANI-60 을 고침 |
+| kb31-wait-scaler | property_bag `wait_duration_scaler` 를 wait duration 에 곱함. plain 사라짐, slow(1 x 1000) 남음, fast(1000 x 0.001) 사라짐, w_alpha 투명 (NB-609, 606) | t0 트리에 plain, slow 없음. fast 는 끝(30 초 뒤)까지 남음. w_alpha 는 투명하고 트리에 남음 | 예상과 다름, 일부만 설명. 정의의 property_bag 값은 wait 길이를 어느 쪽으로도 바꾸지 않았다. 곱하는 0x145e36650 은 팩토리가 컨트롤을 만들 때만 불리므로(NB-650) 정의에 있는 컨트롤에는 곱해지지 않는다. 팩토리 쪽은 아래 jui70-kb4r 의 kb4r-3 에 있다 |
 | kb31-easing | offset 30 에서 180, 30 초. `out_back`, `out_elastic`, `in_out_elastic`(주기 0.3) 식 (NB-603, 605) | 흰 `e_lin` 의 x 로 t 를 구해 t = 0.29 .. 1.0 의 아홉 장을 비교. 차이 0.3 GUI 이하, t = 0.485 의 `in_out_elastic` 만 1.2 GUI (가파른 곳의 프레임 차). Penner 주기 0.45 열과는 맞지 않음 | 맞음 |
 | kb31-format-mn | `§m` 약 (238,34,44), `§n` 약 (200,115,99), `§z` 는 흰색이고 폭에 안 듦 (NB-528, 549) | `§m` (238,34,44), `§n` (200,115,99), 밑줄, 취소선 없음. `§zABCD` 와 `ABCD` 폭 같고 `z` 안 보임 | 맞음 |
 | kb31-renderers | 모르는 이름 두 줄 `Unrecognized renderer`, `background_renderer` 로그 없음, `rotation: AUTO` 는 `none`, 인형 def 에 `modelname`, `entity_identifier` Unknown (NB-616, 823, 350, 216) | 로그 두 줄과 Unknown 두 줄은 예상대로. 세 칸 모두 아무것도 안 그림. 두 인형도 HUD 에서 아무것도 그리지 않아(t0 .. t12 같은 화면) 회전은 판정 못 함 | 일부만 판정. 로그와 Unknown 은 맞음 |
@@ -238,7 +261,7 @@ kit 은 `golden-measure/cases/kb3-1.mjs` .. `kb3-8.mjs`, 사례별 예상은 같
 | kb3-4 edit-typed | `max_length` 3 edit box 의 `#item_name` 을 다른 label 이 읽음 (NB-539, 922) | 상자와 아래 label 모두 `abc` | 맞음 |
 | kb3-5 num | `nineslice_size: 2`, `base_size` 8 x 8 이면 테두리 2 GUI (NB-563, 572) | 빨강 테두리 약 2 GUI | 맞음 |
 | kb3-5 arr | `[2, 0, 0, 0]` 은 왼쪽 2, 오른쪽 약 12.7, 위아래 10 GUI (NB-563, 572) | 왼쪽 2.1, 오른쪽 12.8, 위아래 10 GUI | 맞음 |
-| kb3-5 bad, ase, none | 원소 둘인 배열, `meta` 객체, json 없음은 9-slice 없이 늘임, 테두리 10 GUI (NB-563, 572) | 세 칸 모두 테두리 10 GUI. content log 파일이 생기지 않아 companion 오류 두 가지 모두 나오지 않음 | 화면은 맞음, 로그는 예상과 다름. 두 문구는 0x140dcd980 이 `[UI][error]`(구역 0x21, 수준 3)로 쓰는데, 이 길에서는 나지 않았다. 이미지 컨트롤이 옆 json 을 읽는 길이 이 함수를 거치지 않는 것으로 보이나 확인하지 않음 |
+| kb3-5 bad, ase, none | 원소 둘인 배열, `meta` 객체, json 없음은 9-slice 없이 늘임, 테두리 10 GUI (NB-563, 572) | 세 칸 모두 테두리 10 GUI. content log 파일이 생기지 않아 companion 오류 두 가지 모두 나오지 않음 | 화면은 맞음, 로그는 예상과 다름. 두 문구는 0x140dcd980 이 `[UI][error]`(구역 0x21, 수준 3)로 쓰는데, 이 길에서는 나지 않았다. 이미지 컨트롤이 옆 json 을 읽는 길은 이 함수를 거치지 않는다(NB-651) |
 | kb3-6 `kb36.ok`, `kb36.after` | 깨진 줄 뒤의 줄도 읽힘 (NB-548) | `KB36OK`, `AFTERX` | 맞음 |
 | kb3-6 `kb36.broken`, `kb36.tail` | `=` 없이 줄바꿈이나 파일 끝이 오면 그 줄은 저장되지 않음 (NB-548) | 키 그대로. content log 에 `[Localization][warning]-Line: 2 - Invalid lang file format. New line character was found while parsing key: 'kb36.broken'.` 와 `Line: 5 - ... Null character was found while parsing key: 'kb36.tail'.` 이 두 번씩 | 맞음. 경고는 0x140df3ab0 이 구역 0x14(Localization), 수준 2 로 쓴다 |
 | kb3-6 `kb36.upper`, `KB36.Upper` | 파일의 `KB36.Upper` 키를 소문자로 저장 (NB-548, 546) | 둘 다 `UPPERX` | 맞음. 찾는 쪽 키도 대소문자를 가리지 않는 것은 기록 |
@@ -246,6 +269,24 @@ kit 은 `golden-measure/cases/kb3-1.mjs` .. `kb3-8.mjs`, 사례별 예상은 같
 | kb3-8 `both` | 확장자 없는 경로는 `.tga` 를 `.png` 보다 먼저 찾음 (NB-562) | 빨강(tga) | 맞음 |
 | kb3-8 `tga_only`, `png_only` | 대조 | 빨강, 초록 | 맞음 |
 | kb3-8 `both.png`, `both.tga` | 기록만 | 초록, 빨강 | 기록. 확장자를 붙이면 그 파일을 쓴다 |
+
+## 팩토리 wait, 흑백 PNG, 아이템 렌더러, modal, 포커스, 버리기 jui70-kb4r (2026-12-12)
+
+kit 은 `golden-measure/cases/kb4r-3.mjs` .. `kb4r-10.mjs`, 사례별 예상은 같은 이름의 `.expect.md`, 단계는 `.steps.mjs` 다. GUI 배율 4. kb4r-3, 4, 5, 7 의 창은 1920 x 1057(그림 1833 x 1009), kb4r-6, 8, 9, 10 은 1920 x 1009(그림 같은 크기)다. 이 묶음에서 자기 content log 를 남긴 실행은 kb4r-6 뿐이고 `[UI]`, `[Json]` 줄은 0 이었다. 나머지 실행의 `ui_log.txt` 는 앞선 세션의 `ContentLog2026-12-12_09-37-10_1.txt` 를 가리키므로 로그 줄 수를 근거로 쓰지 않는다. kb4r-8 과 kb4r-9 는 `tree.txt` 에 `jui70_` 컨트롤이 없지만 월드는 열려 있었다. 마지막 화면이 HUD 가 아니라 인벤토리(`inventory_screen`)였기 때문이고, 원인은 아래 modal 줄의 Esc 다.
+
+| 사례 | 코드 예상 (NB) | 결과 | 판정 |
+| --- | --- | --- | --- |
+| kb4r-3 wait 배율 (ANI-60) | 타이틀 팩토리가 만든 컨트롤에서 1 초 x 1000 은 남고 1000 초 x 0.001 은 1 초에 사라짐. `next` 의 wait 는 배율 없음. 정의 컨트롤은 배율 없음 (NB-650) | 배율 1000 은 끝(약 12 초)까지 남음, 0.001 은 a500 에 있고 a2000 에 없음, 0.001 초 다음 `next` 1 초(배율 1000)는 a500 에 있고 a2000(실제 2015 ms)에 없음. 정의 컨트롤은 첫 화면에 이미 없음. 두 번째 타이틀도 같음 | 맞음 |
+| kb4r-3 재시작 (ANI-12) | 새로 만든 컨트롤의 애니메이션은 처음부터 (NB-608) | 6 초 offset(0 에서 180)의 x 가 a500 약 24, a4000 약 128, b500 약 27 GUI. 정의 컨트롤은 180 에 멈춤 | 맞음 |
+| kb4r-4 흑백 PNG (ANI-34) | 파란 바탕 위 1 채널 (0,0,255), (28,28,198), (113,113,198), (255,255,255), 2 채널과 RGB 는 불투명 (NB-653) | 픽셀 값이 같음 | 맞음 |
+| kb4r-4 텍스처 교체 (ANI-30) | 옆 json 을 새로 읽고 경과 시간을 이어 감 (NB-578, 610) | 여섯 번 바꾸는 동안 늘 새 텍스처의 색이고 프레임 번호가 같은 텍스처의 기준 image 와 같음. 기준이 0 번이 아닌 화면에서도 같음 | 맞음 |
+| kb4r-5, 6 아이템 렌더러 키 (ANI-61) | 장전된 석궁, 색이 바뀐 모자, 어두운 돌 (NB-896) | 석궁은 256 과 78336 에서 같은 장전 그림, 돌 + 78336 은 그대로. 모자 + 0xff0000 은 빨강(0xRRGGBB). `#disabled_filter_visible` 돌은 어두움 | 맞음. `#item_pickup_time`, `#show_item_pickup` 은 재지 않음 |
+| kb4r-5, 6 숫자 ID (ANI-24) | 코드로 등록하는 바닐라 아이템은 밀리지 않고, 팩 정의 아이템은 밀릴 수 있음 (NB-654) | 커스텀 3개를 더해도 1, 306, 849 .. 853 은 같음. 866, 882 .. 885 는 다름. 882 의 노란 꾸러미가 885 로 감 | 맞음. 3 만큼 밀림. 처음 밀리는 번호는 854 에서 866 가운데 하나(854 에서 865 는 재지 않음) |
+| kb4r-7 modal 없음 (INP-26 대조) | 안팎 버튼 모두 반응, 두 scroll view 모두 휠로 움직임 | 버튼 둘 다 hover 노랑, 누름 초록. Esc 로 인벤토리 닫힘. 휠은 어느 scroll view 도 움직이지 못함 | 버튼 맞음. 휠이 닿지 않아 kb4r-7 .. 9 의 scroll view 부분은 판정하지 않음 |
+| kb4r-8 `modal: true` (INP-26) | kit 예상은 밖 버튼도 반응 | 밖 버튼은 hover 와 누름에 바뀌지 않음, 안 버튼은 반응. Esc 로 인벤토리가 닫히지 않음 | 예상과 다름, 코드로 설명. 화면 등록이 현재 modal 밖의 컨트롤을 입력 목록에서 뺀다(NB-925) |
+| kb4r-9 `modal`, `inline_modal` (INP-26) | kit 예상은 밖 버튼도 반응 | kb4r-8 과 같음 | 예상과 다름, 코드로 설명. `inline_modal` 예외는 scroll view 컨트롤에만 있다(NB-925) |
+| kb4r-10 포커스 (INP-22) | 아래 방향키는 `focus_change_down` 대상으로, `FOCUS_OVERRIDE_STOP` 인 위 방향키는 그대로 (NB-820) | 아래 키가 가운데 버튼을 건너뛰고 지정한 버튼으로, 위 키 두 번은 그대로 | 맞음. 키보드 방향키로 확인 |
+| kb4r-10 버리기 (INP-46) | 누르는 동안 모든 칸 이름이 빔. kit 예상은 `#visible` 을 바인딩한 버튼에서는 떼도 비어 있음 (NB-652) | 누르는 동안 두 칸 이름이 빔. 바인딩한 버튼은 누르는 동안 숨었지만 떼면 이름과 버튼이 돌아옴 | 누르는 동안은 맞음, 떼고 난 뒤는 예상과 다름. 숨은 버튼도 뗌을 놓치지 않는다 |
 
 ## 레시피와 디버그 jui70-kd (2026-12-12)
 
@@ -279,6 +320,33 @@ kit 은 `golden-measure/cases/kd-1.mjs` .. `kd-4.mjs`, 사례별 예상은 같�
 | kd-dbg34-type | label `text` 12 는 `expected a string.`, `property_bag []` 는 `expected an object.` | 둘 다 나옴, 라벨 폭 0 | 맞음 |
 | kd-dbg34-silent | `clips_children "true"` 는 경고 없이 기본값 거짓 | 문자열 쪽 40 폭(자르지 않음), bool 쪽 20 폭, 로그 없음 | 맞음 |
 
+## 대안과 디버그 jui70-kd5 (2026-12-12)
+
+kit 은 `golden-measure/cases/kd5-1.mjs` .. `kd5-4.mjs`, 사례별 예상은 같은 이름의 `.expect.md`, 단계는 `.steps.mjs` 다. 창은 kd5-1 .. kd5-3 이 1920 x 1057, kd5-4 가 1920 x 1009 다. 20건 가운데 14건이 맞고, 1건은 예상과 달랐고, 5건은 판정하지 못했다. 판정하지 못한 것 가운데 kd5-hud 와 kd5-1 inventory 두 건은 kd5-4 가 다시 재어 정했다. kd5-1, kd5-3, kd5-4 의 세션은 ContentLog 파일이 남지 않았고 harness 가 앞 세션 파일을 읽었으므로 로그로 판정한 것은 없다. kd5-2 의 로그에는 `[UI]`, `[Json]` 줄이 없다.
+
+| 사례 | 코드 예상 (NB) | 결과 | 판정 |
+| --- | --- | --- | --- |
+| kd5-1 월드 대조 | 3인칭 월드 플레이어는 시안 상자 (NB-452) | 시안, 자홍 없음 | 맞음 |
+| kd5-paper-live (ALT-17) | HUD 의 `paper_doll_renderer` 와 `use_live_player: true` 는 자홍 (NB-680) | 1인칭, 3인칭 앞 사진 모두 자홍, 시안 상자 없음 | 맞음 |
+| kd5-1 pause (ALT-17) | 바닐라 일시 정지 인형에 `use_live_player: true` 하나만 더하면 자홍 (NB-680) | 자홍. 속성이 없는 kc3-6 은 시안 | 맞음 |
+| kd5-paper-default | HUD 의 속성 없는 `paper_doll_renderer` 는 시안 (NB-680) | 인형이 그려지지 않음 | 판정 못 함. 이 길의 대조는 kc3-6 |
+| kd5-live | HUD 의 `live_player_renderer` 는 자홍 (NB-680) | 인형이 그려지지 않음 | 판정 못 함 |
+| kd5-hud | HUD 의 `hud_player_renderer` 는 자홍 (NB-680) | 인형이 그려지지 않음 | 판정 못 함. 남은 표시 시간이 0 이면 그리지 않는다(NB-680) |
+| kd5-1 inventory (ALT-17) | 인벤토리 인형은 자홍 (NB-680) | 크리에이티브 검색 탭이 열려 화면에 인형이 없음 | 판정 못 함 |
+| kd5-2 uv (ALT-03, ALT-09 의 파티클 쪽) | `variable.glyph` 0..3 이 아틀라스 칸을 고르고 색은 틴트 (NB-681) | 왼쪽부터 빨강 꽉 찬 칸, 초록 왼쪽 반, 파랑 위쪽 반, 흰 칸. 빨강은 (255, 25, 25) 로 준 틴트와 같음 | 맞음 |
+| kd5-2 material (ALT-05) | `particles_blend` 는 섞이고 `particles_alpha` 는 없거나 불투명 (NB-682) | blend: 배경 (150, 192, 255) 위에서 알파 0.3 은 (182, 211, 255), 0.8 은 (234, 243, 255). alpha: 0.3 은 배경 그대로, 0.8 은 (255, 255, 255) | 맞음 |
+| kd5-2 lookat (ALT-07) | `lookat_xyz` 는 세 방향에서 카메라를 향하고 `emitter_transform_xy` 는 옆에서 얇아짐 (NB-681) | 같음. 고정 줄은 옆에서 보이지 않음 | 맞음 |
+| kd5-2 center (ALT-07) | 네 글자의 가운데가 화면 중심 | 고정 줄의 양 끝 538 과 1296, 가운데 917. 사진 폭 1833 의 중심은 916.5 | 맞음 |
+| kd5-2 player (ALT-06) | `Player.spawnParticle` 은 그 플레이어에게 보임 (NB-683) | 보임. 다른 플레이어 쪽은 재지 않음 | 맞음 |
+| kd5-fixed-hud (ALT-01) | 카메라를 옮기고 돌려도 HUD 컨트롤 자리는 같음 (NB-308, 512) | 다섯 번 모두 472,52 80 x 32. 사진에서도 같은 자리. 그동안 글리프 줄은 화면에서 약 300 px 옮겨짐 | 맞음 |
+| kd5-facet 없는 이름 (ALT-14) | OUC 의 여섯 이름은 `updated` 없음 (NB-959) | 여섯 모두 `error` `activate-facet-not-found`. 대조 `vanilla.screenTechStack` 은 `updated` | 맞음 |
+| kd5-facet 대조 | `vanilla.resourcePackOverrides` 는 `updated` (NB-928) | `error` `facet-is-already-active` | 예상과 다름. 문서가 이미 구독한 이름을 다시 요청하면 값 대신 이 오류가 온다 |
+| kd5-facet 화로 (ALT-14) | `updated` 또는 `error` (NB-959) | `error` `activate-facet-not-found`, 없는 이름과 같음 | 판정 못 함. 화로를 열지 않은 상태에서는 받을 수 없다는 것까지만 확인 |
+| kd5-4 inventory (ALT-17) | 서바이벌 인벤토리 인형(`live_player_renderer`)은 자홍 (NB-680) | 인형 머리 위 자홍 상자, 시안 상자 없음 | 맞음 |
+| kd5-4 hud standing | 가만히 서면 `hud_player_renderer` 는 그리지 않음 (NB-680) | kit 것도 바닐라 HUD 것도 인형 없음 | 맞음 |
+| kd5-hud-sneak (ALT-17) | 웅크리는 동안 kit 의 `hud_player_renderer` 가 그려지고 자홍 (NB-680) | 인형과 자홍 상자, 시안 없음 (사진 두 장) | 맞음 |
+| kd5-4 vanilla hud (ALT-17) | 바닐라 HUD 왼쪽 위 인형도 자홍 (NB-680) | 같은 사진 두 장에서 자홍, 시안 없음 | 맞음 |
+
 ## 레이아웃 해석, 폼, 팩토리 jui70-ka3 (2026-12-12)
 
 kit 은 `golden-measure/cases/ka3-1.mjs` .. `ka3-4.mjs`, 사례별 예상은 같은 이름의 `.expect.md` 다. GUI 480x265, 클라이언트 1920x1057 (배율 4). ka3-1 .. ka3-3 의 19건 가운데 15건이 맞고, 3건은 일부만 판정했고, 1건은 예상과 달랐다. ka3-4 는 그 4건을 다시 재고 단위 없는 크기를 더했다. 5건 가운데 4건이 맞고 1건(`#scrolled_to_end` 의 맨 위 뷰)은 예상과 달랐다. ka3-1 은 같은 UI 로그 7줄이 로드마다(두 번) 나왔고, ka3-2 와 ka3-3 은 unsolvable 줄이 로드마다 1줄씩, ka3-4 는 `Dangling number` 1줄이 로드마다였다.
@@ -305,10 +373,31 @@ kit 은 `golden-measure/cases/ka3-1.mjs` .. `ka3-4.mjs`, 사례별 예상은 같
 | ka3-pat09-hidden | `max_children_size` 2 는 선언해 둔 숨은 자식도 세어 먼저 지움 (NB-761, 762) | `ka3mk` 없음, `chat_grid_item` 2개 | 맞음 |
 | ka3-lay83-self | 위 lay83-dep 과 같은 줄에 나옴 | `ka3cy_s` 폭 0x0, ok2 10 | 맞음 |
 | ka3-4-lay87-visible | `visible: false` 상자를 `#visible` 로 켬. s0 과 s1(자식 다시 보임) 모두 `#ka4c2_invisible` 참, `not` 거짓, `(#ka4sp_first_hidden_child_index = 1)` 참, `#ka4c1_invisible` 없음 (NB-669) | s0, s1 모두 ka4v_inv, ka4v_idx 만 보임. s1 스택 80 폭에 `#ka4c2` 보임 | 맞음. true 는 되돌려지지 않는다 |
-| ka3-4-lay79-visible | 켠 쪽 `#scrolled_to_end` 참, 끈 쪽(맨 위) 거짓 (NB-779) | 켠 쪽 참. 끈 쪽도 참(ka4e_n 보임, ka4e_nn 숨음), 뷰는 맨 위 그대로 | 예상과 다름. 다시 읽어 일부 설명함: 결과는 1/8 위치가 바뀐 프레임에만 쓰므로 움직이지 않은 뷰는 처음 값을 가진다(15 NB-779). 처음에 참이 쓰인 까닭은 읽지 못했다 |
+| ka3-4-lay79-visible | 켠 쪽 `#scrolled_to_end` 참, 끈 쪽(맨 위) 거짓 (NB-779) | 켠 쪽 참. 끈 쪽도 참(ka4e_n 보임, ka4e_nn 숨음), 뷰는 맨 위 그대로 | 예상과 다름. 다시 읽어 설명함: 생성자가 참을 써 두고(15 NB-640), 그 뒤에는 1/8 위치가 바뀐 프레임에만 쓰므로 움직이지 않은 뷰는 참을 가진다(15 NB-779) |
 | ka3-4-lay82-unitless | `"100"` 은 폭 0 에 `Dangling number`, `"100px"` 는 100 에 경고 없음 (NB-303) | 0x16, 400x16 client px. 경고 1줄(ka4d_a) | 맞음 |
 | ka3-4-exp47-cells | `"0065536"` 과 `'x'` 표식 빼기는 돌, 그냥 `#s` 는 빈 칸 (NB-725, 734, 737, 896) | x 8 돌, 88 돌, 168 빈 칸 | 맞음 |
 | ka3-4-lay85-follow | 입력 컴포넌트가 있는 button, input_panel 만 움직임. 왼쪽 위 client px m1..m4: magenta (140,180) (200,180) (100,320) (220,500), yellow +8, cyan (200,240) (140,240) (160,260) (160,440). `"true"` 와 `hover_enabled: false` 는 고정 (NB-512, 800, 809, 313) | 모든 위치가 1 px 안에서 같음. green (288,176), white (288,232) 고정. `always_handle_pointer` 없는 orange 도 따라옴 | 맞음. orange 는 기록만(입력 목록 순서에 달림) |
+
+## 스크롤 뷰, 스크롤 패널, 생성, 바인딩 계산 횟수 jui70-ka5r (2026-12-12)
+
+kit 은 `golden-measure/cases/ka5r-1.mjs` .. `ka5r-6.mjs` 와 `ka5r-10.mjs`, `ka5r-11.mjs`, 예상은 같은 이름의 `.expect.md` 다(5 와 6 은 `ka5r-5.expect.md`, 10 과 11 은 `ka5r-7.expect.md`). GUI 480x265, 클라이언트 1920x1057 (배율 4). ka5r-10 만 클라이언트 1920x1009.
+
+| 사례 | 코드 예상 (NB) | 결과 | 판정 |
+| --- | --- | --- | --- |
+| ka5r-1 lay79-first, 움직이지 않은 HUD 뷰 | 내용 50, 뷰 20. `#scrolled_to_end` 참, `#scrollbar_hit_bottom` 거짓, 내용이 80 으로 늘어도 그대로 (NB-640, 779) | 네 단계 모두 초록과 자홍(참, 거짓). 움직이지 않은 채 내용 높이가 50, 80, 50 으로 바뀌어도 같음 | 맞음 |
+| ka5r-1 lay79-first, 끝으로 보낸 뷰 | `#force_scroll_to_end` 로 끝에 감 | 뷰가 움직이지 않음 | 판정 못 함. kit 이 전역 바인딩의 식 이름으로 값을 넘겨 bag 에 참이 아니라 글이 들어갔다 (BND-26) |
+| ka5r-1 lay48-touch | `$touch` 참은 `scroll_touch` 만, 거짓은 `scroll_mouse` 만 (NB-208, 260, 693) | 같음. 내용 폭은 240, 208 client px | 맞음 |
+| ka5r-1 col12-exists | 숨은 컨트롤의 bag 은 읽히고, `ignored` 컨트롤은 없음 (NB-208, 671, 693) | ka5x_fok, ka5x_fvis 보임, ka5x_fign 숨음. 로그 `JSON UI control name could not be resolved: 'ka5x_ign' (referenced by control 'ka5x_fign')` | 맞음 |
+| ka5r-1 bnd10-count | 계산마다 로그를 남기는 식. 타이틀 변화마다 7줄, 자식이 다시 계산하면 15줄 (NB-739) | 시각별로 변화마다 26줄, 가만히 있는 동안 0줄 | 예상과 다름. 다시 읽어 설명함: 식에 나온 `#s` 자리마다 구독한다(06 NB-643). `#s` 가 2번인 1줄짜리 식 셋(6)과 5번인 4줄짜리 식 하나(20)의 합. 자식 식은 로그를 남기지 않고 원본 `#r` 도 바뀌지 않아 자식 재계산은 재지 못했다 |
+| ka5r-2 still | 인벤토리 뷰(내용 240, 뷰 60), 맨 위. 참, 거짓 (NB-640) | 초록과 하늘(참, 참) | `#scrolled_to_end` 는 맞음. `#scrollbar_hit_bottom` 은 예상과 다름. 내용 크기 0 에서 비율 1.0 으로 참을 쓰는 길이 있다(NB-640) |
+| ka5r-2 down1, end | 끝에서 참, 참 (NB-779) | 트랙 아래쪽을 한 번 눌러 바로 끝에 감(`ka5w0` y 8 에서 -710 client px). 초록과 하늘 | 맞음. 가운데 위치의 값은 재지 못했다 |
+| ka5r-2 up1, top | 맨 위로 되돌리면 `#scrolled_to_end` 거짓, `#scrollbar_hit_bottom` 참 그대로 (NB-640) | 트랙 위쪽을 한 번 눌러 맨 위로(`ka5w0` y 8). 빨강과 하늘 | 맞음. 같은 위치의 still 은 초록이었다 |
+| ka5r-3 lay14-cell | 인벤토리를 두 번 열어도 종료 없음 (NB-642, 771, 772) | 새로 켠 게임에서 첫 인벤토리 열기 직후 프레임이 멈춤. 화면 세 장이 바이트까지 같고, UI 스레드가 3초 안에 프레임을 돌리지 않음. 프로세스는 2분 넘게 남아 있으나 응답 없음, CPU 시간은 8초에 0.7초만 늘어남. 스레드 스택에서 메인 스레드는 `(#stack / 64.0)` 의 문자열 나누기 반복 안에 있음 | 예상과 다름. 예상할 때 빠뜨린 단계: `#inventory_stack_count` 는 문자열이고 문자열 나누기 수는 끝나지 않는다 (NB-736, EXP-49). 크기 바인딩과 앵커는 원인이 아니다 |
+| ka5r-4 lay14-two-terms | `[20, 8]` 에 `#size_binding_x` 0.5 는 부모 폭 100 의 절반 (NB-771) | 200x32 client px (50x8 GUI) | 맞음 |
+| ka5r-4 ka5n_fill | `[20, "default"]` 에 같은 바인딩을 걸면 인벤토리를 열 때 종료 (NB-642) | 인벤토리를 열자 종료. 이벤트 로그 예외 0xc0000005, 모듈 오프셋 0x5ea1853 (0x145ea1853) | 맞음. 예상한 읽기 명령의 주소와 같다 |
+| ka5r-10 lay14-no-anchor-quiet | ka5r-3 에서 `use_anchored_offset` 을 뺀 구성, 식은 `(#stack / 64.0)` 그대로. 화면을 찍기 전에 `ui_tree`, `ui_screen` 을 부르지 않아도 멈춤 (NB-736) | 새로 켠 게임에서 1회. 첫 인벤토리 열기 뒤 찍은 `open1.png`, `open1b.png`, `closed.png` 가 인벤토리 없는 HUD 로 바이트까지 같음. 그 뒤 부른 `ui_screen` 은 화면을 잡지 못했고 `ui_tree` 는 UI 스레드가 3초 안에 프레임을 돌리지 않아 실패. 프로세스 응답 없음 | 맞음. UI 를 읽는 호출과 앵커는 멈춤의 원인이 아니다. 주입된 DLL 은 올라와 있었으므로 DLL 없는 결과는 아니다. 스택은 읽지 않았다 |
+| ka5r-11 lay14-safe-expr | ka5r-3 과 같은 구성에서 식만 `((#stack - 0) * .015625)`. 멈추지 않고, 개수 32, 64, 16 의 폭은 칸 폭 18 의 9, 18, 4.5 GUI (NB-736, 771) | 새로 켠 게임에서 1회. 인벤토리가 열리고 닫힘. 폭 36, 72, 18 client px (9, 18, 4.5 GUI), `clips_children` 을 켠 `ka5g_clip` 과 끈 `ka5g_open` 이 같음 | 맞음. ka5r-3 의 멈춤은 세 요소의 조합이 아니라 문자열 나누기 때문이다 |
+| ka5r-5, ka5r-6 lay70-flush | 속성을 준 쪽(5)만 인벤토리가 남으면 차원 이동이 비우기를 부르는 것 (NB-641) | 네더로 옮길 때 둘 다 인벤토리가 닫히고 로딩 화면, HUD 순서. 돌아올 때 ka5r-5 는 인벤토리가 열리지 않아 비교하지 못함 | 차이 없음. 이 길은 비우기가 아니거나 모두 닫는 모드다 |
 
 ## 식과 % 토큰 jui70-exp (2026-12-11)
 

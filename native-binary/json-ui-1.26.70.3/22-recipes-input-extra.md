@@ -56,13 +56,15 @@
 
 ## NB-925 modal 조상 기록과 inline_modal
 
-- 함수: 0x1464340c0 (화면 등록, 조상 기록), 0x146470410 (가장 위 modal 고르기), 0x14642e5f0, 0x146444730 (scroll view 입력에서 거르기), 0x146435e60 (등록 알림)
-- 확신도: 높음 (기록과 거르기 분기), 중간 (거르기가 scroll view 입력에만 있다는 것은 찾은 두 곳 기준)
+- 함수: 0x14642eeb0 (컨트롤 다시 등록, 현재 modal 과 그 `inline_modal` 읽기), 0x1464340c0 (컨트롤 하나의 등록, 조상 기록과 거르기), 0x146435c60 (입력 목록에 넣고 빼기), 0x146470410 (가장 위 modal 고르기), 0x146432250 (hover), 0x1464300e0 (버튼 매핑), 0x14642e5f0, 0x146444730 (scroll view 입력에서 거르기), 0x146435e60 (등록 알림)
+- 확신도: 높음 (기록, 거르기 분기, 입력 목록에서 빼기. 버튼, hover, Esc 는 실측과 맞음), 중간 (scroll view 입력은 코드만 읽음)
 
 - 화면에 컨트롤을 등록할 때 컨트롤 +0x138 에 "가장 가까운 modal 컨트롤"을 적는다. 입력 컴포넌트의 `modal` 이 참이면 자기 자신, 아니면 부모가 가진 값을 물려받는다.
-- 0x146470410 은 트리를 돌며 `modal` 이 참인 컨트롤 가운데 +0x64 값이 가장 큰 것을 고른다. 고른 컨트롤이 화면의 현재 modal 이다(화면 +0x210 객체의 +0x58).
+- 0x146470410 은 트리를 돌며 `modal` 이 참인 컨트롤 가운데 절대 layer(+0x64, 14 NB-611)가 가장 큰 것을 고른다. 고른 컨트롤이 화면의 현재 modal 이다(화면 +0x210 객체의 +0x58).
 - scroll view 컴포넌트(종류 비트 0x153a7fb80, `scrollbar_track_button` 옆에서 만들어진다)의 입력 처리 두 곳은, 현재 modal 의 `inline_modal` 이 거짓이면 "가장 가까운 modal 이 현재 modal 과 같은" 컨트롤만 처리한다. 현재 modal 이 없으면 modal 조상이 없는 컨트롤만 처리한다. `inline_modal` 이 참이면 모두 처리한다.
-- 버튼 매핑 처리(0x1464300e0)와 hover 계산(19 NB-809)에서는 이 조상 값을 비교하는 코드를 찾지 못했다.
+- 현재 modal 이 있으면 등록 함수 0x1464340c0 은 "가장 가까운 modal" 이 현재 modal 과 다른 컨트롤을 화면의 입력 목록(+0x70, `always_listen_to_input` 이면 +0x100)에서 뺀다. 버튼 매핑 처리와 hover 계산은 이 목록만 돌므로 modal 밖의 버튼은 hover 도 누름도 받지 못한다. 화면의 `button.menu_cancel` 매핑도 modal 밖 컨트롤의 것이면 빠지므로 Esc 로 화면이 닫히지 않는다.
+- 이 거르기에서 `inline_modal` 이 풀어 주는 것은 scroll view 컴포넌트를 가진 컨트롤뿐이다. 버튼은 `inline_modal` 이 참이어도 빠진다.
+- 실측 jui70-kb4r kb4r-8(`modal`), kb4r-9(`modal` 과 `inline_modal`), 인벤토리 화면: 둘 다 modal 밖 버튼은 hover 와 누름에 바뀌지 않았고, 안 버튼은 바뀌었으며, Esc 로 인벤토리가 닫히지 않았다. modal 이 없는 kb4r-7 에서는 두 버튼이 모두 바뀌고 Esc 로 닫혔다. 휠 입력은 kb4r-7 에서도 scroll view 를 움직이지 못해 scroll view 부분은 판정하지 못했다.
 - `modal` 이 참인 컨트롤은 등록할 때 화면 +0x50 객체의 가상 함수(슬롯 8)에 알린다. 이 객체는 JSON UI 화면 밖이다.
 
 ## NB-926 prevent_touch_input 사각형 목록을 내주는 곳
@@ -158,6 +160,17 @@
 - `button.container_take_all_place_all` 로 들어가는 집기 상태(상태 2, 0x1416a5df0)도 누른 칸을 0x141675fd0 에 넘기고 그 칸을 기록할 뿐, 인벤토리 공간을 보지 않는다.
 - 서버가 요청을 받아들이는지, 버린 뒤 서버나 스크립트에서 어떤 이벤트가 어떤 순서로 오는지는 클라이언트 코드 밖이다.
 
+## NB-652 칸 버튼을 누르고 있는 동안 모든 칸의 `#hover_text` 가 빈다
+
+- 함수: 0x1463d3dc0, 0x1463d3f80 (상태 기계가 현재 상태를 읽고 쓰는 곳), 0x14169fac0 (현재 상태 돌려주기), 0x14167b220 (툴팁 글, 20 NB-918), 0x14166e21c (상태 10 에서 1 로 가는 전이 등록), 0x1414d8110 (그 조건), 0x1416a0370 (뗌 처리기), 0x1416a9610 (상태 10 으로 가는 조건)
+- 확신도: 높음 (현재 상태의 자리, 누름과 뗌 전이, 실측과 맞음)
+
+- 컨트롤러 +0xe00 은 +0xd80 에 있는 상태 기계(NB-950)의 현재 상태다. `#hover_text` 는 현재 상태가 시작 상태 1 일 때(또는 +0xc04 가 2 일 때)만 글을 낸다. 상태는 화면 전체에 하나이므로 어느 칸의 버튼을 누르든 모든 칸의 이름이 함께 빈다.
+- `button.drop_one` 을 누르면 상태 1 에서 10 으로 간다. 10 에서 1 로 돌아오는 전이는 같은 버튼들의 뗌 입력이 들어올 때만 일어난다. 다른 누름 상태도 대부분 뗌 입력으로 1 에 돌아온다.
+- `#item_id_aux` 같은 다른 칸 바인딩은 상태를 보지 않으므로 남는다(20 NB-918).
+- 실측 jui70-kb4r kb4r-10, 플레이어 인벤토리: `button.drop_one` 버튼을 누르고 있는 동안 두 칸의 이름이 모두 비었고, 떼면 모두 돌아왔다. 자기 칸 `#hover_text` 로 `#visible` 을 정한 버튼은 누르는 동안 숨었지만, 떼면 이름과 버튼이 함께 돌아왔다. 그래서 버튼이 숨는 것만으로 뗌을 놓치지는 않는다.
+- INP-46 의 1.26.65.1 실측(서버 메뉴 창)에서 이름이 돌아오지 않은 원인은 모른다.
+
 ## NB-952 빠른 이동은 놓을 자리 계획이 비면 요청을 보내지 않는다
 
 - 함수: 조건 0x1416a96d0, 상태 11 동작 0x1416a7300, 상태 12 동작 0x1416a7380, 빠른 이동 0x141676c90
@@ -205,19 +218,95 @@
 
 - 실행 파일 전체에서 `netease` 는 대소문자를 가리지 않고 0번이다. `modelname`, `modelsize`, `animation_looped`, `skeleton_model_name`, `entity_identifier`, `screen_scale`, `init_rot_x`, `freedom_gesture`, `RenderEntity`, `RenderSkeletonModel` 도 0번이다. 속성 이름은 문자열로 읽으므로 이 이름을 읽는 코드는 없다. `paper_doll_renderer` 는 통째 문자열은 없지만 custom 렌더러 이름 비교(19 NB-823)에서 16바이트 단위로 비교되어 인식된다.
 - `vanilla.gameplay.` 로 시작하는 facet 이름은 `vanilla.gameplay.furnace` 하나뿐이다. facet 메시지 접두사 `facet:updated:` 는 114곳에서 쓰인다.
+- 실측(jui70-kd5-3, 게임 중 `gameplay.html` 문서에서 `facet:request`): `vanilla.screenTechStack` 은 `updated` 가 왔고, 문서가 이미 쓰는 `vanilla.resourcePackOverrides` 는 `error` `facet-is-already-active` 였다. OUC 의 게임 화면 이름 여섯은 모두 `error` `activate-facet-not-found` 였다. `vanilla.gameplay.furnace` 도 화로를 열지 않은 상태에서 같은 오류였다. 화로를 열었을 때의 응답은 재지 않았다.
 - `pack://` 주소는 세계 만들기 화면 그림(0x14ee56270)과 resourcePackOverrides CSS 의 `url("pack://{}")`(0x1479b0a90, NB-928)에서 만든다. `pack://` 요청을 어느 팩에서 푸는지는 따라가지 않았다.
 - 0x14191bce0 은 색 하나를 멤버 `.r`, `.g`, `.b`, `.a` 네 개를 가진 Molang 구조 값으로 만든다. 0x14191b850 은 `.r`, `.g`, `.b` 세 개다. 0x14191bce0 을 부르는 곳은 21곳이다.
 
 ## NB-452 `query.is_in_ui` 는 UI 렌더러가 그리는 동안만 켜지는 엔티티 상태 비트다
 - 함수: 0x1419254d0 (Molang 쿼리 등록, 분기 0x5a), 0x141970100 (쿼리 본문), 0x145ec7560 (UI 렌더러의 쿼리 계산), 비트를 켜고 끄는 곳 0x14a51dae0, 0x14a527830, 0x14a528a60, 0x14a52d1d0, 0x14a53bdd0, 0x14e6357f0, 0x1479f70e0
-- 확신도: 높음 (쿼리 본문과 켜고 끄는 짝), 중간 (켜는 함수 각각이 어느 custom 렌더러인지는 함께 쓰는 문자열로만 판단)
+- 확신도: 높음 (쿼리 본문과 켜고 끄는 짝, 렌더러 넷과의 대응은 NB-680), 중간 (0x14a53bdd0, 0x14e6357f0 은 함께 쓰는 문자열로만 판단)
 
 - 등록 함수는 이름 `query.is_in_ui` 에 설명 `Returns 1.0 if the entity is rendered as part of the UI, else it returns 0.0.` 과 함수 객체(vtable 0x150360850)를 단다. 호출 칸 0x141970100 은 렌더 인자의 엔티티(+0x38)가 있고 그 엔티티의 상태 비트 0x5a 가 켜져 있으면 1.0, 아니면 0.0 상수를 돌려준다.
 - 상태 비트 0x5a 를 쓰는 곳은 일곱 함수의 짝 13곳이다. 각 함수는 엔티티를 그리기 전에 엔티티 +0x38d 바이트를 1 로 두고 비트 0x5a 를 켜며, 그린 뒤 두 값을 0 으로 되돌린다. 그 가운데 여섯은 UI 렌더러 쪽 문자열을 함께 쓴다: 0x14a51dae0, 0x14a528a60, 0x14a52d1d0 은 `variable.is_first_person`, `variable.is_using_vr`, `variable.player_x_rotation`, 0x14a527830 은 `#entity_id`, 0x14a53bdd0 은 `#include_entities`, `#include_players`, `#block_position`, 0x14e6357f0 은 `#item_id_aux`, `#armor_trim_material`, `minecraft:armor_stand`. 0x1479f70e0 은 문자열이 없어 종류를 정하지 못했다.
 - 0x145ec7560 은 UI 쪽 엔티티 렌더 함수로, 엔티티 종류 0x13f 일 때 이 쿼리를 직접 계산해 결과를 자기 +0xf8 바이트에 둔다.
 - 그래서 렌더 컨트롤러 조건이나 지오메트리 선택에 `query.is_in_ui` 를 쓰면 월드에서는 0, UI 렌더러가 그 엔티티를 그리는 동안에는 1 이다. 비트는 그리기 한 번이 끝나면 꺼지므로 같은 엔티티의 월드 그리기에는 남지 않는다.
 - `query.camera_rotation` 은 같은 등록 함수에 있고, 인자가 하나가 아니면 0x140f66a60 이 `query.camera_rotation requires a single argument ...` 를 쓴다. HUD 렌더러 안에서 이 값이 무엇이 되는지는 읽지 않았다.
-- 실측(jui70-kc3-6): 플레이어 엔티티에 `query.is_in_ui` 조건 컨트롤러(자홍 상자)와 `!query.is_in_ui && !variable.is_first_person` 조건 컨트롤러(시안 상자)를 더하자 일시 정지 화면의 `paper_doll_renderer` 인형 위에 시안 상자가 그려졌다. 그래서 `paper_doll_renderer` 는 엔티티 render controller 를 돌리지만 비트 0x5a 를 켜는 일곱 함수 가운데 하나가 아니다. `live_player_renderer` 는 재지 않았다.
+- 실측(jui70-kc3-6): 플레이어 엔티티에 `query.is_in_ui` 조건 컨트롤러(자홍 상자)와 `!query.is_in_ui && !variable.is_first_person` 조건 컨트롤러(시안 상자)를 더하자 일시 정지 화면의 `paper_doll_renderer` 인형 위에 시안 상자가 그려졌다. 바닐라 인형은 `use_live_player` 가 없어 비트를 켜지 않는 길로 그려지기 때문이다. `use_live_player: true` 를 준 실측(jui70-kd5-1)은 자홍이었다(NB-680).
+
+## NB-680 어느 custom 렌더러가 `query.is_in_ui` 를 1 로 두는가
+- 함수: 0x145e45510 (컨트롤 생성, custom 분기의 렌더러 이름 비교), 0x14a528a60, 0x14a51dae0, 0x14a527830 (그리기), 0x14a52f0b0 (paper doll 생성자), 0x14a533d80, 0x14a52fd40 (paper doll 그리기), 0x14a52d1d0, 0x14a52d050 (paper doll 의 두 그리기 길)
+- 확신도: 높음 (이름 비교, 만드는 객체의 vtable, 그리기 칸, 비트를 켜는 짝을 모두 읽음)
+
+| `renderer` | 만드는 객체의 vtable | 그리기 | 비트 0x5a |
+| --- | --- | --- | --- |
+| `live_player_renderer` | 0x150681c30 | 0x14a528a60 | 켬 |
+| `hud_player_renderer` | 0x150681910 | 0x14a51dae0 | 켬 |
+| `live_horse_renderer` | 0x150681ba0 | 0x14a527830 | 켬 |
+| `paper_doll_renderer`, `use_live_player: true` | 0x150681ff0 | 0x14a52d1d0 | 켬 |
+| `paper_doll_renderer`, `use_live_player` 없음 또는 false | 0x150681ff0 | 0x14a52d050 | 켜지 않음 |
+
+- paper doll 은 속성 `use_live_player`(NB-350, 기본 false)를 객체 +0x1a 에 두고 그리기 0x14a52fd40 에서 이 값으로 길을 고른다. 참이면 실제 플레이어 엔티티를 비트를 켠 채 그리고, 거짓이면 스킨 자료로 0x143075920, 0x143077730 을 불러 그리며 비트를 건드리지 않는다.
+- 설치된 1.26.70.3 바닐라 UI 파일은 `use_live_player` 를 한 번도 쓰지 않는다. `live_player_renderer` 는 `inventory_screen.json` 과 `inventory_screen_pocket.json`, `hud_player_renderer` 는 `hud_screen.json`, `live_horse_renderer` 는 `horse_screen.json` 과 `horse_screen_pocket.json` 에 있다.
+- 그래서 바닐라 인벤토리 인형, HUD 인형, 말 화면에서는 `query.is_in_ui` 가 1 이고, 일시 정지 화면 인형에서는 0 이다.
+- `hud_player_renderer` 의 그리기는 객체 +0x10 의 남은 표시 시간이 0 이하이면 바로 돌아간다. 갱신 0x14a51d780 이 플레이어 상태 비트를 보고 이 값을 3.0 초나 0.35 초로 채우고, 조건이 없으면 지난 시간만큼 줄인다. 그래서 가만히 선 플레이어에서는 아무것도 그리지 않는다.
+- 실측(jui70-kd5-1, 상자는 kc3-6 과 같음): `use_live_player: true` 를 준 `paper_doll_renderer` 는 HUD 에서도, 이 속성 하나만 더한 바닐라 일시 정지 인형에서도 자홍 상자를 그렸다. 같은 일시 정지 인형이 이 속성 없이는 시안이었다(kc3-6). 같은 때 월드 3인칭 플레이어는 시안이었다. 표의 paper doll 두 줄은 실측과 맞는다.
+- 실측(jui70-kd5-4, 같은 상자): 서바이벌 인벤토리의 바닐라 인형(`live_player_renderer`)은 자홍 상자를 그렸다. `hud_player_renderer` 는 kit 것도 바닐라 HUD 것도 가만히 서 있을 때는 없고, 웅크리는 동안 나타나 자홍 상자를 그렸다. 시안 상자는 어디에도 없었다. 표의 이 두 줄과 표시 시간 조건은 실측과 맞는다.
+- 실측에서 정하지 못한 것: HUD 에 둔 `live_player_renderer` 와 `use_live_player` 없는 `paper_doll_renderer` 는 인형이 그려지지 않았다(jui70-kd5-1). `live_horse_renderer` 는 재지 않아 코드 근거만 있다.
+
+## NB-681 파티클 빌보드의 크기, uv, facing_camera_mode 읽기
+- 함수: 0x14386cf00 (파티클 컴포넌트 등록), 0x14c444ee0 (`minecraft:particle_appearance_billboard` 읽기), 0x14386f2d0 (배열 항목 읽기), 0x14385ecf0 (모드 이름 표)
+- 확신도: 높음 (키 이름, 항목 형식, 모드 표), 낮음 (실행 중 uv 를 어디서 다시 계산하는지는 찾지 못함)
+
+- 읽는 키는 `size`(2개), `facing_camera_mode`(없으면 `lookat_xyz`), `direction`, `uv` 다. `uv` 안에서는 `texture_width`, `texture_height`(정수, 1 이상), `uv`(2개), `uv_size`(2개, 기본 1), `flipbook` 을 읽고 텍스처 크기의 역수를 저장한다.
+- 배열 항목은 수이거나 Molang 문자열이다. 그 밖이면 `array field is not a number or a Molang expression` 이다. 그래서 `"uv": ["variable.glyph * 64", 0]` 은 형식에 맞고, 텍스처 크기를 픽셀 수로 적으면 uv 값도 픽셀 단위다.
+- 모드 표: `rotate_xyz`, `rotate_y`, `lookat_xyz`, `lookat_y`, `lookat_direction`, `direction_x`, `direction_y`, `direction_z`, `emitter_transform_xy`, `emitter_transform_xz` 와 그 뒤 하나. 표에 없는 이름은 `Particle effect has invalid 'face_camera_mode' setting` 을 쓰고 `rotate_y` 로 처리한다.
+- 실측(jui70-kd5-2): 256 x 64 아틀라스에 `"uv": ["variable.glyph * 64", 0]`, `uv_size` [64, 64] 를 준 파티클은 `variable.glyph` 0..3 마다 다른 칸을 그렸다. `lookat_xyz` 는 앞, 옆, 대각선 카메라에서 모두 카메라를 향했고, `emitter_transform_xy` 는 월드 XY 평면에 고정되어 옆에서는 보이지 않고 -z 쪽에서 보면 좌우가 뒤집혔다.
+- `lookat_xyz` 는 화면 평면이 아니라 카메라 위치를 향한다. 그래서 가까이에서 보면 화면 가장자리의 칸이 원근으로 조금 기울어 보인다(같은 실측의 앞 사진).
+
+## NB-682 파티클 재질 이름
+- 함수: 0x143852ba0 (`basic_render_parameters` 읽기), 0x143824a70 (`particles_opaque`, `particles_alpha`, `particles_blend` 찾기)
+- 확신도: 높음 (이름과 오류 글, 설치된 재질 파일)
+
+- `description.basic_render_parameters` 의 `material` 과 `texture` 는 모두 있어야 한다. 없으면 `particle has no material!`, `particle has no texture!`, 재질 이름이 없으면 `Unable to find a material ...` 이다.
+- 설치본 `vanilla/materials/particles.material` 에서 `particles_alpha` 는 `ALPHA_TEST` 와 `DisableAlphaWrite` 를 쓰므로 픽셀을 버리거나 그대로 그린다(컷아웃). `particles_blend` 는 `Blending`, `DisableCulling`, `DisableDepthWrite` 를 쓰므로 반투명으로 섞인다. `particles_add` 는 `particles_blend` 를 이어받아 더하기로 섞고, `particles_opaque` 는 둘 다 쓰지 않는다.
+- 실측(jui70-kd5-2): 흰 칸의 알파 0.3 과 0.8 을 `particles_blend` 는 배경과 섞어 그렸고, `particles_alpha` 는 0.3 쪽을 그리지 않고 0.8 쪽을 불투명한 흰색으로 그렸다. 버리는 경계값은 재지 않았다.
+
+## NB-683 spawnParticle 은 부를 때마다 패킷 하나를 보낸다
+- 함수: 0x14cd65610 (`Player.spawnParticle`, 등록 0x14cd12ea0), 0x14ccc9e80 (`Dimension.spawnParticle`, 등록 0x14cc72d50), 0x146af3d10, 0x146aef960 (SpawnParticleEffectPacket 만들기)
+- 확신도: 높음 (만드는 패킷, 대상 인자의 차이), 중간 (차원 쪽 받는 사람의 범위. 보내는 함수 안은 따라가지 않았다)
+
+- 두 함수 모두 호출 한 번에 SpawnParticleEffectPacket 하나를 만든다. 개수나 묶음 인자는 없다.
+- `Player` 쪽은 그 플레이어의 식별자를 대상으로 넘겨 그 클라이언트에만 보낸다. `Dimension` 쪽은 차원의 보내기 객체(차원의 가상 칸 +0xa40)로 보내고 플레이어를 넘기지 않는다.
+- 실측(jui70-kd5-2): 두 함수로 뿌린 파티클이 모두 그 플레이어의 화면에 그려졌다. 다른 플레이어에게 보이는지와 패킷 수는 재지 않았다.
+
+## NB-684 개발 팩 폴더 이름과 검사 함수
+- 함수: 0x142ed8a80 (이름 초기화), 0x1415fb120, 0x1416041a0 (팩 폴더 검사), 0x1419ed080, 0x1419ed140 (이름 돌려주기)
+- 확신도: 높음 (이름과 쓰는 함수), 낮음 (부르는 때. 두 검사 함수는 가상 함수 표로만 불려 부르는 쪽을 찾지 못함)
+
+- `development_resource_packs` 와 `development_behavior_packs` 는 시작 때 전역 문자열 두 개(0x1539dfa18, 0x1539dfa38)가 된다. 검사 함수 둘은 같은 사용자 폴더 아래에서 `resource_packs`, `behavior_packs` 와 함께 이 두 폴더 경로를 만든다.
+- 이 검사가 시작 때만 돌거나 나중에도 다시 도는지는 찾지 못했다.
+
+## NB-685 마우스 버튼은 현재 상태를 읽어 앞 상태와 비교한다
+- 함수: 0x1408bed40 (입력 장치 갱신, 가상 함수 표 칸 0x15026de40), 0x1408b3510 (GameInput 시작과 장치 등록)
+- 확신도: 높음 (읽는 방식과 비교), 중간 (짧은 클릭이 사라진다는 결론은 여기서 나온 추론이며 DBG-35 실측과 맞음), 낮음 (갱신을 부르는 주기는 찾지 못함)
+
+- 갱신 함수는 장치마다 GameInput 의 현재 읽기(`GetCurrentReading`, 가상 칸 +0x20)를 한 번 부른다. 종류 인자는 게임패드 0x40000, 키보드 0x10, 마우스 0x20 이다. 지난 읽기를 차례로 따라가는 호출은 GameInput 객체를 쓰는 이 구간(0x1408ac000..0x1408d0000)에 없다.
+- 마우스는 이번 버튼 비트와 저장해 둔 앞 비트를 XOR 해서 달라진 비트마다 누름이나 뗌 이벤트 하나를 낸다. 같으면 버튼 이벤트가 없다.
+- 그래서 두 갱신 사이에 누르고 뗀 클릭은 앞뒤 상태가 같아 이벤트가 생기지 않는다.
+
+## NB-686 커뮤니티 자료에 나오는 이름과 설치본 대조
+- 방법: 설치된 1.26.70.3 의 모든 `ui.brarchive` 에서 키와 값을 세고, 실행 파일 전체에서 문자열을 찾았다.
+- 확신도: 높음 (문자열 있음과 없음), 중간 (문자열이 없으면 엔진이 읽지 않는다는 결론. 짧은 이름은 명령 안 즉시값으로 나뉘어 있을 수 있다)
+
+| 이름 | 바닐라 UI 파일 | 실행 파일 |
+| --- | --- | --- |
+| `resolve_ancestor_scope` | 0회 | 있음. 바인딩 속성으로 읽음(NB-145) |
+| `"type": "scroll_box"` | 0회 | 타입 표에 없음(NB-401). `scroll_box` 는 바닐라 컨트롤 이름이다 |
+| `z_order` | 0회 | 없음 |
+| `nine_slice_buttom`, `slider_range` | 0회 | 없음 |
+| `place_holder_text` | 키로 0회 | `place_holder_text_hover_color` 안에서만 나옴 |
+
+- 값 종류: `font_scale_factor` 135회 가운데 숫자 글자 그대로가 67회, `default_focus_precedence` 57회 가운데 32회이고 엔진은 각각 수와 정수로 읽는다(NB-413, NB-416). `grid_item_template` 112회는 모두 컨트롤 이름 문자열이고 엔진도 컨트롤 참조로 읽는다(NB-322). `factory` 90회는 모두 객체다.
 
 ## NB-453 채팅 줄 글은 요청 JSON 의 `#text` 로 가고, `#chat_text` 이름은 실행 파일에 없다
 - 함수: 0x14677c550 (채팅 줄 요청), 0x1477077b0 (요청 JSON 채우기), 0x14646f2d0 (이름으로 팩토리 찾기, NB-762), 0x145ea76e0 (FactoryComponent::create, NB-761)
@@ -242,16 +331,19 @@
 - NB-938 팩 객체 +0x98, +0x99 를 켜는 코드와 어떤 팩(설치 폴더 내장, 마켓플레이스, 세계 템플릿)에서 켜지는지.
 - NB-920 view scope 가 비교하는 화면 ID 여섯 개의 이름과 0x146433800, 0x146432ee0 의 동작.
 - NB-921 의 0x94ab6e60 이 어떤 버튼 ID 인지.
-- NB-925 에서 modal 이 버튼 매핑과 hover 를 막는지. 찾은 거르기는 scroll view 입력뿐이다. +0x64 값의 뜻.
+- NB-925 의 scroll view 거르기와 `inline_modal` 예외의 실측. kb4r-7 에서는 modal 이 없는데도 휠 입력이 scroll view 를 움직이지 못했다.
 - NB-926 사각형 목록을 받는 바깥 코드.
 - NB-927 `event_type` 문자열의 쓰임, 볼륨 0 요청을 소리 엔진이 어떻게 처리하는지.
 - NB-928 `focus_border` 에서 가져가는 정확한 속성 이름.
 - NB-950 상태 기계의 상태 번호 전부의 뜻. 상태 9(`button.drop_all`, `button.cursor_drop_all` 쪽)의 조건과 동작은 읽지 않았다.
 - NB-953 컨트롤러 +0xc04 값(2, 3)의 뜻과, 커서에 아이템이 들려 있을 때 `button.slot_N` 의 원천이 커서 아이템이 되는 길. 코드에서는 기록 칸 +0xfb8 이 차 있으면 동작하지 않는 것만 보았다.
 - NB-955 터치 입력이 화면 스택 순회를 쓰는지. 모바일에서 `always_accepts_input` HUD 버튼이 터치되지 않은 실측(INP-16)은 설명하지 못했다.
-- INP-46: 버리기 버튼이나 그 조상의 `#visible` 이 바인딩으로 정해질 때 창 전체 `#hover_text` 가 비는 것과, 버리기마다 창이 약 120 ms 그려지지 않는 것. 버리기 동작(NB-951)은 요청 뒤 컨트롤러의 기록 칸(+0x1208 등)을 비울 뿐이고, 화면을 숨기거나 칸 이름을 지우는 코드는 찾지 못했다.
+- INP-46: 1.26.65.1 서버 메뉴 창에서 버린 뒤 이름이 돌아오지 않은 원인(1.26.70.3 플레이어 인벤토리에서는 재현되지 않음, NB-652)과, 버리기마다 창이 약 120 ms 그려지지 않는 원인. 버리기 동작(NB-951)에서 화면을 숨기는 코드는 찾지 못했다.
 - NB-959 `pack://` 요청을 푸는 함수와, 그 길이 신뢰하지 않는 서버 팩을 쓰는지(ALT-12 실측).
-- NB-452 비트 0x5a 를 켜는 0x1479f70e0 의 정체, 그리고 `live_player_renderer` 가 위 함수 가운데 어느 것인지(`paper_doll_renderer` 는 실측으로 아님). HUD 렌더러 안의 `query.camera_rotation` 값.
+- NB-680 말 화면 인형(`live_horse_renderer`)의 `query.is_in_ui` 실측. HUD 에 둔 `live_player_renderer` 가 아무것도 그리지 않은 까닭.
+- NB-959 화로를 연 상태에서 `vanilla.gameplay.furnace` 요청의 응답.
+- NB-681 파티클 uv 식을 실행 중 다시 계산하는 곳. NB-683 차원 쪽 보내기의 받는 사람 범위. NB-684 개발 팩 폴더 검사를 부르는 때. NB-685 입력 갱신을 부르는 주기.
+- NB-452 비트 0x5a 를 켜는 0x14a53bdd0, 0x14e6357f0, 0x1479f70e0 이 어느 렌더러인지. HUD 렌더러 안의 `query.camera_rotation` 값.
 - NB-453 요청의 `#text` 가 만든 채팅 항목에 닿는 길과, 1.26.70.3 바닐라 `chat_label` 이 무엇을 바인딩하는지. 바인딩 값이 속성 묶음에 없을 때 view 식이 `#visible` 을 쓰는지.
 - PAT-01, PAT-14 의 서버 폼 부분과 PAT-13 의 hover 겹침은 HUD kit 로 잴 수 없다(서버 폼 요청이 없고, HUD 는 입력을 받지 않는다).
 

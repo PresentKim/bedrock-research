@@ -45,7 +45,7 @@
 
 이 루프 밖에서 `render_game_behind`가 3D 월드 렌더를 끄는지는 찾지 못했다. 게터를 읽는 곳의 조사 범위는 NB-975에 있다.
 
-실측 jui70-kc3-3은 이 읽기와 두 곳에서 어긋나거나 더 나아간다. 인벤토리 화면에 `render_game_behind: false`를 주면 HUD와 함께 게임 월드도 보이지 않았다(바닐라 인벤토리는 월드가 뒤에 보인다). `hud_screen`에 `render_only_when_topmost: false`만 주고 두 속성을 적지 않은 바닐라 일시 정지 화면을 열면, 위 순회대로라면 B가 HUD까지 내려가 HUD가 그려져야 하지만 HUD는 보이지 않았다. 두 결과를 설명하는 코드는 찾지 못했다.
+실측 jui70-kc3-3은 이 읽기와 두 곳에서 어긋나거나 더 나아간다. 인벤토리 화면에 `render_game_behind: false`를 주면 HUD와 함께 게임 월드도 보이지 않았다(바닐라 인벤토리는 월드가 뒤에 보인다). 이 결과를 설명하는 코드는 찾지 못했다. `hud_screen`에 `render_only_when_topmost: false`만 주고 두 속성을 적지 않은 바닐라 일시 정지 화면을 열면, 위 순회대로 B가 HUD까지 내려가 HUD가 그리기 범위에 들지만 HUD는 보이지 않았다. 이쪽은 HUD의 나가기 페이드가 alpha 0으로 끝나 남는 것으로 설명된다(NB-672).
 
 ## NB-962 다음 화면의 전환 상태가 topmost 검사를 막는다
 
@@ -230,6 +230,16 @@ JSON 속성 파서는 bit3을 쓰지 않는다. 컨트롤 복제는 bit3을 옮�
 - 나가기 애니메이션은 `play_event` `screen.exit_push`/`screen.exit_pop`만으로는 돌지 않는다. 같은 화면의 보이는 컨트롤에 `end_event`가 `screen.exit_end`인 애니메이션(그 `next` 사슬 안이어도 된다)이 있어야 이벤트가 돌고, 화면은 그 `end_event`가 나올 때까지 남는다. 들어오기 애니메이션도 사슬에 `screen.entrance_end`가 있는 컨트롤에만 간다. 커뮤니티 예시들이 `play_event`와 `end_event`를 늘 짝으로 쓰는 것과 맞는다.
 - NB-962의 두 번째 조건(아래 화면 S의 +0x480과 바로 위 화면 N의 +0x481)은 "S가 나가기 애니메이션 중이고 N이 막 들어온 화면"일 때 S의 topmost 검사를 건너뛰어 S를 계속 그리는 경우로 읽힌다.
 - `end_event`가 `next` 사슬의 둘째 애니메이션에 있어도 찾고, 그 애니메이션이 끝날 때 낸 기록이 등록된 처리 함수로 간다. 14 문서 NB-974와 같은 길이다.
+
+## NB-672 새 화면이 쌓이면 아래 화면은 나가기 애니메이션을 하고, `force_render_below`가 그것을 막는다
+
+- 함수: 0x140ecf5f0 (장면 스택 대기열 처리, vtable 0x150310d90 +0x70), 0x146447b20 (화면 나가기, 화면 뷰 vtable 0x150522330 +0x270), 0x146447640 (들어오기, +0x278), 0x146446850 (`force_render_below` 게터, +0x178)
+- 확신도: 높음 (분기와 부르는 자리, 1.26.70.3 바닐라 파일, HUD가 alpha 0으로 남아 안 보인다는 결합. 실측 jui70-kc4-1에서 HUD의 `$screen_animations`를 비우자 일시 정지 화면 아래에서 보였다)
+
+- 대기열에서 화면 넣기를 처리할 때, 새 화면의 `force_render_below`가 false이면 이전 맨 위 화면에 나가기(0x146447b20)를 부른다(0x140ed1496 부터 0x140ed1512). true이면 부르지 않는다.
+- 나가기는 NB-976대로 `screen.exit_push`를 돌린다. 바닐라 `hud_screen`의 `$screen_animations`는 fade 넷이고 그중 `common.screen_exit_animation_push_fade`는 alpha를 1.0에서 0.0으로 바꾼다. 끝난 애니메이션의 마지막 값은 컨트롤에 남는다(14 NB-606). 값이 다시 1.0으로 가는 것은 위 화면이 닫혀 `screen.entrance_pop`이 돌 때다.
+- 그래서 `render_only_when_topmost: false`인 HUD는 다른 화면 아래에서 그리기 범위에 들어도 투명하다(실측 jui70-kc3-3). 위 화면에 `force_render_below: true`를 주면 HUD에 나가기가 오지 않아 보인다(실측 jui70-kc-6).
+- `$screen_animations`는 `safezone_screen_matrix`에, `$background_animations`는 `bg_no_safezone_screen_panel`에 붙는다. 둘은 따로 정하므로, `$screen_animations`를 빈 배열로 바꿔도 `$screen_bg_content` 쪽은 alpha 페이드를 계속한다.
 
 ## NB-977 clips_children 가장자리: 정수 사각형, x = 버림(L), 너비 = 버림(R - L)
 
