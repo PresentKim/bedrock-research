@@ -139,7 +139,7 @@ Windows 1.26.70.3 `Minecraft.Windows.exe` 를 읽은 01 에서 23 문서와 `mea
 
 grid:
 
-18. `grid_item_template` 은 선언 자식을 지운다. 셀 수는 `maximum_grid_items` 또는 x 곱하기 y. 풀이 셀을 다시 쓴다. [코드, NB-320 에서 NB-326]
+18. `grid_item_template` 이 있는 grid 의 선언 자식은 남아서 앞쪽 셀 자리를 차지하고 그만큼 템플릿 셀이 준다. 셀 수는 `maximum_grid_items` 또는 x 곱하기 y. 풀이 셀을 다시 쓴다. [코드, NB-320 에서 NB-326. 선언 자식은 코드+실측, jui70-ka6-1]
 19. 다시 만들기는 값이 바뀔 때만 한다. [코드, NB-335, NB-323]
 
 ## 6. 바인딩과 식 (매 프레임)
@@ -183,7 +183,7 @@ view 원천 찾기(서브트리 생성 또는 복제 부착 뒤 한 번):
 크기 식:
 
 1. 문자열을 소문자로 바꾸고 `% m px x y c s + -` 로 나눈다. 숫자가 남으면 Dangling number 경고. 모드: default 0, 일반 1, fill 2, 빈 값 3. [코드+실측, NB-301, NB-302, NB-303, measurements.md lay03]
-2. 항 종류는 NB-304. `%cm`, `%sm` 은 계수를 무시한다. 템플릿 grid 에서는 `%c` 항을 버린다. [코드, NB-304]
+2. 항 종류는 NB-304. `%cm`, `%sm` 은 계수를 무시한다. 템플릿 grid 에서 `default` 나 `%c` 축은 계수 x 차원 x 템플릿 크기 항 하나가 되고 다른 항은 지워진다. [코드+실측, NB-304, NB-667, measurements.md p5-grid-default]
 3. 크기를 주지 않으면 부모의 100% 다. 단 label 은 측정 크기를 쓰고(11 단계), stack_panel 쌓는 축은 100%c 다. [코드+실측, NB-305, NB-533, NB-670]
 4. 숨은 컨트롤은 크기 0 이고 `%c` 합에 들지 않는다. [코드+실측, NB-507, NB-671, measurements.md hidden-in-c]
 5. `default_size_scales_to_ratio` 인 image 는 텍스처 크기로 default 축을 정한다(12 단계 9 번). [코드+실측, NB-574]

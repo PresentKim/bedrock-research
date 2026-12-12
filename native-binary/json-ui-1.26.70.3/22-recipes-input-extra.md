@@ -57,14 +57,15 @@
 ## NB-925 modal 조상 기록과 inline_modal
 
 - 함수: 0x14642eeb0 (컨트롤 다시 등록, 현재 modal 과 그 `inline_modal` 읽기), 0x1464340c0 (컨트롤 하나의 등록, 조상 기록과 거르기), 0x146435c60 (입력 목록에 넣고 빼기), 0x146470410 (가장 위 modal 고르기), 0x146432250 (hover), 0x1464300e0 (버튼 매핑), 0x14642e5f0, 0x146444730 (scroll view 입력에서 거르기), 0x146435e60 (등록 알림)
-- 확신도: 높음 (기록, 거르기 분기, 입력 목록에서 빼기. 버튼, hover, Esc 는 실측과 맞음), 중간 (scroll view 입력은 코드만 읽음)
+- 확신도: 높음 (기록, 거르기 분기, 입력 목록에서 빼기. 버튼, hover, Esc, 스크롤 트랙은 실측과 맞음), 중간 (scroll view 자신이 받는 휠과 스틱 입력은 코드만 읽음)
 
 - 화면에 컨트롤을 등록할 때 컨트롤 +0x138 에 "가장 가까운 modal 컨트롤"을 적는다. 입력 컴포넌트의 `modal` 이 참이면 자기 자신, 아니면 부모가 가진 값을 물려받는다.
 - 0x146470410 은 트리를 돌며 `modal` 이 참인 컨트롤 가운데 절대 layer(+0x64, 14 NB-611)가 가장 큰 것을 고른다. 고른 컨트롤이 화면의 현재 modal 이다(화면 +0x210 객체의 +0x58).
 - scroll view 컴포넌트(종류 비트 0x153a7fb80, `scrollbar_track_button` 옆에서 만들어진다)의 입력 처리 두 곳은, 현재 modal 의 `inline_modal` 이 거짓이면 "가장 가까운 modal 이 현재 modal 과 같은" 컨트롤만 처리한다. 현재 modal 이 없으면 modal 조상이 없는 컨트롤만 처리한다. `inline_modal` 이 참이면 모두 처리한다.
 - 현재 modal 이 있으면 등록 함수 0x1464340c0 은 "가장 가까운 modal" 이 현재 modal 과 다른 컨트롤을 화면의 입력 목록(+0x70, `always_listen_to_input` 이면 +0x100)에서 뺀다. 버튼 매핑 처리와 hover 계산은 이 목록만 돌므로 modal 밖의 버튼은 hover 도 누름도 받지 못한다. 화면의 `button.menu_cancel` 매핑도 modal 밖 컨트롤의 것이면 빠지므로 Esc 로 화면이 닫히지 않는다.
 - 이 거르기에서 `inline_modal` 이 풀어 주는 것은 scroll view 컴포넌트를 가진 컨트롤뿐이다. 버튼은 `inline_modal` 이 참이어도 빠진다.
-- 실측 jui70-kb4r kb4r-8(`modal`), kb4r-9(`modal` 과 `inline_modal`), 인벤토리 화면: 둘 다 modal 밖 버튼은 hover 와 누름에 바뀌지 않았고, 안 버튼은 바뀌었으며, Esc 로 인벤토리가 닫히지 않았다. modal 이 없는 kb4r-7 에서는 두 버튼이 모두 바뀌고 Esc 로 닫혔다. 휠 입력은 kb4r-7 에서도 scroll view 를 움직이지 못해 scroll view 부분은 판정하지 못했다.
+- 실측 jui70-kb4r kb4r-8(`modal`), kb4r-9(`modal` 과 `inline_modal`), 인벤토리 화면: 둘 다 modal 밖 버튼은 hover 와 누름에 바뀌지 않았고, 안 버튼은 바뀌었으며, Esc 로 인벤토리가 닫히지 않았다. modal 이 없는 kb4r-7 에서는 두 버튼이 모두 바뀌고 Esc 로 닫혔다. 휠 입력은 kb4r-7 에서도 scroll view 를 움직이지 못해 휠은 판정하지 못했다.
+- 실측 jui70-kb5r kb5r-4(modal 없음), kb5r-5(`modal`), kb5r-6(`modal` 과 `inline_modal`): 스크롤 트랙 아래쪽을 한 번 누르면 modal 이 없을 때는 안팎의 두 scroll view 가 모두 끝으로 갔고, modal 이 있으면 안쪽만 갔다. `inline_modal` 도 같았다. 트랙은 scroll view 컴포넌트가 없는 일반 입력 컨트롤이라 예외를 받지 못한다. 세 kit 모두 modal 로 쓰는 패널에 `button.menu_cancel` 을 `button.menu_exit` 로 보내는 `global` 매핑을 넣었고 Esc 로 인벤토리가 닫혔다.
 - `modal` 이 참인 컨트롤은 등록할 때 화면 +0x50 객체의 가상 함수(슬롯 8)에 알린다. 이 객체는 JSON UI 화면 밖이다.
 
 ## NB-926 prevent_touch_input 사각형 목록을 내주는 곳
@@ -217,8 +218,8 @@
 - 확신도: 높음 (문자열 전체 검색과 참조), 중간 (Molang 색 함수가 스크립트 `setColorRGBA` 에서 불린다는 것은 따라가지 않았다)
 
 - 실행 파일 전체에서 `netease` 는 대소문자를 가리지 않고 0번이다. `modelname`, `modelsize`, `animation_looped`, `skeleton_model_name`, `entity_identifier`, `screen_scale`, `init_rot_x`, `freedom_gesture`, `RenderEntity`, `RenderSkeletonModel` 도 0번이다. 속성 이름은 문자열로 읽으므로 이 이름을 읽는 코드는 없다. `paper_doll_renderer` 는 통째 문자열은 없지만 custom 렌더러 이름 비교(19 NB-823)에서 16바이트 단위로 비교되어 인식된다.
-- `vanilla.gameplay.` 로 시작하는 facet 이름은 `vanilla.gameplay.furnace` 하나뿐이다. facet 메시지 접두사 `facet:updated:` 는 114곳에서 쓰인다.
-- 실측(jui70-kd5-3, 게임 중 `gameplay.html` 문서에서 `facet:request`): `vanilla.screenTechStack` 은 `updated` 가 왔고, 문서가 이미 쓰는 `vanilla.resourcePackOverrides` 는 `error` `facet-is-already-active` 였다. OUC 의 게임 화면 이름 여섯은 모두 `error` `activate-facet-not-found` 였다. `vanilla.gameplay.furnace` 도 화로를 열지 않은 상태에서 같은 오류였다. 화로를 열었을 때의 응답은 재지 않았다.
+- `vanilla.gameplay.` 로 시작하는 이름은 `vanilla.gameplay.furnace` 하나뿐이고, facet 이 아니라 engine query 로 등록된다(NB-689). facet 메시지 접두사 `facet:updated:` 는 114곳에서 쓰인다.
+- 실측(jui70-kd5-3, 게임 중 `gameplay.html` 문서에서 `facet:request`): `vanilla.screenTechStack` 은 `updated` 가 왔고, 문서가 이미 쓰는 `vanilla.resourcePackOverrides` 는 `error` `facet-is-already-active` 였다. OUC 의 게임 화면 이름 여섯은 모두 `error` `activate-facet-not-found` 였다. `vanilla.gameplay.furnace` 도 화로를 열지 않은 상태에서 같은 오류였다. 화로 화면을 연 채로 요청해도 같은 오류다(jui70-kd6-3). 이 이름은 facet 등록부에 없다.
 - `pack://` 주소는 세계 만들기 화면 그림(0x14ee56270)과 resourcePackOverrides CSS 의 `url("pack://{}")`(0x1479b0a90, NB-928)에서 만든다. `pack://` 요청을 어느 팩에서 푸는지는 따라가지 않았다.
 - 0x14191bce0 은 색 하나를 멤버 `.r`, `.g`, `.b`, `.a` 네 개를 가진 Molang 구조 값으로 만든다. 0x14191b850 은 `.r`, `.g`, `.b` 세 개다. 0x14191bce0 을 부르는 곳은 21곳이다.
 
@@ -230,7 +231,7 @@
 - 상태 비트 0x5a 를 쓰는 곳은 일곱 함수의 짝 13곳이다. 각 함수는 엔티티를 그리기 전에 엔티티 +0x38d 바이트를 1 로 두고 비트 0x5a 를 켜며, 그린 뒤 두 값을 0 으로 되돌린다. 그 가운데 여섯은 UI 렌더러 쪽 문자열을 함께 쓴다: 0x14a51dae0, 0x14a528a60, 0x14a52d1d0 은 `variable.is_first_person`, `variable.is_using_vr`, `variable.player_x_rotation`, 0x14a527830 은 `#entity_id`, 0x14a53bdd0 은 `#include_entities`, `#include_players`, `#block_position`, 0x14e6357f0 은 `#item_id_aux`, `#armor_trim_material`, `minecraft:armor_stand`. 0x1479f70e0 은 문자열이 없어 종류를 정하지 못했다.
 - 0x145ec7560 은 UI 쪽 엔티티 렌더 함수로, 엔티티 종류 0x13f 일 때 이 쿼리를 직접 계산해 결과를 자기 +0xf8 바이트에 둔다.
 - 그래서 렌더 컨트롤러 조건이나 지오메트리 선택에 `query.is_in_ui` 를 쓰면 월드에서는 0, UI 렌더러가 그 엔티티를 그리는 동안에는 1 이다. 비트는 그리기 한 번이 끝나면 꺼지므로 같은 엔티티의 월드 그리기에는 남지 않는다.
-- `query.camera_rotation` 은 같은 등록 함수에 있고, 인자가 하나가 아니면 0x140f66a60 이 `query.camera_rotation requires a single argument ...` 를 쓴다. HUD 렌더러 안에서 이 값이 무엇이 되는지는 읽지 않았다.
+- `query.camera_rotation` 도 같은 등록 함수에 있다. 본문은 0x141053f40 이고, UI 렌더러 안의 값은 NB-688 이다.
 - 실측(jui70-kc3-6): 플레이어 엔티티에 `query.is_in_ui` 조건 컨트롤러(자홍 상자)와 `!query.is_in_ui && !variable.is_first_person` 조건 컨트롤러(시안 상자)를 더하자 일시 정지 화면의 `paper_doll_renderer` 인형 위에 시안 상자가 그려졌다. 바닐라 인형은 `use_live_player` 가 없어 비트를 켜지 않는 길로 그려지기 때문이다. `use_live_player: true` 를 준 실측(jui70-kd5-1)은 자홍이었다(NB-680).
 
 ## NB-680 어느 custom 렌더러가 `query.is_in_ui` 를 1 로 두는가
@@ -251,7 +252,9 @@
 - `hud_player_renderer` 의 그리기는 객체 +0x10 의 남은 표시 시간이 0 이하이면 바로 돌아간다. 갱신 0x14a51d780 이 플레이어 상태 비트를 보고 이 값을 3.0 초나 0.35 초로 채우고, 조건이 없으면 지난 시간만큼 줄인다. 그래서 가만히 선 플레이어에서는 아무것도 그리지 않는다.
 - 실측(jui70-kd5-1, 상자는 kc3-6 과 같음): `use_live_player: true` 를 준 `paper_doll_renderer` 는 HUD 에서도, 이 속성 하나만 더한 바닐라 일시 정지 인형에서도 자홍 상자를 그렸다. 같은 일시 정지 인형이 이 속성 없이는 시안이었다(kc3-6). 같은 때 월드 3인칭 플레이어는 시안이었다. 표의 paper doll 두 줄은 실측과 맞는다.
 - 실측(jui70-kd5-4, 같은 상자): 서바이벌 인벤토리의 바닐라 인형(`live_player_renderer`)은 자홍 상자를 그렸다. `hud_player_renderer` 는 kit 것도 바닐라 HUD 것도 가만히 서 있을 때는 없고, 웅크리는 동안 나타나 자홍 상자를 그렸다. 시안 상자는 어디에도 없었다. 표의 이 두 줄과 표시 시간 조건은 실측과 맞는다.
-- 실측에서 정하지 못한 것: HUD 에 둔 `live_player_renderer` 와 `use_live_player` 없는 `paper_doll_renderer` 는 인형이 그려지지 않았다(jui70-kd5-1). `live_horse_renderer` 는 재지 않아 코드 근거만 있다.
+- jui70-kd5-1 의 HUD 에서 `live_player_renderer` 와 `use_live_player` 없는 `paper_doll_renderer` 는 인형이 그려지지 않았다. 앞의 것은 실효 레이어 207 이 그리기 깊이 범위를 넘고(NB-687), 뒤의 것은 그릴 스킨이 없다(NB-688).
+- `live_horse_renderer` 는 bag 의 `#entity_id` 를 문자열로 읽어 10진 고유 ID 로 바꾸고, 그 엔티티를 찾아 몹 표시(+0x240 비트 1)가 있을 때만 그린다.
+- 실측(jui70-kd6-2): 바닐라 말 화면의 말 인형 위에는 `query.is_in_ui` 조건의 자홍 상자, 월드의 같은 말 위에는 `!query.is_in_ui` 조건의 시안 상자가 그려졌다. 실측(jui70-kd6-1): HUD 에 둔 `live_horse_renderer` 에 타이틀로 받은 플레이어의 `entity.id` 문자열을 `#entity_id` 로 주자 플레이어가 그려지고 `query.is_in_ui` 조건의 상자가 나왔다. 표의 `live_horse_renderer` 줄은 실측과 맞는다.
 
 ## NB-681 파티클 빌보드의 크기, uv, facing_camera_mode 읽기
 - 함수: 0x14386cf00 (파티클 컴포넌트 등록), 0x14c444ee0 (`minecraft:particle_appearance_billboard` 읽기), 0x14386f2d0 (배열 항목 읽기), 0x14385ecf0 (모드 이름 표)
@@ -308,6 +311,41 @@
 
 - 값 종류: `font_scale_factor` 135회 가운데 숫자 글자 그대로가 67회, `default_focus_precedence` 57회 가운데 32회이고 엔진은 각각 수와 정수로 읽는다(NB-413, NB-416). `grid_item_template` 112회는 모두 컨트롤 이름 문자열이고 엔진도 컨트롤 참조로 읽는다(NB-322). `factory` 90회는 모두 객체다.
 
+## NB-687 실효 레이어가 100 이상이면 엔티티와 아이템 렌더러는 깊이 범위 밖에 그려진다
+- 함수: 0x14a528a60 (`live_player_renderer` 그리기), 0x14641daf0 (UI 투영 행렬), 0x145ef0b00, 0x145ef1540 (아이템 아이콘 그리기), 0x14a522ef0 (`inventory_item_renderer` 가 아이콘 그리기를 부르는 칸), 0x14a51dae0 (`hud_player_renderer` 그리기), 0x14a527830 (`live_horse_renderer` 그리기)
+- 확신도: 높음 (z 식과 투영 행렬, 97 과 102 의 실측), 중간 (정확히 99 와 100 사이가 경계라는 것은 두 값에서 계산한 것이고, 모델의 앞뒤 두께 때문에 경계 가까이에서는 일부만 잘릴 수 있다)
+
+- `live_player_renderer` 는 인형을 z = (실효 레이어 + 1) x 10 - 1000 에 둔다. 아이템 아이콘도 같은 식을 쓴다. 실효 레이어는 조상의 `layer` 를 모두 더한 값이다(NB-611).
+- UI 투영은 가까운 면 0, 먼 면 1000 인 직교 투영이고 카메라 변환은 없다. 그래서 z 가 -1000 에서 0 사이인 것만 보인다. 실효 레이어 99 의 z 가 0 이고, 100 부터는 0 보다 커서 잘린다. image 와 label 은 이 z 식을 쓰지 않아 높은 레이어에서도 보인다.
+- `hud_player_renderer` 의 z 는 레이어와 상관없이 -50 이다. `paper_doll_renderer` 는 -500 부근에서 레이어 값만큼만 움직인다. `live_horse_renderer` 는 그리는 동안 자기 투영 행렬을 쓴다. 그래서 이 셋은 레이어 100 이상에서도 보인다.
+- 실측(jui70-kd6-1, HUD, `ui_tree` 의 실효 레이어): `live_player_renderer` 와 `inventory_item_renderer` 는 97 에서 그려지고 102 에서 그려지지 않았다. `live_horse_renderer`, `hud_player_renderer`, `paper_doll_renderer` 는 207 에서도 그려졌다.
+- 다른 실측과의 대조: jui70-kd5-1 의 `live_player_renderer` 는 실효 레이어 207 이라 z 가 1080 이고 그려지지 않았다. 같은 레이어의 `use_live_player: true` 인형(jui70-kd5-1)과 웅크리는 동안의 `hud_player_renderer`(jui70-kd5-4)는 그려졌다. jui70-kd5-4 의 바닐라 인벤토리 인형은 실효 레이어 18 이고 그려졌다. ANI-38 의 실측(94 까지 그려지고 99 부터 그려지지 않으며 `live_horse_renderer` 는 상관없음)도 이 식과 맞는다. 그 합에는 바닐라 쪽 조상이 빠져 있어 실효 값은 조금 더 크다.
+
+## NB-688 UI 인형이 쓰는 스킨과 `query.camera_rotation` 값
+- 함수: 0x14a52f0b0 (paper doll 생성자), 0x14a536ee0, 0x14a533eb0 (스킨 갱신), 0x14a52fd40 (paper doll 그리기), 0x141053f40 (`query.camera_rotation` 본문), 0x143630780 (회전 값 보간), 0x14362fef0 (UI 렌더러의 렌더 문맥), 0x145ed1f90 (`DataDrivenRenderer` 그리기), 0x142fbf730 (애니메이션과 모델 적용), 0x1411eb1e0 (프레임 번호 0x1539e0170 올리기)
+- 확신도: 높음 (스킨 속성과 바로 돌아가는 조건, 쿼리의 인자와 읽는 컴포넌트, 프레임 번호 비교, 아래 실측), 중간 (쿼리가 고르는 엔티티가 카메라를 가진 플레이어라는 것, 같은 프레임의 첫 그리기가 값을 정한다는 것은 코드와 실측을 이은 결론)
+
+- paper doll 의 `use_selected_skin` 은 기본 true, `use_skin_by_name` 과 `use_live_player` 는 기본 false 다. `use_live_player` 가 꺼져 있고 `use_selected_skin` 이 false 이면 bag 의 `#skin_idx`(기본 -1)로 스킨을 찾고, 찾지 못하면 스킨을 비운다. 그리기는 `use_live_player` 와 `use_skin_by_name` 이 꺼져 있고 스킨이 비어 있으면 바로 돌아간다. 로그는 없다.
+- jui70-kd5-1 의 인형은 `use_selected_skin: false` 였고 HUD 에는 `#skin_idx` 를 주는 곳이 없어 이 길로 끝났다. 실측(jui70-kd6-1): 같은 인형에서 `use_selected_skin: false` 만 빼면 HUD 에서도 고른 스킨의 인형과 `!query.is_in_ui` 조건의 시안 상자가 그려졌고, `use_selected_skin: false` 를 주면 아무것도 그려지지 않았다.
+- `query.camera_rotation` 은 인자 하나를 받아 0 이면 x, 1 이면 y 회전을 준다. 그 밖이면 content log 에 `query.camera_rotation requires a single argument for which camera rotation axis you would like (0 for x, 1 for y).` 를 쓰고 0 이다. 렌더 문맥이 없어도 0 이다.
+- 값은 그리는 엔티티가 아니라 렌더 문맥의 클라이언트가 주는 엔티티의 회전 컴포넌트(+0x258)에서 온다. 이전 값과 지금 값을 렌더 시점으로 보간하고, 앞에서 보는 3인칭이면 뒤집고, 자는 중이면 침대 방향을 쓴다. UI 렌더러도 같은 모양의 문맥을 만든다.
+- `live_player_renderer` 와 `use_live_player: true` 인 `paper_doll_renderer` 는 그리는 동안 플레이어의 이 회전 컴포넌트를 자기 값(커서를 보는 각도나 정한 각도)으로 바꾸고 끝나면 되돌린다. 그래서 이 두 인형이 애니메이션을 계산하면 `query.camera_rotation` 은 카메라 값이 아니다. `live_horse_renderer` 는 그리는 엔티티의 컴포넌트를 바꾸므로 플레이어 자신을 그릴 때도 같다.
+- `hud_player_renderer` 는 플레이어의 몸과 머리 회전만 바꾸고 이 컴포넌트는 그대로 둔다. 그래서 카메라 값을 읽는다. `live_horse_renderer` 로 플레이어가 아닌 엔티티를 그릴 때도 같을 것으로 보지만 재지 않았다.
+- 뼈 애니메이션은 엔티티마다 한 프레임에 한 번만 계산된다. 애니메이션 컴포넌트는 마지막으로 계산한 프레임 번호를 +0x378 에 두고, 전역 프레임 번호보다 작을 때만 다시 계산한다. 렌더 문맥의 표시 바이트 하나가 켜져 있으면 다시 계산하지만, UI 렌더러가 이 바이트를 켜는지는 읽지 않았다. 그래서 같은 프레임에 같은 엔티티를 여러 번 그리면 첫 그리기가 정한 뼈 값을 나머지가 함께 쓴다. render controller 조건은 여기에 들지 않고 그릴 때마다 계산된다(`query.is_in_ui` 가 인형마다 다르게 나온 실측과 맞음).
+- 실측(jui70-kd6-1, 뼈 회전 `[query.camera_rotation(0), query.camera_rotation(1), 0]`, 1인칭): 가만히 서 있을 때 `live_player_renderer`, `use_live_player: true` 인형, 플레이어를 그린 `live_horse_renderer` 의 상자는 yaw 0, 90, 180, -90 과 pitch 60 에서 모두 같은 면을 보였다. 웅크려 바닐라 HUD 인형과 kit 의 `hud_player_renderer` 가 함께 그려지는 동안에는 yaw 0 과 90 에서 다른 면을 보였고, 앞의 세 인형도 함께 바뀌었다. 바닐라 HUD 인형이 먼저 그려져 카메라 값으로 계산한 뼈를 나머지가 쓴 것으로 읽힌다.
+- `use_live_player` 없는 `paper_doll_renderer` 는 플레이어의 회전 컴포넌트를 건드리지 않는다. 같은 실측에서 이 인형의 상자는 pitch 60 에서 기울었고, 웅크리는 것과 상관없었다. 상자가 한 색이라 yaw 는 재지 못했다.
+
+## NB-689 게임 화면 자료는 facet 이 아니라 engine query 로 등록된다
+- 함수: 0x1414fda10 (query 목록 등록), 0x14156c6a0 (query 하나 등록), 0x14157d310, 0x14157d430 (`vanilla.gameplay.furnace`), 0x14ef11340, 0x14eef7e40 (facet `vanilla.screenTechStack`, `vanilla.resourcePackOverrides`), 0x1471f0c70
+- 확신도: 높음 (등록 함수와 이름, 설치된 번들의 구독 방식, 구독 실측), 낮음 (화로 query 의 값을 채우는 코드는 읽지 않았다)
+
+- `vanilla.gameplay.furnace` 는 `vanillaGameplayContainerItemQuery` 같은 이름들과 같은 등록 함수를 쓴다. 조건 없이 등록되고 인자가 없으며, 값은 `litProgress` 와 `burnProgress` 둘이다. facet 이름 `vanilla.screenTechStack` 은 이 등록 함수를 거치지 않는다.
+- query 는 `engine.trigger("query:subscribe/<이름>", <id>, ...인자)` 로 구독하고 `query:subscribed/<id>`, `query:updated/<id>` 로 값을 받으며 `engine.trigger("query:unsubscribe", <id>)` 로 끝낸다. 설치된 `gameplay` 번들이 쓰는 형식이고, 번들의 id 는 숫자다.
+- 실측(jui70-kd6-3): 화로를 닫은 때와 `furnace_screen` 을 연 때(연료가 타는 중) 모두 `vanilla.gameplay.furnace` 와 `vanillaGameplayIsLocalPlayerAliveQuery` 를 facet 으로 요청하면 `activate-facet-not-found` 였다. 같은 이름을 문자열 id 로 query 구독하자 둘 다 답이 없었다.
+- 실측(jui70-kd6-4, 숫자 id): 두 query 모두 `subscribed` 로 답했다. `vanillaGameplayIsLocalPlayerAliveQuery` 는 `isAlive` true, `vanilla.gameplay.furnace` 는 `litProgress` 0 과 `burnProgress` 0 이다. 연료가 타는 화로의 JSON UI 화면(`furnace_screen`)을 연 4초 동안에도 화로 값은 0, 0 이었고 `updated` 는 오지 않았다. 이 값을 채우는 코드는 읽지 않아 까닭은 모른다.
+- 실행 파일에서 `vanillaGameplay` 로 시작하는 이름은 31개다. 컨테이너 `vanillaGameplayContainerItemQuery`, `vanillaGameplayContainerSizeQuery`, 사망 `vanillaGameplayPlayerDeathInfoQuery`, 리스폰 `vanillaGameplayImmediateRespawnQuery`, 침대 `vanillaGameplayBedtimeQuery` 가 있다. 좌표를 주는 이름은 없다.
+- 설치된 `gameplay` 번들 셋은 `vanilla.gameplay.furnace` 를 쓰지 않는다.
+
 ## NB-453 채팅 줄 글은 요청 JSON 의 `#text` 로 가고, `#chat_text` 이름은 실행 파일에 없다
 - 함수: 0x14677c550 (채팅 줄 요청), 0x1477077b0 (요청 JSON 채우기), 0x14646f2d0 (이름으로 팩토리 찾기, NB-762), 0x145ea76e0 (FactoryComponent::create, NB-761)
 - 확신도: 높음 (요청 키와 이름 부재), 낮음 (`#text` 가 만든 컨트롤에 닿는 길)
@@ -323,7 +361,17 @@
 
 - `button.menu_cancel` 의 FNV-1a 32 해시 0xf9fbc001 은 실행 파일 어디에도 즉시값으로 없다. 문자열 `button.menu_cancel` 을 쓰는 곳 11곳은 모두 0x1413bd000..0x141487000 의 입력 이름 표 함수이고, 같은 함수들이 `button.menu_ok`, `button.menu_up`, `button.controller_select`, `button.pause` 같은 이름을 함께 넣는다. 그래서 Esc 와 게임패드 B 같은 취소 입력은 `button.menu_cancel` 버튼 입력으로 화면에 들어오지만, 그 ID 로 처리기를 등록한 화면 컨트롤러는 없다(NB-921 의 표에 없음).
 - `button.menu_exit` 의 해시 0x06f20107 은 화면 컨트롤러 함수 23곳에 즉시값으로 있다. 바닐라 화면은 `button.menu_cancel` 을 `button.menu_exit`(또는 `button.try_menu_exit`)로 보내는 `button_mappings` 로 닫힌다(`server_form.json` 의 `third_party_server_screen`, `inventory_screen.json` 의 `inventory_screen_base`).
-- 그래서 화면의 `button_mappings` 를 이 매핑 없이 다시 선언하면 Esc 와 B 로는 그 화면이 닫히지 않는다. 다른 매핑(인벤토리의 `button.menu_inventory_cancel` 같은 것)이나 화면 안의 닫기 버튼, 엔진이 화면을 빼는 경로는 그대로다. 안드로이드 뒤로가기가 어느 이름으로 들어오는지는 보지 않았다.
+- 그래서 화면의 `button_mappings` 를 이 매핑 없이 다시 선언하면 Esc 와 B 로는 그 화면이 닫히지 않는다. 다른 매핑(인벤토리의 `button.menu_inventory_cancel` 같은 것)이나 화면 안의 닫기 버튼, 엔진이 화면을 빼는 경로는 그대로다. Android 뒤로가기도 같은 이름으로 들어온다(NB-656).
+
+## NB-656 Android 뒤로가기는 `button.menu_cancel` 로 들어온다
+- 함수(Android 1.26.52.3 `libminecraftpe.so`, 주소는 파일 주소 + 0x100000): JNI `nativeBackPressed` 0x862e618, `nativeKeyHandler` 0x862fdd8, 그 안의 작업 0x863a970, 0x86381dc, 큐에 넣기 0x1160ad38, `DeviceButtonMapper` 의 매핑 싣기 0x1160a878 과 틱 0x1160aa28, `ClientInputMappingFactory` 슬롯 5 0xa11c504. Windows 1.26.70.3: 0x1413bdc10
+- 확신도: 높음 (큐, 번호 0, 이름. Android 1.26.52.3), 중간 (Android 1.26.70.3 도 같다는 것. 그 버전의 Android 파일은 보지 않았다)
+
+- `nativeBackPressed` 와 `nativeKeyHandler`(키 코드 4, 뗌, 마우스나 스타일러스로 보이는 입력 원천 0x2002, 0x20004 제외)는 게임 스레드에 작업을 넘기고, 그 작업은 장치 버튼 큐에 번호 0 의 누름과 뗌을 잇따라 넣는다.
+- `DeviceButtonMapper` 는 현재 입력 매핑의 {버튼 이름, 장치 버튼 번호} 목록을 번호로 찾는 표에 싣고, 틱마다 큐의 번호를 찾아 그 이름의 해시로 버튼 이벤트를 낸다. 키보드와 게임패드 표를 거치지 않는다.
+- `ClientInputMappingFactory` 의 장치 버튼 목록은 `{"button.menu_cancel", 0}` 하나다. 파생 클래스 `VanillaClientInputMappingFactory` 도 같은 함수를 쓴다. 목록을 입력 매핑에 옮겨 담는 가상 호출은 찾지 못했고, 항목 모양(이름 문자열과 +0x18 의 정수, 크기 0x20)과 번호가 같은 것으로 이었다.
+- Windows 1.26.70.3 의 같은 종류 함수 0x1413bdc10 도 `{"button.menu_cancel", 0}` 하나를 돌려준다.
+- 그래서 `button.menu_cancel` 매핑을 끊은 화면(NB-351)은 Android 뒤로가기로도 닫히지 않는다. Android 기기에서 재지는 않았다.
 
 ## 남은 것
 
@@ -331,7 +379,7 @@
 - NB-938 팩 객체 +0x98, +0x99 를 켜는 코드와 어떤 팩(설치 폴더 내장, 마켓플레이스, 세계 템플릿)에서 켜지는지.
 - NB-920 view scope 가 비교하는 화면 ID 여섯 개의 이름과 0x146433800, 0x146432ee0 의 동작.
 - NB-921 의 0x94ab6e60 이 어떤 버튼 ID 인지.
-- NB-925 의 scroll view 거르기와 `inline_modal` 예외의 실측. kb4r-7 에서는 modal 이 없는데도 휠 입력이 scroll view 를 움직이지 못했다.
+- NB-925 의 `inline_modal` 예외 실측. 이 예외는 휠과 게임패드 스틱 입력에만 걸리는데 측정 도구의 휠 메시지가 게임에 닿지 않아(kb4r-7) 자동으로는 재지 못한다.
 - NB-926 사각형 목록을 받는 바깥 코드.
 - NB-927 `event_type` 문자열의 쓰임, 볼륨 0 요청을 소리 엔진이 어떻게 처리하는지.
 - NB-928 `focus_border` 에서 가져가는 정확한 속성 이름.
@@ -340,10 +388,10 @@
 - NB-955 터치 입력이 화면 스택 순회를 쓰는지. 모바일에서 `always_accepts_input` HUD 버튼이 터치되지 않은 실측(INP-16)은 설명하지 못했다.
 - INP-46: 1.26.65.1 서버 메뉴 창에서 버린 뒤 이름이 돌아오지 않은 원인(1.26.70.3 플레이어 인벤토리에서는 재현되지 않음, NB-652)과, 버리기마다 창이 약 120 ms 그려지지 않는 원인. 버리기 동작(NB-951)에서 화면을 숨기는 코드는 찾지 못했다.
 - NB-959 `pack://` 요청을 푸는 함수와, 그 길이 신뢰하지 않는 서버 팩을 쓰는지(ALT-12 실측).
-- NB-680 말 화면 인형(`live_horse_renderer`)의 `query.is_in_ui` 실측. HUD 에 둔 `live_player_renderer` 가 아무것도 그리지 않은 까닭.
-- NB-959 화로를 연 상태에서 `vanilla.gameplay.furnace` 요청의 응답.
+- NB-688 `use_live_player` 없는 인형의 yaw 와, `live_horse_renderer` 로 다른 엔티티를 그릴 때의 `query.camera_rotation` 실측. 애니메이션을 다시 계산하게 하는 표시 바이트를 켜는 곳.
+- NB-689 `vanilla.gameplay.furnace` query 의 값을 채우는 곳. JSON UI 화로 화면에서는 0 에서 바뀌지 않았다.
 - NB-681 파티클 uv 식을 실행 중 다시 계산하는 곳. NB-683 차원 쪽 보내기의 받는 사람 범위. NB-684 개발 팩 폴더 검사를 부르는 때. NB-685 입력 갱신을 부르는 주기.
-- NB-452 비트 0x5a 를 켜는 0x14a53bdd0, 0x14e6357f0, 0x1479f70e0 이 어느 렌더러인지. HUD 렌더러 안의 `query.camera_rotation` 값.
+- NB-452 비트 0x5a 를 켜는 0x14a53bdd0, 0x14e6357f0, 0x1479f70e0 이 어느 렌더러인지.
 - NB-453 요청의 `#text` 가 만든 채팅 항목에 닿는 길과, 1.26.70.3 바닐라 `chat_label` 이 무엇을 바인딩하는지. 바인딩 값이 속성 묶음에 없을 때 view 식이 `#visible` 을 쓰는지.
 - PAT-01, PAT-14 의 서버 폼 부분과 PAT-13 의 hover 겹침은 HUD kit 로 잴 수 없다(서버 폼 요청이 없고, HUD 는 입력을 받지 않는다).
 

@@ -208,7 +208,7 @@ kit 은 `golden-measure/cases/kc3-1.mjs` .. `kc3-6.mjs`, 사례별 예상은 같
 
 ## 화면 속성, 두 팩, 서버 폼, 입장 문장 jui70-kc4 (2026-12-12)
 
-kit 은 `golden-measure/cases/kc4-1.mjs` .. `kc4-6.mjs`, 사례별 예상은 같은 이름의 `.expect.md`, 단계는 `.steps.mjs` 다. 창 1920 x 1009, GUI 480 x 253, 배율 4. kc4-1, 2 는 `lib/kc4.mjs` 를 함께 쓰고 화면 속성만 다르다. kc4-3 은 kit 팩 아래에 시험 팩 하나를 더 켠다. kc4-4 는 조준이 빗나가 전부, kc4-5 는 인벤토리 재정의 때문에 뒤쪽 두 사례(stage, 대화)를 재지 못했다. 다시 재는 kit 은 시선을 고친 kc4-4 와, 인벤토리 재정의가 없는 kc4-7 이다.
+kit 은 `golden-measure/cases/kc4-1.mjs` .. `kc4-8.mjs`, 사례별 예상은 같은 이름의 `.expect.md`, 단계는 `.steps.mjs` 다. 창 1920 x 1009, GUI 480 x 253, 배율 4. kc4-1, 2 는 `lib/kc4.mjs` 를 함께 쓰고 화면 속성만 다르다. kc4-3 은 kit 팩 아래에 시험 팩 하나를 더 켠다. kc4-5 는 인벤토리 재정의 때문에 뒤쪽 두 사례(stage, 대화)를 재지 못했고, 재정의가 없는 kc4-7 이 둘을 다시 쟀다. 대화는 kc4-7 에서도 교사 보기라 판정하지 못했고, 게임 모드를 서바이벌로 바꾼 kc4-8 이 학생 보기로 다시 쟀다. kc4-4, kc4-7, kc4-8 의 마지막 채팅은 `kc4 left 0` 이고, kc4-8 은 그 앞에 `kc4 mode Creative` 로 게임 모드를 되돌렸다.
 
 | 사례 | 코드 예상 (NB) | 결과 | 판정 |
 | --- | --- | --- | --- |
@@ -218,7 +218,7 @@ kit 은 `golden-measure/cases/kc4-1.mjs` .. `kc4-6.mjs`, 사례별 예상은 같
 | kc4-3 감싸기 (MOD-09) | 래퍼는 어느 팩에 있든 모든 사본을 합친 뒤의 정의를 받음 (NB-204, 894) | 위 팩 래퍼에 아래 팩의 파랑, 아래 팩 래퍼에 위 팩의 시안, `visible: false` 래퍼는 보이지 않음 | 맞음 |
 | kc4-3 화면 재선언 (MOD-12) | 같은 속성은 위 팩, 다른 속성은 합쳐짐 (NB-212, 515) | `$screen_bg_content` 는 위 팩의 초록만, 아래 팩만 준 `render_game_behind: false` 도 적용되어 단색 배경 | 맞음 |
 | kc4-3 `controls` 와 `modifications` (MOD-21) | 배열은 위 팩 것만, `modifications` 는 둘 다 (NB-212, 515, 885) | `long_form` 자식은 위 팩의 것만, 넣은 노랑과 파랑은 둘 다 있음 | 맞음 |
-| kc4-4 엔티티 컨테이너 (HOST-52) | `restrict_to_owner` 에 따라 열림 (NB-917) | 세 번 모두 `hud_screen`. 플레이어가 하늘을 보아 조준점이 엔티티에 닿지 않음. `kc4 left 0` | 판정 못 함, kit 잘못 |
+| kc4-4 엔티티 컨테이너 (HOST-52) | `restrict_to_owner` 에 따라 열림 (NB-917) | false 는 `small_chest_screen`, true 에 소유자 없음은 `hud_screen`, true 에 `tame` 으로 정한 소유자(`tamed true`)는 `small_chest_screen`. 세 번 모두 위치와 시선이 같음 | 맞음. 다른 플레이어가 누르는 경우는 재지 않음 |
 | kc4-5 레코드 (HOST-08) | `k012`, `t3`, `n8`, 한글 한 글자 (NB-734, 735, 737) | `k012`, `t3`, 빈 글, `가` | 셋 맞음. `n8` 칸은 식 안의 `))` 뒤 항이 앞 문자열을 버리는 규칙(NB-722)을 빠뜨린 kit 예상 잘못 |
 | kc4-5 토큰 (HOST-09) | `~Fo`, `~Xb` 만 참, 대소문자 구분 (NB-732, 734) | 초록과 파랑만 | 맞음 |
 | kc4-5 접두사 (HOST-15) | 접두사 하나로 바닐라와 내 표시를 반대로 켬 (NB-849, 735) | 접두사 있음: 시안만. 없음: 바닐라 타이틀 `PLAIN` 만 | 맞음 |
@@ -227,7 +227,25 @@ kit 은 `golden-measure/cases/kc4-1.mjs` .. `kc4-6.mjs`, 사례별 예상은 같
 | kc4-5 인벤토리 위 폼 (HOST-10) | `is_showing_menu: false` 인 화면 위에는 폼이 열림 (NB-674) | `inventory_screen` 다음 `third_party_server_screen` | 맞음 |
 | kc4-5 스크롤 (HOST-10) | 다시 열면 맨 위 (NB-779) | 목록이 내려가지 않고 강조만 `LONG_2` 로 옮겨 감. 다시 열면 `LONG_0` 강조 | 판정 못 함 |
 | kc4-5 stage, 대화 (HOST-40, 23) | 기록하는 사례 (NB-676) | `is_showing_menu: false` 를 준 인벤토리에서 Esc 가 인벤토리를 닫지 않아 그 뒤 단계가 모두 `pause_screen` 에서 돌았음 | 판정 못 함, kit 잘못 |
+| kc4-7 stage (HOST-40) | 기록하는 사례. 닫기 패킷 처리 함수를 찾지 못함 (NB-674) | 같은 틱에 `closeAllForms` 와 `STAGE2` 를 보내자 `STAGE2` 가 열림. `STAGE1` 은 `UserClosed`, `STAGE2` 는 Esc 로 닫아 `UserClosed` | 같은 틱에 닫고 열 수 있음(로컬 월드). 사이의 한 프레임은 재지 않음 |
+| kc4-7 대화 (HOST-23) | 학생 보기에서 `open`, `close`, `user` 기록 (NB-676) | 크리에이티브 운영자라 교사 보기가 열림. `open_kc4_a`, `close_kc4_a`, `user_kc4_a` 가 하나도 없음. 노랑 버튼을 누른 뒤에도 `npc_screen` 이지만 장면 글을 그리지 않아 어느 장면인지 모름 | 탭 구분은 판정 못 함. 명령 기록이 없는 것은 코드로 설명(NB-678). kit 예상의 화면 이름 `npc_interact_screen` 은 잘못 |
+| kc4-8 학생 보기 Esc (HOST-23) | 서바이벌이면 학생 보기가 열리고 열림, 닫힘 요청을 보냄 (NB-678) | `KC4 scene A` 대화 화면, 채팅 `open_kc4_a`, `close_kc4_a`, `user_kc4_a` 순서 | 맞음 |
+| kc4-8 학생 보기 탭 (HOST-23) | 이전 장면의 닫힘 다음에 새 장면의 열림 (NB-678). kit 예상은 태그가 있어 `user_*` 없음 | 노랑 버튼 뒤 글이 `KC4 scene B`. `open_kc4_a`, `close_kc4_a`, `user_kc4_a`, `open_kc4_b`, Esc 뒤 `close_kc4_b`, `user_kc4_b` | 순서는 맞음. 탭 구분은 예상과 다름: `execute unless entity @initiator[tag=kc4tab]` 이 두 번 다 실행됨. 태그가 붙지 않은 것인지 명령 꼴이 맞지 않는 것인지는 kc5-1 이 가름(명령 꼴) |
 | kc4-6 입장 문장 (MOD-27) | UI 사본 오류는 문장을 더하지 않음 (NB-673) | 사본 오류가 났다는 로그 있음. 입장 문장은 UI 오류가 없는 kb4r-1, kb4r-2 에도, 매니페스트가 엄격한 JSON 이 아닌 폴더 둘을 치우기 전과 뒤에도 나옴 | 판정 못 함. 원인 팩을 찾지 못함 (NB-677) |
+
+## 대화 닫힘 명령, 폼 사이의 HUD, 화면 입력 속성 jui70-kc5 (2026-12-12)
+
+kit 은 `golden-measure/cases/kc5-1.mjs` .. `kc5-3.mjs`, 예상은 `.expect.md`, 단계는 `.steps.mjs`, 폼 스크립트와 입력 단계는 `lib/kc5.mjs` 다. 창 1920 x 1009, GUI 480 x 253, 배율 4, 로컬 월드. kit 마다 새로 켠 게임의 content log(11-36-07, 11-37-26, 11-39-23)에 그 kit 팩 이름과 `kc5` 줄이 있고 `[UI]`, `[Json]` 줄은 없다. kc5-1 의 마지막 줄은 `kc5 mode Creative left 0 tags 0`, kc5-2 와 kc5-3 의 `restored` 줄은 `before` 줄과 같다.
+
+| 사례 | 코드 예상 (NB) | 결과 | 판정 |
+| --- | --- | --- | --- |
+| kc5-1 Esc (HOST-23) | 태그가 없으면 f2, f3, f4, f5 가 실행됨. f1 은 예상하지 않음 (NB-676, 678) | `open_a close_a f1 f2 f3 f4 close[kc5f5]` | 맞음 |
+| kc5-1 탭 (HOST-23) | 태그가 있으면 f2, f3, f4, f5 는 실행되지 않음. f1 은 예상하지 않음 | `open_a press[kc5tab] close_a f1 close[kc5tab] open_b`, 이어 Esc 로 `close_b f1 close[kc5tab]` | 맞음. f1 `execute unless entity @initiator[tag=..]` 만 둘을 가르지 못함. 태그를 지우지 않아 B 를 Esc 로 닫을 때도 f2 부터 f5 가 실행되지 않음 |
+| kc5-2 간격 20틱 (HOST-40) | 폼 사이마다 HUD 가 `screen.entrance_pop` 을 받아 상자가 한 칸 감 (NB-674, 976) | 칸 번호가 stage1 1, stage2 2, stage3 3, 닫은 뒤 4 | 맞음 (세는 방법의 대조) |
+| kc5-2 같은 틱 (HOST-40) | 닫기와 넣기가 한 묶음이면 움직이지 않음 (NB-674). 한 묶음인지는 예상하지 않음 | stage1, 2, 3 모두 0, 닫은 뒤 1. 폼은 세 번 다 열림 | HUD 가 사이에 맨 위로 돌아오지 않음. 프레임을 하나씩 찍은 것은 아님 |
+| kc5-2 제목 접미 (HOST-40) | `(#title_text = 'KC5M§N')` 은 바이트가 모두 같을 때만 참 (NB-732, 842) | stage1 빨강만, stage2 초록만, stage3 파랑만. 바닐라 제목은 세 번 다 `KC5M` | 맞음 |
+| kc5-2 입력 기본값 (HOST-36) | `absorbs_input` true 인 폼에서는 변화 없음 (NB-679) | `before` 와 `after` 가 같음 | 맞음 |
+| kc5-3 입력 (HOST-36) | `absorbs_input: false` 면 위치나 칸이, `should_steal_mouse: true` 면 시선이 바뀔 수 있음 (NB-679) | `before` 와 `after` 가 같음 (`-1.9 11.3 2.3 0.0 slot 6`) | 예상과 다름. 두 속성만으로는 폼이 떠 있는 동안 입력이 플레이어에 닿지 않음. 막는 조건은 읽지 않음. 폼 없이 같은 입력을 보내는 대조는 없음 |
 
 ## 입력, 텍스트, 이미지, 애니메이션 jui70-kb3 (2026-12-12)
 
@@ -281,12 +299,26 @@ kit 은 `golden-measure/cases/kb4r-3.mjs` .. `kb4r-10.mjs`, 사례별 예상은 
 | kb4r-4 흑백 PNG (ANI-34) | 파란 바탕 위 1 채널 (0,0,255), (28,28,198), (113,113,198), (255,255,255), 2 채널과 RGB 는 불투명 (NB-653) | 픽셀 값이 같음 | 맞음 |
 | kb4r-4 텍스처 교체 (ANI-30) | 옆 json 을 새로 읽고 경과 시간을 이어 감 (NB-578, 610) | 여섯 번 바꾸는 동안 늘 새 텍스처의 색이고 프레임 번호가 같은 텍스처의 기준 image 와 같음. 기준이 0 번이 아닌 화면에서도 같음 | 맞음 |
 | kb4r-5, 6 아이템 렌더러 키 (ANI-61) | 장전된 석궁, 색이 바뀐 모자, 어두운 돌 (NB-896) | 석궁은 256 과 78336 에서 같은 장전 그림, 돌 + 78336 은 그대로. 모자 + 0xff0000 은 빨강(0xRRGGBB). `#disabled_filter_visible` 돌은 어두움 | 맞음. `#item_pickup_time`, `#show_item_pickup` 은 재지 않음 |
-| kb4r-5, 6 숫자 ID (ANI-24) | 코드로 등록하는 바닐라 아이템은 밀리지 않고, 팩 정의 아이템은 밀릴 수 있음 (NB-654) | 커스텀 3개를 더해도 1, 306, 849 .. 853 은 같음. 866, 882 .. 885 는 다름. 882 의 노란 꾸러미가 885 로 감 | 맞음. 3 만큼 밀림. 처음 밀리는 번호는 854 에서 866 가운데 하나(854 에서 865 는 재지 않음) |
+| kb4r-5, 6 숫자 ID (ANI-24) | 코드로 등록하는 바닐라 아이템은 밀리지 않고, 팩 정의 아이템은 밀릴 수 있음 (NB-654) | 커스텀 3개를 더해도 1, 306, 849 .. 853 은 같음. 866, 882 .. 885 는 다름. 882 의 노란 꾸러미가 885 로 감 | 맞음. 3 만큼 밀림. 처음 밀리는 번호는 kb5r-2, 3 에서 854 |
 | kb4r-7 modal 없음 (INP-26 대조) | 안팎 버튼 모두 반응, 두 scroll view 모두 휠로 움직임 | 버튼 둘 다 hover 노랑, 누름 초록. Esc 로 인벤토리 닫힘. 휠은 어느 scroll view 도 움직이지 못함 | 버튼 맞음. 휠이 닿지 않아 kb4r-7 .. 9 의 scroll view 부분은 판정하지 않음 |
 | kb4r-8 `modal: true` (INP-26) | kit 예상은 밖 버튼도 반응 | 밖 버튼은 hover 와 누름에 바뀌지 않음, 안 버튼은 반응. Esc 로 인벤토리가 닫히지 않음 | 예상과 다름, 코드로 설명. 화면 등록이 현재 modal 밖의 컨트롤을 입력 목록에서 뺀다(NB-925) |
 | kb4r-9 `modal`, `inline_modal` (INP-26) | kit 예상은 밖 버튼도 반응 | kb4r-8 과 같음 | 예상과 다름, 코드로 설명. `inline_modal` 예외는 scroll view 컨트롤에만 있다(NB-925) |
 | kb4r-10 포커스 (INP-22) | 아래 방향키는 `focus_change_down` 대상으로, `FOCUS_OVERRIDE_STOP` 인 위 방향키는 그대로 (NB-820) | 아래 키가 가운데 버튼을 건너뛰고 지정한 버튼으로, 위 키 두 번은 그대로 | 맞음. 키보드 방향키로 확인 |
 | kb4r-10 버리기 (INP-46) | 누르는 동안 모든 칸 이름이 빔. kit 예상은 `#visible` 을 바인딩한 버튼에서는 떼도 비어 있음 (NB-652) | 누르는 동안 두 칸 이름이 빔. 바인딩한 버튼은 누르는 동안 숨었지만 떼면 이름과 버튼이 돌아옴 | 누르는 동안은 맞음, 떼고 난 뒤는 예상과 다름. 숨은 버튼도 뗌을 놓치지 않는다 |
+
+## 글꼴별 서식 코드, uv 고리, 아이템 번호 경계, modal 과 스크롤 jui70-kb5r (2026-12-12)
+
+kit 은 `golden-measure/cases/kb5r-1.mjs` .. `kb5r-6.mjs`, 예상은 `kb5r-1.expect.md`, `kb5r-2.expect.md`(2, 3), `kb5r-4.expect.md`(4, 5, 6), 단계는 `.steps.mjs` 다. 여섯 실행 모두 창과 그림이 1920 x 1009, GUI 배율 4 이고 HUD 에서 끝났다. 자기 content log 가 생긴 실행은 kb5r-3 뿐이고 `[UI]`, `[Json]` 줄은 0 이었다. kb5r-1, 2 의 `ui_log.txt` 는 앞선 세션의 파일을, kb5r-4, 5, 6 은 kb5r-3 의 파일을 가리키므로 로그 줄 수를 근거로 쓰지 않는다.
+
+| 사례 | 코드 예상 (NB) | 결과 | 판정 |
+| --- | --- | --- | --- |
+| kb5r-1 글꼴별 `§z` (TXT-18) | 세 글꼴 모두 `ABCD`, `§zABCD`, `AB§zCD`, `§cABCD` 의 크기가 같고 `z` 가 안 보임 (NB-655) | `MinecraftTen` 네 줄 92 x 47, `smooth` 네 줄 84 x 53, `default` 네 줄 96 x 40 화면 px. 글꼴마다 모양이 다르고 `§z` 줄의 글자는 `ABCD` 와 같음(`MinecraftTen` 의 한 줄만 세로 1 px 반올림 차). `§c` 줄은 빨강 | 맞음 |
+| kb5r-1 8단계 uv 고리 (ANI-33) | 1초마다 빨강, 초록, 파랑, 노랑, 흰색, 노랑, 파랑, 초록 (NB-606, 609) | 24장이 초록, 빨강 2, 초록, 파랑 2, 노랑 2, 흰색, 노랑 2, 파랑 2, 초록 2, 빨강 2, 초록, 파랑 2, 노랑 2, 흰색, 노랑. 빨강이 1.4초와 9.5초에 다시 시작 | 맞음 |
+| kb5r-2, 3 처음 밀리는 번호 (ANI-24) | 사과 셋이 잇따르고 그 앞은 같고 뒤는 3칸 밀림. 계산은 859 또는 854 (NB-654) | 커스텀 3개가 854, 855, 856. 853 은 픽셀까지 같음. 커스텀 없을 때의 854 .. 865 가 857 .. 868 로, 886(wind_charge)이 889 로 감. 커스텀 없을 때 887 은 바닐라 사과, 888 은 발광 열매, 889 는 빈칸 | 맞음. 처음 밀리는 번호는 854. 859 계산은 1.26.50 과 1.26.70 팩의 아이템 다섯을 뺀 값이었다 |
+| kb5r-4 modal 없음, 트랙 클릭 (INP-26 대조) | 두 scroll view 모두 움직임 | 안팎 모두 내용 y 가 8 에서 -471 화면 px 로(끝), 빨강에서 노랑 | 맞음 |
+| kb5r-5 `modal: true`, 트랙 클릭 (INP-26) | 밖은 그대로, 안만 움직임 (NB-925) | 밖 y 8 빨강 그대로, 안 y -471 노랑 | 맞음 |
+| kb5r-6 `modal`, `inline_modal`, 트랙 클릭 (INP-26) | kb5r-5 와 같음 (NB-925) | kb5r-5 와 같음 | 맞음. 휠과 스틱 입력의 예외는 재지 않음 |
+| kb5r-4, 5, 6 패널 안의 닫기 매핑 (INP-26) | Esc 로 닫힘 (NB-925) | 세 실행 모두 Esc 뒤 `hud_screen` | 맞음. 이 매핑이 없는 kb4r-8, 9 에서는 닫히지 않았다 |
 
 ## 레시피와 디버그 jui70-kd (2026-12-12)
 
@@ -347,6 +379,32 @@ kit 은 `golden-measure/cases/kd5-1.mjs` .. `kd5-4.mjs`, 사례별 예상은 같
 | kd5-hud-sneak (ALT-17) | 웅크리는 동안 kit 의 `hud_player_renderer` 가 그려지고 자홍 (NB-680) | 인형과 자홍 상자, 시안 없음 (사진 두 장) | 맞음 |
 | kd5-4 vanilla hud (ALT-17) | 바닐라 HUD 왼쪽 위 인형도 자홍 (NB-680) | 같은 사진 두 장에서 자홍, 시안 없음 | 맞음 |
 
+## UI 인형, 레이어 경계, 화로 이름 jui70-kd6 (2026-12-12)
+
+kit 은 `golden-measure/cases/kd6-1.mjs` .. `kd6-4.mjs`, 사례별 예상은 같은 이름의 `.expect.md`, 단계는 `.steps.mjs` 다. 창 1920x1009. 17건 가운데 14건이 맞고, 2건은 예상과 달랐고, 1건은 판정하지 못했다. 판정하지 못한 kd6-3 query 는 kd6-4 가 다시 재어 정했다. 네 kit 의 로그에는 `[UI]`, `[Json]` 줄이 없다. 레이어는 `ui_tree` 의 실효 값이다.
+
+| 사례 | 코드 예상 (NB) | 결과 | 판정 |
+| --- | --- | --- | --- |
+| kd6-live-97 (ANI-38, ALT-17) | 레이어 97 의 `live_player_renderer` 는 그려짐 (NB-687) | 인형과 `query.is_in_ui` 상자 | 맞음 |
+| kd6-live-102 (ANI-38, ALT-17) | 레이어 102 는 그려지지 않음 (NB-687) | 없음 | 맞음 |
+| kd6-item (ANI-38) | 돌 아이콘은 97 만 그려짐 (NB-687) | 97 만 보임 | 맞음 |
+| kd6-paper-noskin (ALT-17) | `use_selected_skin: false` 는 아무것도 그리지 않음 (NB-688) | 없음 | 맞음 |
+| kd6-paper-selected (ALT-17) | 기본값은 고른 스킨을 그리고 `query.is_in_ui` 는 0 (NB-688, NB-680) | 인형과 시안 상자 | 맞음 |
+| kd6-paper-live | 레이어 207 에서 인형과 `query.is_in_ui` 상자 (NB-680) | 같음 | 맞음 |
+| kd6-horse (ANI-38, ALT-17) | 레이어 207 에서 플레이어와 `query.is_in_ui` 상자 (NB-680, NB-687) | 같음 | 맞음 |
+| kd6-hud (ALT-17) | 웅크릴 때만 그려짐 (NB-680) | 같음 | 맞음 |
+| kd6-1 camera, hud (ALT-17) | `hud_player_renderer` 의 `query.camera_rotation` 은 카메라를 따름 (NB-688) | 앞면이 yaw 0 은 빨강, yaw 90 은 노랑 | 맞음 |
+| kd6-1 camera, live 인형 (ALT-17) | `live_player_renderer`, `use_live_player: true`, 플레이어를 그린 `live_horse_renderer` 는 늘 같은 면 (NB-688) | 서 있을 때는 다섯 방향 모두 같은 면. HUD 인형이 그려지는 동안에는 이 셋도 yaw 90 에서 노랑 | 예상과 다름. 뼈 애니메이션은 엔티티마다 한 프레임에 한 번만 계산된다(NB-688) |
+| kd6-2 world | 월드의 말 위는 시안 상자 (NB-452) | 같음 | 맞음 |
+| kd6-2 horse screen (ALT-17) | 말 화면의 말 인형은 자홍 상자 (NB-680) | 자홍, 시안 없음. 크리에이티브에서 `horse_screen` 이 열려 서바이벌 단계는 돌지 않음 | 맞음 |
+| kd6-3 facet (ALT-14) | 화로를 닫은 때와 연 때 모두 `activate-facet-not-found` (NB-689) | 두 이름 모두 두 때에 같은 오류 | 맞음 |
+| kd6-3 query (ALT-14) | 대조 query 와 화로 query 에 `subscribed` (NB-689) | 둘 다 답이 없음 | 판정 못 함. 대조도 답이 없다. kit 이 id 를 문자열로 주었고 번들은 숫자를 쓴다 |
+| kd6-4 대조 query (ALT-14) | 숫자 id 로 `vanillaGameplayIsLocalPlayerAliveQuery` 를 구독하면 `subscribed` (NB-689) | 닫은 때와 연 때 모두 `isAlive` true | 맞음 |
+| kd6-4 화로 query (ALT-14) | `subscribed` 와 `litProgress`, `burnProgress` (NB-689) | 닫은 때와 연 때 모두 두 값이 옴 | 맞음 |
+| kd6-4 화로 값 (ALT-14) | 타는 화로를 연 동안 `updated` (NB-689, 중간 확신) | `furnace_screen` 을 연 4초 동안 0, 0 그대로이고 `updated` 없음. 사진에서는 불꽃과 화살표가 진행 중 | 예상과 다름. 값을 채우는 코드는 읽지 않아 까닭은 모름 |
+
+kd6-1 의 `paper-selected` 상자는 pitch 60 에서 기울었다(NB-688). 상자가 한 색이라 yaw 는 재지 못했다.
+
 ## 레이아웃 해석, 폼, 팩토리 jui70-ka3 (2026-12-12)
 
 kit 은 `golden-measure/cases/ka3-1.mjs` .. `ka3-4.mjs`, 사례별 예상은 같은 이름의 `.expect.md` 다. GUI 480x265, 클라이언트 1920x1057 (배율 4). ka3-1 .. ka3-3 의 19건 가운데 15건이 맞고, 3건은 일부만 판정했고, 1건은 예상과 달랐다. ka3-4 는 그 4건을 다시 재고 단위 없는 크기를 더했다. 5건 가운데 4건이 맞고 1건(`#scrolled_to_end` 의 맨 위 뷰)은 예상과 달랐다. ka3-1 은 같은 UI 로그 7줄이 로드마다(두 번) 나왔고, ka3-2 와 ka3-3 은 unsolvable 줄이 로드마다 1줄씩, ka3-4 는 `Dangling number` 1줄이 로드마다였다.
@@ -398,6 +456,25 @@ kit 은 `golden-measure/cases/ka5r-1.mjs` .. `ka5r-6.mjs` 와 `ka5r-10.mjs`, `ka
 | ka5r-10 lay14-no-anchor-quiet | ka5r-3 에서 `use_anchored_offset` 을 뺀 구성, 식은 `(#stack / 64.0)` 그대로. 화면을 찍기 전에 `ui_tree`, `ui_screen` 을 부르지 않아도 멈춤 (NB-736) | 새로 켠 게임에서 1회. 첫 인벤토리 열기 뒤 찍은 `open1.png`, `open1b.png`, `closed.png` 가 인벤토리 없는 HUD 로 바이트까지 같음. 그 뒤 부른 `ui_screen` 은 화면을 잡지 못했고 `ui_tree` 는 UI 스레드가 3초 안에 프레임을 돌리지 않아 실패. 프로세스 응답 없음 | 맞음. UI 를 읽는 호출과 앵커는 멈춤의 원인이 아니다. 주입된 DLL 은 올라와 있었으므로 DLL 없는 결과는 아니다. 스택은 읽지 않았다 |
 | ka5r-11 lay14-safe-expr | ka5r-3 과 같은 구성에서 식만 `((#stack - 0) * .015625)`. 멈추지 않고, 개수 32, 64, 16 의 폭은 칸 폭 18 의 9, 18, 4.5 GUI (NB-736, 771) | 새로 켠 게임에서 1회. 인벤토리가 열리고 닫힘. 폭 36, 72, 18 client px (9, 18, 4.5 GUI), `clips_children` 을 켠 `ka5g_clip` 과 끈 `ka5g_open` 이 같음 | 맞음. ka5r-3 의 멈춤은 세 요소의 조합이 아니라 문자열 나누기 때문이다 |
 | ka5r-5, ka5r-6 lay70-flush | 속성을 준 쪽(5)만 인벤토리가 남으면 차원 이동이 비우기를 부르는 것 (NB-641) | 네더로 옮길 때 둘 다 인벤토리가 닫히고 로딩 화면, HUD 순서. 돌아올 때 ka5r-5 는 인벤토리가 열리지 않아 비교하지 못함 | 차이 없음. 이 길은 비우기가 아니거나 모두 닫는 모드다 |
+
+## 순환 크기, 자기 참조 반복, 템플릿 grid 자식, 스크롤 위치, 크기 바인딩 종료 jui70-ka6 (2026-12-12)
+
+kit 은 `golden-measure/cases/ka6-1.mjs` .. `ka6-6.mjs`, 예상은 같은 이름의 `.expect.md` 다. 클라이언트 1920x1009, GUI 480x253, 배율 4. 여섯 개 모두 새로 켠 게임에서 1회.
+
+| 사례 | 코드 예상 (NB) | 결과 | 판정 |
+| --- | --- | --- | --- |
+| ka6-1 bnd30-count, 값 | 자기 참조 둘 이상이면 20 을 넘어 끝 값, 하나면 20 (NB-645) | `(#c + (#c < 100))` 100, `(#u + 1)` 20, 타이틀 길이 3, 4, 5, 17, 19, 40, 100 모두 맞음 | 맞음 |
+| ka6-1 bnd30-count, 오류 줄 | `#ka6c` 33줄, `#ka6u` 1줄, 길이 19 는 4줄 | 33줄, 1줄. 길이 3, 5 는 0줄, 17 과 19 는 2줄, 40 은 14줄, 100 은 44줄. 모두 같은 초 | 33 과 1 은 맞음. 길이 19 의 줄 수는 예상과 다름(구독 순서를 흉내 낸 계산의 차이) |
+| ka6-1 lay46-static | 처음부터 순환인 부모와 `%` 자식 폭 0, 고정 형제 40x10, 오른쪽 앵커 형제 X 0 (NB-644) | 같음. 오류 줄에 `ka6p_s`, `ka6p_half`, `ka6p_right` | 맞음 |
+| ka6-1 lay46-runtime, 순환이 생길 때 | 부모 60, 자식 40 이 그대로 남음 (NB-644) | 같음. 오류 줄은 `ka6q_move` 만 적음 | 맞음 |
+| ka6-1 lay46-runtime, 순환을 없앨 때 | 자식 px 50, 부모 70 | 자식 50, 부모 60 그대로 | 부모는 예상과 다름. 다시 읽어 설명함: 풀리지 못한 규칙은 의존 규칙을 다시 고를 때 빠진다(NB-644) |
+| ka6-1 lay80-own-child | 템플릿 grid 의 선언 자식은 지워지고 템플릿 칸 둘 | 선언 자식이 첫 칸 자리에 그려지고 템플릿 칸은 둘째 자리에 하나 | 예상과 다름. 다시 읽어 설명함: grid 파서가 비우는 때는 `controls` 자식이 붙기 전이다(07 NB-324) |
+| ka6-1 lay79-force | view 바인딩으로 `#force_scroll_to_end` 에 참을 쓰면 끝으로 감. `#scrolled_to_end` 참, `#scrollbar_hit_bottom` 참. 내용이 80 으로 늘어도 둘 다 참 (NB-779, 640) | 내용(50, 뷰 20) 위쪽이 client y 223 에서 104 로 30 GUI 올라감. 초록과 자홍에서 초록과 하늘로. 내용 80 에서 위치와 값 그대로 | 맞음 |
+| ka6-2 중간 위치 | 트랙을 누른 자리에 비례하는 위치, 중간에서 `#scrolled_to_end` 거짓, 끝에 닿은 적 없어도 `#scrollbar_hit_bottom` 은 처음 값 참 (NB-640, 779) | `ka6w0` client y: 처음 8, 누른 y 127 에서 -347, 180 에서 -558, 끝 -710, 다시 127 에서 -347, 맨 위 8. 중간 셋과 되돌린 맨 위는 빨강, 처음과 끝은 초록. 내내 하늘 | 맞음 |
+| ka6-3 `[20, "fill"]` 에 `#size_binding_x` | 인벤토리를 열 때 종료, 0x145ea1853 (NB-642) | 0xc0000005, 모듈 오프셋 0x5ea1853. HUD 의 `[20, 8]` 은 50x8 | 맞음 |
+| ka6-4 `["default", 20]` 에 `#size_binding_y` | 종료, 0x145ea1937 | 0xc0000005, 0x5ea105b. HUD 의 `[20, 8]` 은 20x10 (부모 높이 20 의 0.5) | 종료는 맞음. 주소는 ka6-6 과 바뀐 예상 표의 잘못이고, 해시 비교를 다시 읽은 갈래(NB-642)와 맞음 |
+| ka6-5 `[20, "default"]` 에 `#size_binding_x_absolute` | 종료, 0x145ea15ad | 0xc0000005, 0x5ea15ad. HUD 의 값 30 은 30x8 | 맞음 |
+| ka6-6 `["default", 20]` 에 `#size_binding_y_absolute` | 종료, 0x145ea105b | 0xc0000005, 0x5ea1937. HUD 의 값 12 는 20x12 | 종료는 맞음. 주소는 ka6-4 와 바뀐 예상 표의 잘못 |
 
 ## 식과 % 토큰 jui70-exp (2026-12-11)
 
@@ -629,6 +706,18 @@ TXT-11 의 "bare 번역 키는 번역되지 않음" 은 이 label 경로에서�
 | i11-gray-bilinear | grayscale 은 무채색, bilinear 는 이 배율에서 눈에 띄는 차이가 없음 | grayscale 맞음. bilinear 는 재질 이름만 바꾸며, 샘플러가 실제로 바뀌는지는 확인하지 못했다 (NB-913) |
 | i12-gradient | 기본 세로, `horizontal` 가로, `Horizontal` 세로 | 맞음. 방향 이름은 대소문자를 가린다 |
 | i13-missing-texture | 기본은 자홍, 검정 바둑판. allow_debug_missing_texture false 는 자홍 단색 | 처음 예상과 다름, 다시 읽어 설명함. false 는 첫 프레임만 건너뛰고, 크기 역수가 0 으로 남아 한 텍셀이 늘어나 자홍 단색이 된다 (NB-912) |
+
+## 진행 막대 예제 jui70-kg1 (2026-12-12)
+
+`docs/json-ui/images-and-animation.mdx`의 예 3을 `textures/blocks/emerald_block` 100 x 8 막대로 그렸다. `#percent`는 막대의 `property_bag`에 두었고, 바인딩은 `((100 - #percent) * .01)`, `clip_direction`은 `left`다. 폭은 GUI 배율 4의 화면 사진에서 읽었고 막대 전체는 400 px다. 이 실행의 콘텐츠 로그 파일은 생기지 않아 로그는 확인하지 못했다.
+
+| `#percent` | `keep_ratio` | 결과 | 판정 |
+| --- | --- | --- | --- |
+| 0 | false | 아무것도 그리지 않음 | 맞음 (ANI-48) |
+| 25 | false | 왼쪽 100 px | 맞음 |
+| 75 | false | 왼쪽 300 px | 맞음 |
+| 100 | false | 400 px 전체 | 맞음 (ANI-50) |
+| 100 | true | 가운데 32 px 정사각형 하나 | 맞음 (ANI-50) |
 
 ## 레이아웃 해결기 r2 (2026-12-11)
 

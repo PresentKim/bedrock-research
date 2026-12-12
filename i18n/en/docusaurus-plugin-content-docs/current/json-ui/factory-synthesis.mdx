@@ -67,7 +67,7 @@ Below is a summary that gathers the information about factories (`factory`) in o
 
 - Vanilla also uses variables and expressions in `name`: `"name": "$factory_name"` (`store_common.json`), `"($grid_collection_prefix + '_row_factory')"`. It means the factory name can be turned into a template variable (VN).
 - Putting a variable in a `control_ids` value is uncertain. `"test@hud.$content"` gave `UI control reference not found: '$content'`, and the expression `"('test@hud.' + $content)"` was only proposed and not confirmed (community, open question).
-- There is a report that using `control_ids` where only a `control_name` factory is accepted gave `Unknown property [control_ids]`. The cause was not confirmed (community).
+- There is a report that using `control_ids` where only a `control_name` factory is accepted gave `Unknown property [control_ids]` (community). With `control_name` present the engine does not read `control_ids`, so having both leaves this warning [COL-28].
 
 ### What drives a factory
 
@@ -180,7 +180,7 @@ It could not be settled what the story that "something new appeared in factories
 - The functions that use the three strings are all inside `store/servicecomponent/DescriptionComponent.cpp`, that is, the **description component of the store and marketplace detail screen.**
 - The tag and language functions read `tags_factory_first_hidden_child_index` (or `languages_…`) from the control's property bag as an integer, and if absent use the number of tags of that product. They give an array repeating `"tag"` that many times (`["tag", "tag", …]`) as the length binding value. This matches the `tags_factory` and `languages_factory` controls of vanilla `pdp_screen.json` and the `tag` and `language` kinds of `control_ids`.
 - The generic function reads a key made by appending `_first_hidden_child_index` after `"tag_row"` or `"language_row"` and pushes the items from that number onward to the next row. It is used to show tags folded into several rows.
-- In summary it is a store-internal value that decides "from which tag to hide when the description is folded". **It is not a feature to use in server form, HUD or chat factories.** Who writes this value into the bag was not found (0 uses in vanilla JSON).
+- In summary it is a store-internal value that decides "from which tag to hide when the description is folded". A `stack_panel` with `use_priority` writes this value to its own bag under its own name when it overflows. If the stack's name starts with `#`, a view binding on another screen can read it too [COL-46].
 - As a bonus, it was confirmed in the binary that the engine directly gives a factory's length binding an **array of kind names** (factories driven by `#collection_length`, [COL-27]).
 
 The same analysis also confirmed details of the factory resolution function (NB-13, [COL-45]): `type: factory` can also be resolved on the `factory` object side, and there is one factory per control. `control_name` builds the prototype right at resolution with the declaring scope, and `control_ids` stores only the kind and definition string. The `max_children_size` default is 0.
@@ -204,17 +204,14 @@ The same analysis also confirmed details of the factory resolution function (NB-
 | `JSON UI parse failure: factory_variables should all be strings of json variables created higher up the tree.` | A `factory_variables` item is not a string | NB-04 |
 | `Expected variable not found in ancestor tree: '%s'` | A created control read a variable that was not passed to it | NB chapter 4, [COL-41] |
 | `UI control reference not found: '%s'` | The definition of `control_ids` or `control_name` was not found (including the case of putting a variable in the name as is) | NB chapter 4, community |
-| `Unknown property [control_ids]` | `control_ids` was used where only `control_name` is accepted (cause unconfirmed) | Community |
+| `Unknown property [control_ids]` | `control_ids` was used where only `control_name` is accepted. With `control_name` also present, `control_ids` is not read and this warning is left | Community, [COL-28] |
 | `Unknown property [collection_name]` | `collection_name` was used on `panel` or `image` | [COL-01] |
 
 ### What is still unknown
 
-- Who writes the `_first_hidden_child_index` value into the property bag (`_first_hidden_child_index` analysis result). It is store-screen-only so the priority is low.
 - Whether data arrives if you place a factory with an engine factory name that vanilla lacks (factories the engine fills by name).
 - Whether expressions or variables can be used in `control_ids` values (keys the engine reads).
-- The game behavior of `insert_location: "front"` (0 uses in vanilla, only confirmed in the engine).
-- Whether exceeding `max_children_size` erases the oldest first or discards the new. The report on the chat limit of 50 says the front ones are pushed out (community).
-- The cause of inner factories being empty inside a server form layout [COL-40].
+- The cause in the one setup where an inner factory inside a server form layout was empty even with `always` [COL-40]. Bindings with the default condition being empty on the first open is solved by `always`, and the reason was inferred from the code [COL-47][COL-48].
 
 
 ## StarLibV2's key gates and 2D layout (SLB)
@@ -280,10 +277,8 @@ The rules below lack evidence or are not adopted yet. Check the evidence before 
 **List of items needing measurement**
 
 
-1. If two siblings with the same name are put in the same `controls` array, what is left in the Content Log in 1.26.50 and whether both are created (FILE-39).
-2. ~~Whether binding `#form_button_length` to a label gives the action form button count (and whether label, header and divider rows are included, COL-19).~~ (COL-31) Measured (Windows 1.26.65.1): label, header and divider rows are counted too (35 buttons + 9 rows = 44)
-3. Whether `#item_name`, read by another control with `source_control_name` while typing in a `common.text_edit_box`, updates per character and is emptied when the form is reopened (INP-25). Not measured on Windows 1.26.65.1: the measurement tool's keyboard input did not reach a `common.text_edit_box` inside an ActionForm window, and the cause was not separated
-4. Whether a button that overflows a zero-height panel can be pressed (the input hit test of the overflowing area, PAT-13).
+1. Whether another control reads the text typed in a `common.text_edit_box` inside an ActionForm window, and whether it is emptied when the form is reopened (INP-25). On the inventory screen it was read through the label's `#item_name` (Windows 1.26.70.3), and by the code the engine writes that key each time the text changes (NB-922). It could not be measured in an ActionForm because the measurement tool's keyboard input did not reach the box
+2. Whether a button that overflows a zero-height panel can be pressed (PAT-13). The clipping test in the code looks only at the nearest `clips_children` ancestor (NB-614, NB-806), so without such an ancestor it is expected to be pressable; this was not measured in game
 
 </details>
 

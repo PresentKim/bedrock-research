@@ -67,7 +67,7 @@ sources:
 
 - 바닐라는 `name`에 변수와 식도 쓴다: `"name": "$factory_name"`(`store_common.json`), `"($grid_collection_prefix + '_row_factory')"`. 팩토리 이름을 템플릿 변수로 바꿀 수 있다는 뜻이다(VN).
 - `control_ids` 값에 변수를 넣는 것은 불확실하다. `"test@hud.$content"`는 `UI control reference not found: '$content'`가 났고, 식 `"('test@hud.' + $content)"`는 제안만 있고 확인되지 않았다(커뮤니티, 미해결 질문).
-- `control_name` 팩토리만 받는 자리에 `control_ids`를 쓰면 `Unknown property [control_ids]`가 났다는 보고가 있다. 원인은 확인되지 않았다(커뮤니티).
+- `control_name` 팩토리만 받는 자리에 `control_ids`를 쓰면 `Unknown property [control_ids]`가 났다는 보고가 있다(커뮤니티). `control_name`이 있으면 `control_ids`를 읽지 않으므로 둘을 함께 두면 이 경고가 남는다 [COL-28].
 
 ### 무엇이 팩토리를 움직이나
 
@@ -180,7 +180,7 @@ sources:
 - 세 문자열을 쓰는 함수는 모두 `store/servicecomponent/DescriptionComponent.cpp`, 곧 **상점·마켓플레이스 상세 화면의 설명 컴포넌트** 안에 있다.
 - 태그용·언어용 함수는 컨트롤 속성 주머니의 `tags_factory_first_hidden_child_index`(또는 `languages_…`)를 정수로 읽고, 없으면 그 상품의 태그 수를 쓴다. 그 수만큼 `"tag"`를 반복한 배열(`["tag", "tag", …]`)을 길이 바인딩 값으로 준다. 바닐라 `pdp_screen.json`의 `tags_factory`·`languages_factory` 컨트롤과 `control_ids`의 `tag`·`language` 종류에 맞는다.
 - 일반형 함수는 `"tag_row"`·`"language_row"` 뒤에 `_first_hidden_child_index`를 붙인 키를 읽어, 그 번호부터 뒤 항목을 다음 줄로 넘긴다. 태그를 여러 줄로 접어 보이는 데 쓰인다.
-- 정리하면 "설명을 접었을 때 몇 번째 태그부터 숨길지"를 정하는 상점 내부 값이다. **서버 폼·HUD·채팅 팩토리에서 쓸 기능이 아니다.** 이 값을 누가 주머니에 써 넣는지는 찾지 못했다(바닐라 JSON은 0회).
+- 정리하면 "설명을 접었을 때 몇 번째 태그부터 숨길지"를 정하는 상점 내부 값이다. 이 값은 `use_priority`를 켠 `stack_panel`이 넘칠 때 자기 이름으로 자기 주머니에 쓴다. 스택 이름을 `#`로 시작하게 하면 다른 화면의 view 바인딩으로도 읽을 수 있다 [COL-46].
 - 덤으로, 엔진이 팩토리 길이 바인딩에 **종류 이름 배열**을 직접 준다는 것이 바이너리에서 확인됐다(`#collection_length`로 움직이는 팩토리, [COL-27]).
 
 같은 분석에서 팩토리 해석 함수의 세부도 확인했다(NB-13, [COL-45]): `type: factory`도 `factory` 객체 쪽으로 해석할 수 있고, 컨트롤 하나에 팩토리는 하나다. `control_name`은 해석할 때 선언 스코프로 원형을 바로 만들고 `control_ids`는 종류와 정의 문자열만 저장한다. `max_children_size` 기본값은 0이다.
@@ -204,17 +204,14 @@ sources:
 | `JSON UI parse failure: factory_variables should all be strings of json variables created higher up the tree.` | `factory_variables` 항목이 문자열이 아니다 | NB-04 |
 | `Expected variable not found in ancestor tree: '%s'` | 만들어진 컨트롤이 넘겨받지 않은 변수를 읽었다 | NB 4장, [COL-41] |
 | `UI control reference not found: '%s'` | `control_ids`·`control_name`의 정의를 찾지 못했다(변수를 이름에 그대로 넣은 경우 포함) | NB 4장, 커뮤니티 |
-| `Unknown property [control_ids]` | `control_name`만 받는 자리에 `control_ids`를 썼다(원인 미확인) | 커뮤니티 |
+| `Unknown property [control_ids]` | `control_name`만 받는 자리에 `control_ids`를 썼다. `control_name`이 함께 있으면 `control_ids`를 읽지 않아 이 경고가 남는다 | 커뮤니티, [COL-28] |
 | `Unknown property [collection_name]` | `collection_name`을 `panel`·`image`에 썼다 | [COL-01] |
 
 ### 아직 모르는 것
 
-- `_first_hidden_child_index` 값을 누가 속성 주머니에 써 넣는지(`_first_hidden_child_index` 분석 결과). 상점 화면 전용이라 우선순위는 낮다.
 - 바닐라에 없는 엔진 팩토리 이름으로 팩토리를 두면 데이터가 오는지(엔진이 이름으로 채우는 팩토리).
 - `control_ids` 값에 식이나 변수를 쓸 수 있는지(엔진이 읽는 키).
-- `insert_location: "front"`의 게임 동작(바닐라 0회, 엔진에서 확인만 함).
-- `max_children_size`를 넘었을 때 오래된 것부터 지우는지, 새것을 버리는지. 채팅 50개 한도 보고는 앞쪽을 밀어낸다는 쪽이다(커뮤니티).
-- 서버 폼 레이아웃 안에서 안쪽 팩토리가 비는 원인 [COL-40].
+- 서버 폼 레이아웃 안에서 안쪽 팩토리가 `always`로도 비었던 한 구성의 원인 [COL-40]. 기본 조건 바인딩이 첫 열기에 비는 것은 `always`로 풀리고, 까닭은 코드로 추론했다 [COL-47][COL-48].
 
 
 ## StarLibV2의 키 게이트와 2차원 배치(SLB)
@@ -280,10 +277,8 @@ sizer의 `controls`도 변수 슬롯이라, 크기 키마다 정해진 높이의
 **실측 필요 목록**
 
 
-1. 같은 `controls` 배열에 이름이 같은 형제 두 개를 두면 1.26.50에서 Content Log에 무엇이 남고 둘 다 생성되는지(FILE-39).
-2. ~~`#form_button_length`를 라벨에 바인딩해 액션 폼 버튼 수(라벨·헤더·구분선 행 포함 여부, COL-19)가 나오는지.~~ (COL-31) 실측(Windows 1.26.65.1): 라벨·헤더·구분선 행도 센다(버튼 35 + 행 9 = 44)
-3. `common.text_edit_box` 입력 중에 다른 컨트롤이 `source_control_name`으로 읽은 `#item_name`이 글자마다 갱신되는지, 폼을 다시 열면 비워지는지(INP-25). Windows 1.26.65.1에서 재지 못했다: 측정 도구의 키 입력이 액션 폼 창 안의 `common.text_edit_box`에 들어가지 않았고, 원인은 나누지 못했다
-4. 높이 0 패널 밖으로 넘친 버튼이 눌리는지(넘친 영역의 입력 판정, PAT-13).
+1. 액션 폼 창 안의 `common.text_edit_box`에 친 글을 다른 컨트롤이 읽는지, 폼을 다시 열면 비워지는지(INP-25). 인벤토리 화면에서는 라벨의 `#item_name`으로 읽혔고(Windows 1.26.70.3), 코드로는 글이 바뀔 때마다 그 키에 쓴다(NB-922). 액션 폼에서는 측정 도구의 키 입력이 들어가지 않아 재지 못했다
+2. 높이 0 패널 밖으로 넘친 버튼이 눌리는지(PAT-13). 코드의 잘라내기 검사는 가장 가까운 `clips_children` 조상만 보므로(NB-614, NB-806) 그런 조상이 없으면 눌릴 것으로 보이며, 게임에서는 재지 않았다
 
 </details>
 
