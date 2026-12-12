@@ -804,6 +804,45 @@ TXT-11 의 "bare 번역 키는 번역되지 않음" 은 이 label 경로에서�
 | kh-9 | `"1.13.0"`, `scripts.scale` `"0.5"` | 절반 크기, 페르소나 스킨 | 맞음, kh-8의 대조 |
 | kh-10 | `"1.13.0"`, 새 열쇠의 뿔만 있는 지오메트리, 자기 텍스처와 추가 렌더 컨트롤러 | 페르소나 스킨에 뿔이 더해짐 | 맞음 (NB-649) |
 
+## 식을 담은 변수 jui70-km-1 (2026-12-12)
+
+`$e`는 `"('a' + 'b')"`이고 속성은 label의 `text`다. 폭은 GUI px, `[UI]` 로그는 없었다.
+
+| 사례 | 구성 | 결과 | 판정 |
+| --- | --- | --- | --- |
+| km-same | 같은 정의의 `$e`, `('x' + $e)` | `xab`, 18 | 계산된 값이 들어간다 (NB-232) |
+| km-outer | 바깥 정의의 `$e`, 한 겹과 두 겹 안 | `xab`, 18 | 같음 |
+| km-ref | 참조 지점의 `$e` | `xab`, 18 | 같음 |
+| km-chain | 바깥 `$e`, 자기 `$f: "('x' + $e)"`, `$f`와 `('y' + $f)` | `xab` 18, `yxab` 24 | 같음 |
+| km-default | `$e\|default` | `xab`, 18 | 같음 |
+| km-view | view 바인딩 `(#v + $e)`, `#v`는 `V` | `Vab`, 18 | 같음 |
+| km-gate | `requires`와 `ignored`의 `($e = 'ab')` | 참 | 같음 |
+| km-block | `variables` 항목의 `$e`, `('x' + $e)`와 `$e` | `x('a' + 'b')` 48, `ab` 12 | 항목의 식은 계산되지 않고 글자로 들어간다 (NB-233) |
+
+## 글꼴별 폭과 높이 jui70-km-2 (2026-12-12)
+
+값은 클라이언트 px(폭 x 높이)이고 GUI 배율은 4다.
+
+| 글 | MinecraftTen | smooth |
+| --- | --- | --- |
+| `ABCD` | 92 x 47 | 84 x 53 |
+| `A` 20개 | 460 x 47 | 404 x 53 |
+| `i` 20개 | 240 x 47 | 164 x 53 |
+| `M` 16개 | 496 x 47 | 456 x 53 |
+| `AV` 8번 | 368 x 47 | 312 x 53 |
+| `A A A A A A` | 176 x 47 | 164 x 53 |
+| `Hello World 123` | 308 x 47 | 236 x 53 |
+| `A가B` | 60 x 40 | 76 x 53 |
+| `ABCD` 두 줄 | 96 x 80 | 84 x 106 |
+| `A` 세 줄 | 24 x 120 | 24 x 160 |
+| `ABCD`, `font_scale_factor` 2 | 180 x 94 | 168 x 106 |
+| `A` 20개, `font_scale_factor` 0.5 | 232 x 24 | 204 x 27 |
+| `ABCD`, `small` | 48 x 24 | 44 x 27 |
+| `A` 두 줄, `line_padding` 3 | 24 x 104 | 24 x 138 |
+| `§lABCD` | 108 x 47 | 100 x 53 |
+
+`MinecraftTen`의 `A가B`와 줄바꿈이 있는 글은 화면에서도 비트맵 글꼴이었고 크기도 비트맵 글꼴의 값과 같다. 다른 이름의 `ABCD`는 SmoothSmall 84 x 40, MinecraftTenEmoticon 92 x 60, SmoothWithEmoticons와 SmoothFontLatin 84 x 53, unicode 64 x 40, rune 84 x 40이었다.
+
 ## 레이아웃 해결기 r2 (2026-12-11)
 
 `11-layout-solver.md` 의 실측 제안으로 만든 팩. 모두 가로 또는 세로 stack_panel, panel 안의 단색 image 다. 값은 GUI px.
